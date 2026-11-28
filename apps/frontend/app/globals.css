@@ -319,11 +319,15 @@ select {
   background: #0D0C0B;
   border: 1px solid #1A1815;
   border-radius: 4px;
-  overflow: hidden;
+  /* Scroll the wide table on narrow screens instead of clipping the right
+     columns (status / 編輯 / 刪除 would otherwise be unreachable on phones). */
+  overflow-x: auto;
 }
 .admin-table {
   width: 100%;
   border-collapse: collapse;
+  /* Keep columns legible; container scrolls horizontally below this width. */
+  min-width: 600px;
 }
 .admin-table th {
   color: #C49A5A;
@@ -364,8 +368,19 @@ select {
   section { padding-left: 1.5rem !important; padding-right: 1.5rem !important; }
   .inquiry-layout { grid-template-columns: 1fr !important; padding-left: 1.5rem !important; padding-right: 1.5rem !important; }
   .admin-table { font-size: 0.8rem; }
+  .admin-table th, .admin-table td { padding: 0.75rem 1rem; }
   .footer-grid { grid-template-columns: 1fr; text-align: center; }
   .footer-grid p:last-child { text-align: center; }
+}
+
+/* ── RWD 階段 2：會員中心 / 後台 admin 在手機的收斂 ── */
+@media (max-width: 600px) {
+  /* Member-center top nav: tighten gutters + inner link gap so 4 links + 登出
+     fit without overflowing a phone width. */
+  .member-nav { padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
+  .member-nav-links { gap: 0.9rem !important; }
+  /* Admin top bar: same idea for brand + 作品/詢價/活動 + 登出. */
+  .admin-nav { gap: 16px !important; padding-left: 14px !important; padding-right: 14px !important; }
 }
 
 @media (max-width: 480px) {

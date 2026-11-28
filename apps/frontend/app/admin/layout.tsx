@@ -41,6 +41,7 @@ export default function AdminLayout({
       }}
     >
       <nav
+        className="admin-nav"
         style={{
           background: "#111",
           borderBottom: "1px solid #1f1f1f",

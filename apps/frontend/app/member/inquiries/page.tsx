@@ -41,7 +41,7 @@ export default function MemberInquiriesPage() {
   }, [token])
 
   return (
-    <main style={{ padding: '3rem' }}>
+    <main style={{ padding: 'clamp(1.5rem, 5vw, 3rem)' }}>
       <p style={{ fontSize: '0.65rem', letterSpacing: '0.4em', color: 'rgba(196,154,90,0.6)', marginBottom: '1rem' }}>
         INQUIRIES
       </p>
