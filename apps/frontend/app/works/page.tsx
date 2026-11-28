@@ -107,7 +107,7 @@ export default async function WorksPage({
           gap: "0.5rem",
           flexWrap: "wrap",
           borderBottom: "1px solid rgba(196,154,90,0.08)",
-          marginBottom: "6rem",
+          marginBottom: "3rem",
         }}>
           <Link
             href="/works"

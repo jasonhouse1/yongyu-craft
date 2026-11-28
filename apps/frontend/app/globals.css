@@ -362,8 +362,7 @@ select {
   /* Only shrink the side gutters on phones; keep each section's own vertical
      padding so first sections still clear the fixed nav (no clipped eyebrows). */
   section { padding-left: 1.5rem !important; padding-right: 1.5rem !important; }
-  .works-grid { grid-template-columns: 1fr !important; }
-  .inquiry-layout { grid-template-columns: 1fr !important; }
+  .inquiry-layout { grid-template-columns: 1fr !important; padding-left: 1.5rem !important; padding-right: 1.5rem !important; }
   .admin-table { font-size: 0.8rem; }
   .footer-grid { grid-template-columns: 1fr; text-align: center; }
   .footer-grid p:last-child { text-align: center; }
@@ -378,6 +377,8 @@ select {
 
 /* 工序數字：手機由三欄改單欄堆疊，避免長詞（如「花絲鑲嵌」）在窄欄溢出 */
 @media (max-width: 600px) {
+  /* Phones collapse the works grid to one column; tablets (601–768px) keep two. */
+  .works-grid { grid-template-columns: 1fr !important; }
   .work-stats {
     grid-template-columns: 1fr !important;
   }

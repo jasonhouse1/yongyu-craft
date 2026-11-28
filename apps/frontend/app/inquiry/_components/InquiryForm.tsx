@@ -106,7 +106,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
     <form
       onSubmit={handleSubmit}
       style={{
-        padding: "4rem 3rem 8rem",
+        padding: "4rem 0 8rem",
         maxWidth: "560px",
         display: "flex",
         flexDirection: "column",
