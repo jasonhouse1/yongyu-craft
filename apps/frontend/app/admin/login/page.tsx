@@ -106,17 +106,8 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={loading}
-            style={{
-              width: "100%",
-              marginTop: 16,
-              padding: "10px",
-              background: loading ? "#5a4a38" : "var(--a-gold)",
-              border: "none",
-              borderRadius: 4,
-              color: "#fff",
-              fontSize: 14,
-              cursor: loading ? "not-allowed" : "pointer",
-            }}
+            className="admin-btn"
+            style={{ width: "100%", marginTop: 16 }}
           >
             {loading ? "登入中..." : "登入"}
           </button>

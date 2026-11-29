@@ -153,7 +153,7 @@ export default function AdminEditWorkPage() {
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 500, color: "var(--a-text)", marginBottom: 4 }}>編輯作品</h1>
+          <h1 className="admin-page-title">編輯作品</h1>
           <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 12, cursor: "pointer", padding: 0 }}>
             ← 返回列表
           </button>
@@ -171,70 +171,70 @@ export default function AdminEditWorkPage() {
         <form onSubmit={handleSave}>
           <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
             <div>
-              <label style={label}>作品名稱（中）*</label>
-              <input style={field} value={form.titleZh} onChange={e => set("titleZh", e.target.value)} />
+              <label className="admin-label">作品名稱（中）*</label>
+              <input className="admin-field" value={form.titleZh} onChange={e => set("titleZh", e.target.value)} />
             </div>
             <div>
-              <label style={label}>作品名稱（英）</label>
-              <input style={field} value={form.titleEn} onChange={e => set("titleEn", e.target.value)} />
+              <label className="admin-label">作品名稱（英）</label>
+              <input className="admin-field" value={form.titleEn} onChange={e => set("titleEn", e.target.value)} />
             </div>
           </div>
 
-          <div style={group}>
-            <label style={label}>副標題</label>
-            <input style={field} value={form.subtitleZh} onChange={e => set("subtitleZh", e.target.value)} />
+          <div className="admin-field-group">
+            <label className="admin-label">副標題</label>
+            <input className="admin-field" value={form.subtitleZh} onChange={e => set("subtitleZh", e.target.value)} />
           </div>
 
-          <div style={group}>
-            <label style={label}>作品描述</label>
+          <div className="admin-field-group">
+            <label className="admin-label">作品描述</label>
             <textarea style={{ ...field, minHeight: 80, resize: "vertical" }} value={form.descriptionZh} onChange={e => set("descriptionZh", e.target.value)} />
           </div>
 
-          <div style={group}>
-            <label style={label}>作品故事</label>
+          <div className="admin-field-group">
+            <label className="admin-label">作品故事</label>
             <textarea style={{ ...field, minHeight: 80, resize: "vertical" }} value={form.storyZh} onChange={e => set("storyZh", e.target.value)} />
           </div>
 
-          <div style={group}>
-            <label style={label}>封面圖片</label>
+          <div className="admin-field-group">
+            <label className="admin-label">封面圖片</label>
             <ImageUploader value={form.coverImage} onChange={v => set("coverImage", v)} />
           </div>
 
           <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
             <div>
-              <label style={label}>分類</label>
-              <select style={field} value={form.categoryId} onChange={e => set("categoryId", e.target.value)}>
+              <label className="admin-label">分類</label>
+              <select className="admin-field" value={form.categoryId} onChange={e => set("categoryId", e.target.value)}>
                 {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>
-              <label style={label}>狀態</label>
-              <select style={field} value={form.status} onChange={e => set("status", e.target.value as typeof form.status)}>
+              <label className="admin-label">狀態</label>
+              <select className="admin-field" value={form.status} onChange={e => set("status", e.target.value as typeof form.status)}>
                 {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
             <div>
-              <label style={label}>排序</label>
-              <input style={field} type="number" value={form.sortOrder} onChange={e => set("sortOrder", e.target.value)} />
+              <label className="admin-label">排序</label>
+              <input className="admin-field" type="number" value={form.sortOrder} onChange={e => set("sortOrder", e.target.value)} />
             </div>
           </div>
 
           <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
             <div>
-              <label style={label}>價格類型</label>
-              <select style={field} value={form.priceType} onChange={e => set("priceType", e.target.value as typeof form.priceType)}>
+              <label className="admin-label">價格類型</label>
+              <select className="admin-field" value={form.priceType} onChange={e => set("priceType", e.target.value as typeof form.priceType)}>
                 {PRICE_TYPES.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
             </div>
             {form.priceType === "fixed" && (
               <div>
-                <label style={label}>價格（NT$）</label>
-                <input style={field} type="number" value={form.price} onChange={e => set("price", e.target.value)} />
+                <label className="admin-label">價格（NT$）</label>
+                <input className="admin-field" type="number" value={form.price} onChange={e => set("price", e.target.value)} />
               </div>
             )}
             <div>
-              <label style={label}>幣別</label>
-              <input style={field} value={form.currency} onChange={e => set("currency", e.target.value)} />
+              <label className="admin-label">幣別</label>
+              <input className="admin-field" value={form.currency} onChange={e => set("currency", e.target.value)} />
             </div>
           </div>
 
@@ -254,7 +254,7 @@ export default function AdminEditWorkPage() {
           <button
             type="submit"
             disabled={saving}
-            style={{ padding: "10px 28px", background: saving ? "#5a4a38" : "var(--a-gold)", border: "none", borderRadius: 4, color: "#0a0a0a", fontSize: 13, cursor: saving ? "not-allowed" : "pointer" }}
+            className="admin-btn"
           >
             {saving ? "儲存中..." : "儲存變更"}
           </button>

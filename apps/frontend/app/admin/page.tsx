@@ -11,13 +11,13 @@ const CARDS = [
     href: "/admin/inquiries",
     label: "詢價管理",
     desc: "查看並處理客戶詢價",
-    accent: "#7ab8c4",
+    accent: "var(--a-text-2)",
   },
   {
     href: "/admin/campaigns",
     label: "活動管理",
     desc: "建立與編輯行銷活動橫幅",
-    accent: "#b89ac4",
+    accent: "var(--a-text-2)",
   },
 ];
 

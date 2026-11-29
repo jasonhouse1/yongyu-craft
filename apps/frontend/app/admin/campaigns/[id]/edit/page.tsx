@@ -109,7 +109,7 @@ export default function AdminEditCampaignPage() {
   return (
     <>
       <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 500, color: "var(--a-text)", marginBottom: 4 }}>編輯活動橫幅</h1>
+        <h1 className="admin-page-title">編輯活動橫幅</h1>
         <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 12, cursor: "pointer", padding: 0 }}>
           ← 返回列表
         </button>
@@ -118,41 +118,41 @@ export default function AdminEditCampaignPage() {
       <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32, alignItems: "start" }}>
         <div style={{ background: "var(--a-surface)", border: "1px solid var(--a-line)", borderRadius: 8, padding: "28px 24px" }}>
           <form onSubmit={handleSubmit}>
-            <div style={group}>
-              <label style={label}>活動標題 *</label>
-              <input style={field} value={form.title} onChange={e => set("title", e.target.value)} />
+            <div className="admin-field-group">
+              <label className="admin-label">活動標題 *</label>
+              <input className="admin-field" value={form.title} onChange={e => set("title", e.target.value)} />
             </div>
 
-            <div style={group}>
-              <label style={label}>副標題</label>
-              <input style={field} value={form.subtitle} onChange={e => set("subtitle", e.target.value)} />
-            </div>
-
-            <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
-              <div>
-                <label style={label}>按鈕文字</label>
-                <input style={field} value={form.ctaText} onChange={e => set("ctaText", e.target.value)} />
-              </div>
-              <div>
-                <label style={label}>連結網址</label>
-                <input style={field} value={form.ctaUrl} onChange={e => set("ctaUrl", e.target.value)} />
-              </div>
+            <div className="admin-field-group">
+              <label className="admin-label">副標題</label>
+              <input className="admin-field" value={form.subtitle} onChange={e => set("subtitle", e.target.value)} />
             </div>
 
             <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
               <div>
-                <label style={label}>開始日期</label>
-                <input type="datetime-local" style={field} value={form.startDate} onChange={e => set("startDate", e.target.value)} />
+                <label className="admin-label">按鈕文字</label>
+                <input className="admin-field" value={form.ctaText} onChange={e => set("ctaText", e.target.value)} />
               </div>
               <div>
-                <label style={label}>結束日期</label>
-                <input type="datetime-local" style={field} value={form.endDate} onChange={e => set("endDate", e.target.value)} />
+                <label className="admin-label">連結網址</label>
+                <input className="admin-field" value={form.ctaUrl} onChange={e => set("ctaUrl", e.target.value)} />
               </div>
             </div>
 
             <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
               <div>
-                <label style={label}>背景色</label>
+                <label className="admin-label">開始日期</label>
+                <input type="datetime-local" className="admin-field" value={form.startDate} onChange={e => set("startDate", e.target.value)} />
+              </div>
+              <div>
+                <label className="admin-label">結束日期</label>
+                <input type="datetime-local" className="admin-field" value={form.endDate} onChange={e => set("endDate", e.target.value)} />
+              </div>
+            </div>
+
+            <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+              <div>
+                <label className="admin-label">背景色</label>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <input type="color" value={form.bgColor} onChange={e => set("bgColor", e.target.value)}
                     style={{ width: 36, height: 32, padding: 2, background: "var(--a-raised)", border: "1px solid var(--a-line-strong)", borderRadius: 4, cursor: "pointer" }} />
@@ -160,7 +160,7 @@ export default function AdminEditCampaignPage() {
                 </div>
               </div>
               <div>
-                <label style={label}>強調色</label>
+                <label className="admin-label">強調色</label>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <input type="color" value={form.accentColor} onChange={e => set("accentColor", e.target.value)}
                     style={{ width: 36, height: 32, padding: 2, background: "var(--a-raised)", border: "1px solid var(--a-line-strong)", borderRadius: 4, cursor: "pointer" }} />
@@ -181,7 +181,7 @@ export default function AdminEditCampaignPage() {
             <button
               type="submit"
               disabled={saving}
-              style={{ padding: "10px 28px", background: saving ? "#5a4a38" : "var(--a-gold)", border: "none", borderRadius: 4, color: "#0a0a0a", fontSize: 13, cursor: saving ? "not-allowed" : "pointer" }}
+              className="admin-btn"
             >
               {saving ? "儲存中..." : "儲存變更"}
             </button>

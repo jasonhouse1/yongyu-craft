@@ -17,8 +17,8 @@ type WorkItem = {
 };
 
 const STATUS_COLOR: Record<string, string> = {
-  published: "#22c55e",
-  draft: "#f59e0b",
+  published: "var(--a-ok-fg)",
+  draft: "var(--a-draft-fg)",
   archived: "var(--a-text-2)",
 };
 

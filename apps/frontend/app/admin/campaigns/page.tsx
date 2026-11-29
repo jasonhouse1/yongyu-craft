@@ -32,7 +32,7 @@ function campaignStatus(c: Campaign): { label: string; color: string } {
   const end = c.endDate ? new Date(c.endDate) : null;
   if (start && now < start) return { label: "排程中", color: "var(--a-gold)" };
   if (end && now > end) return { label: "已過期", color: "var(--a-text-3)" };
-  return { label: "進行中", color: "#4ade80" };
+  return { label: "進行中", color: "var(--a-ok-fg)" };
 }
 
 export default function AdminCampaignsPage() {
@@ -142,7 +142,7 @@ export default function AdminCampaignsPage() {
                           style={{
                             padding: "4px 10px", fontSize: 11, borderRadius: 3, cursor: "pointer", border: "none",
                             background: c.isActive ? "#1a3a1a" : "#2a2a2a",
-                            color: c.isActive ? "#4ade80" : "var(--a-text-2)",
+                            color: c.isActive ? "var(--a-ok-fg)" : "var(--a-text-2)",
                           }}
                         >
                           {toggling === c.id ? "..." : c.isActive ? "停用" : "啟用"}

@@ -308,7 +308,7 @@ select {
    後台金 #c4a87a 是刻意分區（每個視覺域一個主金）。 */
 .admin-shell {
   --a-bg: #0a0a0a; --a-surface: #121110; --a-raised: #17150f;
-  --a-line: rgba(196,168,122,0.14); --a-line-strong: rgba(196,168,122,0.32);
+  --a-line: rgba(196,168,122,0.14); --a-line-strong: rgba(196,168,122,0.55);
   --a-gold: #c4a87a; --a-gold-hover: #d4b98a; --a-gold-deep: #8c6e42;
   --a-text: #F0EBE0; --a-text-2: #A8A39D; --a-text-3: #9A9590;
   --a-ok-fg: #A3C4A5; --a-ok-bg: #1B2921;
@@ -341,10 +341,13 @@ select {
 
 /* 表單 */
 .admin-label { display: block; color: var(--a-text-2); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+.admin-field-group { margin-bottom: 20px; }
 .admin-field { display: block; width: 100%; padding: 9px 11px; background: var(--a-raised); border: 1px solid var(--a-line-strong); border-radius: 5px; color: var(--a-text); font-size: 13px; box-sizing: border-box; font-family: inherit; transition: border-color 0.15s; }
 .admin-field::placeholder { color: var(--a-text-3); }
 .admin-field:focus { outline: none; border-color: var(--a-gold); }
 .admin-field:disabled { opacity: 0.5; cursor: not-allowed; }
+/* 鍵盤焦點：清楚可見的 focus ring（不只移除 outline） */
+.admin-shell :where(.admin-field, .admin-btn, .admin-btn-ghost, .admin-btn-danger, .admin-nav-link, a, button):focus-visible { outline: 2px solid var(--a-gold); outline-offset: 2px; border-radius: 4px; }
 
 /* 按鈕 */
 .admin-btn { padding: 10px 26px; background: var(--a-gold); border: none; border-radius: 5px; color: #0a0a0a; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer; transition: background 0.15s, opacity 0.15s; }

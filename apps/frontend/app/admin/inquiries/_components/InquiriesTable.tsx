@@ -28,12 +28,12 @@ const STATUS_OPTIONS = [
 ] as const;
 
 const STATUS_COLOR: Record<string, string> = {
-  newInquiry: "#f59e0b",
-  pending: "#60a5fa",
-  replied: "#a78bfa",
-  contacted: "#34d399",
-  negotiating: "#fb923c",
-  completed: "#22c55e",
+  newInquiry: "var(--a-draft-fg)",
+  pending: "var(--a-text-2)",
+  replied: "var(--a-text-2)",
+  contacted: "var(--a-ok-fg)",
+  negotiating: "var(--a-draft-fg)",
+  completed: "var(--a-ok-fg)",
   closed: "var(--a-text-2)",
 };
 
@@ -176,13 +176,13 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
                         updating === inq.id ||
                         (selected[inq.id] ?? inq.status) === inq.status
                           ? "#2a2a2a"
-                          : "#22c55e",
+                          : "var(--a-ok-fg)",
                       borderRadius: 4,
                       color:
                         updating === inq.id ||
                         (selected[inq.id] ?? inq.status) === inq.status
                           ? "#444"
-                          : "#22c55e",
+                          : "var(--a-ok-fg)",
                       cursor:
                         updating === inq.id ||
                         (selected[inq.id] ?? inq.status) === inq.status
