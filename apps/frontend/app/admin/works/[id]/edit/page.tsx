@@ -169,7 +169,7 @@ export default function AdminEditWorkPage() {
 
       <div style={{ maxWidth: 680, background: "#111", border: "1px solid #1f1f1f", borderRadius: 8, padding: "28px 24px" }}>
         <form onSubmit={handleSave}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+          <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
             <div>
               <label style={label}>作品名稱（中）*</label>
               <input style={field} value={form.titleZh} onChange={e => set("titleZh", e.target.value)} />
@@ -200,7 +200,7 @@ export default function AdminEditWorkPage() {
             <ImageUploader value={form.coverImage} onChange={v => set("coverImage", v)} />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
+          <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
             <div>
               <label style={label}>分類</label>
               <select style={field} value={form.categoryId} onChange={e => set("categoryId", e.target.value)}>
@@ -219,7 +219,7 @@ export default function AdminEditWorkPage() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
+          <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
             <div>
               <label style={label}>價格類型</label>
               <select style={field} value={form.priceType} onChange={e => set("priceType", e.target.value as typeof form.priceType)}>

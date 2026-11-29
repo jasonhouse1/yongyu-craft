@@ -383,6 +383,13 @@ select {
   .admin-nav { gap: 16px !important; padding-left: 14px !important; padding-right: 14px !important; }
 }
 
+/* Admin create/edit forms: collapse every 2- and 3-column field grid (and the
+   campaign form|preview split) to a single column on phones so fields and the
+   live preview stop fighting for ~150px each. */
+@media (max-width: 640px) {
+  .admin-form-grid { grid-template-columns: 1fr !important; gap: 16px !important; }
+}
+
 @media (max-width: 480px) {
   .hero-brand-name { font-size: clamp(1.8rem, 8vw, 3rem) !important; }
   nav { gap: 1rem !important; }
