@@ -140,12 +140,7 @@ export default function AdminEditWorkPage() {
     display: "block", width: "100%", padding: "8px 10px",
     background: "var(--a-raised)", border: "1px solid var(--a-line-strong)", borderRadius: 4,
     color: "var(--a-text)", fontSize: 13, boxSizing: "border-box",
-  };
-  const label: React.CSSProperties = {
-    display: "block", color: "var(--a-text-2)", fontSize: 11,
-    letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 6,
-  };
-  const group: React.CSSProperties = { marginBottom: 20 };
+  };
 
   if (loading) return <p style={{ color: "var(--a-text-3)", fontSize: 13 }}>載入中...</p>;
 

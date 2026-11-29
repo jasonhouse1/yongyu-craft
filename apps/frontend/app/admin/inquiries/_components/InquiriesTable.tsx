@@ -27,16 +27,6 @@ const STATUS_OPTIONS = [
   "closed",
 ] as const;
 
-const STATUS_COLOR: Record<string, string> = {
-  newInquiry: "var(--a-draft-fg)",
-  pending: "var(--a-text-2)",
-  replied: "var(--a-text-2)",
-  contacted: "var(--a-ok-fg)",
-  negotiating: "var(--a-draft-fg)",
-  completed: "var(--a-ok-fg)",
-  closed: "var(--a-text-2)",
-};
-
 const STATUS_LABEL: Record<string, string> = {
   newInquiry: "新詢價",
   pending: "待處理",
@@ -45,6 +35,11 @@ const STATUS_LABEL: Record<string, string> = {
   negotiating: "洽談中",
   completed: "已完成",
   closed: "已結案",
+};
+
+const STATUS_CLS: Record<string, string> = {
+  newInquiry: "is-draft", pending: "is-draft", replied: "is-published",
+  contacted: "is-published", negotiating: "is-draft", completed: "is-archived", closed: "is-archived",
 };
 
 function getAdminKey(): string {
@@ -116,16 +111,8 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
               <td style={{ color: "#E8ECF0" }}>
                 {inq.inquiryType}
               </td>
-              <td style={{ padding: "12px 16px" }}>
-                <span
-                  style={{
-                    color: STATUS_COLOR[inq.status] ?? "var(--a-text-2)",
-                    fontSize: 11,
-                    background: "rgba(255,255,255,0.04)",
-                    padding: "2px 8px",
-                    borderRadius: 4,
-                  }}
-                >
+              <td>
+                <span className={`admin-badge ${STATUS_CLS[inq.status] ?? "is-archived"}`}>
                   {STATUS_LABEL[inq.status] ?? inq.status}
                 </span>
               </td>

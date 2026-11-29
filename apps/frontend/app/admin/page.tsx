@@ -11,9 +11,10 @@ function getAdminKey(): string {
   return m ? decodeURIComponent(m[1]) : "";
 }
 
-function toArray(d: unknown): any[] {
-  if (Array.isArray(d)) return d;
-  if (d && typeof d === "object" && Array.isArray((d as any).items)) return (d as any).items;
+type Row = Record<string, unknown>;
+function toArray(d: unknown): Row[] {
+  if (Array.isArray(d)) return d as Row[];
+  if (d && typeof d === "object" && Array.isArray((d as { items?: unknown }).items)) return (d as { items: Row[] }).items;
   return [];
 }
 
@@ -44,12 +45,12 @@ export default function AdminPage() {
         const inquiries = toArray(iq);
         const campaigns = toArray(cp);
         setData({
-          worksTotal: typeof (w as any)?.total === "number" ? (w as any).total : works.length,
+          worksTotal: typeof (w as Row).total === "number" ? ((w as Row).total as number) : works.length,
           worksPublished: works.filter((x) => x.status === "published").length,
-          inquiriesTotal: typeof (iq as any)?.total === "number" ? (iq as any).total : inquiries.length,
-          inquiriesPending: inquiries.filter((x) => PENDING_STATUSES.has(x.status)).length,
-          campaignsActive: campaigns.filter((x) => x.isActive).length,
-          recent: inquiries.slice(0, 5).map((x) => ({ id: x.id, name: x.name ?? x.customerName, email: x.email, status: x.status, createdAt: x.createdAt })),
+          inquiriesTotal: typeof (iq as Row).total === "number" ? ((iq as Row).total as number) : inquiries.length,
+          inquiriesPending: inquiries.filter((x) => PENDING_STATUSES.has(String(x.status))).length,
+          campaignsActive: campaigns.filter((x) => Boolean(x.isActive)).length,
+          recent: inquiries.slice(0, 5).map((x) => ({ id: String(x.id), name: (x.name ?? x.customerName) as string | undefined, email: x.email as string | undefined, status: x.status as string | undefined, createdAt: x.createdAt as string | undefined })),
         });
         setState("ok");
       } catch {
