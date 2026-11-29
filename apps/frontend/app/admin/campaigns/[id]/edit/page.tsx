@@ -95,28 +95,28 @@ export default function AdminEditCampaignPage() {
 
   const field: React.CSSProperties = {
     display: "block", width: "100%", padding: "8px 10px",
-    background: "#1a1a1a", border: "1px solid #2a2a2a", borderRadius: 4,
-    color: "#e5e5e5", fontSize: 13, boxSizing: "border-box",
+    background: "var(--a-raised)", border: "1px solid var(--a-line-strong)", borderRadius: 4,
+    color: "var(--a-text)", fontSize: 13, boxSizing: "border-box",
   };
   const label: React.CSSProperties = {
-    display: "block", color: "#999", fontSize: 11,
+    display: "block", color: "var(--a-text-2)", fontSize: 11,
     letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 6,
   };
   const group: React.CSSProperties = { marginBottom: 20 };
 
-  if (loading) return <p style={{ color: "#555", fontSize: 13 }}>載入中...</p>;
+  if (loading) return <p style={{ color: "var(--a-text-3)", fontSize: 13 }}>載入中...</p>;
 
   return (
     <>
       <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 500, color: "#e5e5e5", marginBottom: 4 }}>編輯活動橫幅</h1>
-        <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "#555", fontSize: 12, cursor: "pointer", padding: 0 }}>
+        <h1 style={{ fontSize: 22, fontWeight: 500, color: "var(--a-text)", marginBottom: 4 }}>編輯活動橫幅</h1>
+        <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 12, cursor: "pointer", padding: 0 }}>
           ← 返回列表
         </button>
       </div>
 
       <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32, alignItems: "start" }}>
-        <div style={{ background: "#111", border: "1px solid #1f1f1f", borderRadius: 8, padding: "28px 24px" }}>
+        <div style={{ background: "var(--a-surface)", border: "1px solid var(--a-line)", borderRadius: 8, padding: "28px 24px" }}>
           <form onSubmit={handleSubmit}>
             <div style={group}>
               <label style={label}>活動標題 *</label>
@@ -155,7 +155,7 @@ export default function AdminEditCampaignPage() {
                 <label style={label}>背景色</label>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <input type="color" value={form.bgColor} onChange={e => set("bgColor", e.target.value)}
-                    style={{ width: 36, height: 32, padding: 2, background: "#1a1a1a", border: "1px solid #2a2a2a", borderRadius: 4, cursor: "pointer" }} />
+                    style={{ width: 36, height: 32, padding: 2, background: "var(--a-raised)", border: "1px solid var(--a-line-strong)", borderRadius: 4, cursor: "pointer" }} />
                   <input style={{ ...field, flex: 1 }} value={form.bgColor} onChange={e => set("bgColor", e.target.value)} />
                 </div>
               </div>
@@ -163,7 +163,7 @@ export default function AdminEditCampaignPage() {
                 <label style={label}>強調色</label>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <input type="color" value={form.accentColor} onChange={e => set("accentColor", e.target.value)}
-                    style={{ width: 36, height: 32, padding: 2, background: "#1a1a1a", border: "1px solid #2a2a2a", borderRadius: 4, cursor: "pointer" }} />
+                    style={{ width: 36, height: 32, padding: 2, background: "var(--a-raised)", border: "1px solid var(--a-line-strong)", borderRadius: 4, cursor: "pointer" }} />
                   <input style={{ ...field, flex: 1 }} value={form.accentColor} onChange={e => set("accentColor", e.target.value)} />
                 </div>
               </div>
@@ -172,7 +172,7 @@ export default function AdminEditCampaignPage() {
             <div style={{ marginBottom: 24 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
                 <input type="checkbox" checked={form.isActive} onChange={e => set("isActive", e.target.checked)} />
-                <span style={{ color: "#888", fontSize: 13 }}>啟用</span>
+                <span style={{ color: "var(--a-text-2)", fontSize: 13 }}>啟用</span>
               </label>
             </div>
 
@@ -181,7 +181,7 @@ export default function AdminEditCampaignPage() {
             <button
               type="submit"
               disabled={saving}
-              style={{ padding: "10px 28px", background: saving ? "#5a4a38" : "#8c7355", border: "none", borderRadius: 4, color: "#fff", fontSize: 13, cursor: saving ? "not-allowed" : "pointer" }}
+              style={{ padding: "10px 28px", background: saving ? "#5a4a38" : "var(--a-gold)", border: "none", borderRadius: 4, color: "#0a0a0a", fontSize: 13, cursor: saving ? "not-allowed" : "pointer" }}
             >
               {saving ? "儲存中..." : "儲存變更"}
             </button>
@@ -190,7 +190,7 @@ export default function AdminEditCampaignPage() {
 
         {/* Live preview */}
         <div>
-          <p style={{ color: "#555", fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 12 }}>預覽</p>
+          <p style={{ color: "var(--a-text-3)", fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 12 }}>預覽</p>
           <div style={{ background: "#0a0a0a", borderRadius: 8, overflow: "hidden", border: "1px solid #1f1f1f" }}>
             <div style={{
               position: "relative", height: 52,

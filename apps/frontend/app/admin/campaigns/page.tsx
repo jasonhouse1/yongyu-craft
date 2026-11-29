@@ -27,11 +27,11 @@ interface Campaign {
 
 function campaignStatus(c: Campaign): { label: string; color: string } {
   const now = new Date();
-  if (!c.isActive) return { label: "停用", color: "#555" };
+  if (!c.isActive) return { label: "停用", color: "var(--a-text-3)" };
   const start = c.startDate ? new Date(c.startDate) : null;
   const end = c.endDate ? new Date(c.endDate) : null;
-  if (start && now < start) return { label: "排程中", color: "#8c7355" };
-  if (end && now > end) return { label: "已過期", color: "#555" };
+  if (start && now < start) return { label: "排程中", color: "var(--a-gold)" };
+  if (end && now > end) return { label: "已過期", color: "var(--a-text-3)" };
   return { label: "進行中", color: "#4ade80" };
 }
 
@@ -88,7 +88,7 @@ export default function AdminCampaignsPage() {
         <h1 className="admin-page-title">活動橫幅</h1>
         <Link
           href="/admin/campaigns/new"
-          style={{ padding: "8px 20px", background: "#8c7355", border: "none", borderRadius: 4, color: "#fff", fontSize: 13, textDecoration: "none" }}
+          style={{ padding: "8px 20px", background: "var(--a-gold)", border: "none", borderRadius: 4, color: "#0a0a0a", fontSize: 13, textDecoration: "none" }}
         >
           + 新增活動
         </Link>
@@ -142,14 +142,14 @@ export default function AdminCampaignsPage() {
                           style={{
                             padding: "4px 10px", fontSize: 11, borderRadius: 3, cursor: "pointer", border: "none",
                             background: c.isActive ? "#1a3a1a" : "#2a2a2a",
-                            color: c.isActive ? "#4ade80" : "#888",
+                            color: c.isActive ? "#4ade80" : "var(--a-text-2)",
                           }}
                         >
                           {toggling === c.id ? "..." : c.isActive ? "停用" : "啟用"}
                         </button>
                         <button
                           onClick={() => router.push(`/admin/campaigns/${c.id}/edit`)}
-                          style={{ padding: "4px 10px", fontSize: 11, borderRadius: 3, cursor: "pointer", border: "1px solid #2a2a2a", background: "transparent", color: "#888" }}
+                          style={{ padding: "4px 10px", fontSize: 11, borderRadius: 3, cursor: "pointer", border: "1px solid #2a2a2a", background: "transparent", color: "var(--a-text-2)" }}
                         >
                           編輯
                         </button>

@@ -56,7 +56,7 @@ export default function AdminLoginPage() {
       >
         <h1
           style={{
-            color: "#e5e5e5",
+            color: "var(--a-text)",
             fontSize: 18,
             fontWeight: 500,
             marginBottom: 24,
@@ -69,7 +69,7 @@ export default function AdminLoginPage() {
             htmlFor="admin-key"
             style={{
               display: "block",
-              color: "#888",
+              color: "var(--a-text-2)",
               fontSize: 12,
               marginBottom: 8,
               letterSpacing: "0.04em",
@@ -91,7 +91,7 @@ export default function AdminLoginPage() {
               background: "#1a1a1a",
               border: "1px solid #2a2a2a",
               borderRadius: 4,
-              color: "#e5e5e5",
+              color: "var(--a-text)",
               fontSize: 14,
               boxSizing: "border-box",
               outline: "none",
@@ -110,7 +110,7 @@ export default function AdminLoginPage() {
               width: "100%",
               marginTop: 16,
               padding: "10px",
-              background: loading ? "#5a4a38" : "#8c7355",
+              background: loading ? "#5a4a38" : "var(--a-gold)",
               border: "none",
               borderRadius: 4,
               color: "#fff",

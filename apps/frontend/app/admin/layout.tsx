@@ -20,6 +20,8 @@ export default function AdminLayout({
   useEffect(() => setMounted(true), []);
 
   const isLoginPage = pathname === "/admin/login";
+  const current = (href: string) =>
+    pathname === href || pathname.startsWith(href + "/") ? "page" : undefined;
 
   useEffect(() => {
     if (!mounted) return;
@@ -28,23 +30,19 @@ export default function AdminLayout({
 
   // Don't flash protected admin content to a visitor being redirected to login.
   if (mounted && !isLoginPage && !hasAdminKey()) {
-    return <div style={{ minHeight: "100vh", background: "#0a0a0a" }} />;
+    return <div className="admin-shell" />;
+  }
+
+  // Login page: no nav chrome, just the admin-themed shell around the form.
+  if (isLoginPage) {
+    return <div className="admin-shell">{children}</div>;
   }
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#0a0a0a",
-        color: "#e5e5e5",
-        fontFamily: "system-ui, -apple-system, sans-serif",
-      }}
-    >
+    <div className="admin-shell">
       <nav
         className="admin-nav"
         style={{
-          background: "#111",
-          borderBottom: "1px solid #1f1f1f",
           padding: "0 24px",
           display: "flex",
           alignItems: "center",
@@ -52,25 +50,16 @@ export default function AdminLayout({
           height: "52px",
         }}
       >
-        <Link
-          href="/admin"
-          style={{
-            color: "#c4a87a",
-            fontWeight: 600,
-            letterSpacing: "0.05em",
-            fontSize: "14px",
-            textDecoration: "none",
-          }}
-        >
+        <Link href="/admin" className="admin-brand">
           永裕工藝 Admin
         </Link>
-        <Link href="/admin/works" style={navLinkStyle}>
+        <Link href="/admin/works" className="admin-nav-link" aria-current={current("/admin/works")}>
           作品
         </Link>
-        <Link href="/admin/inquiries" style={navLinkStyle}>
+        <Link href="/admin/inquiries" className="admin-nav-link" aria-current={current("/admin/inquiries")}>
           詢價
         </Link>
-        <Link href="/admin/campaigns" style={navLinkStyle}>
+        <Link href="/admin/campaigns" className="admin-nav-link" aria-current={current("/admin/campaigns")}>
           活動
         </Link>
         <button
@@ -78,7 +67,8 @@ export default function AdminLayout({
             document.cookie = "admin_key=; path=/; max-age=0";
             router.push("/admin/login");
           }}
-          style={{ ...navLinkStyle, marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "#888" }}
+          className="admin-nav-link"
+          style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer" }}
         >
           登出
         </button>
@@ -95,9 +85,3 @@ export default function AdminLayout({
     </div>
   );
 }
-
-const navLinkStyle: React.CSSProperties = {
-  color: "#888",
-  textDecoration: "none",
-  fontSize: "13px",
-};

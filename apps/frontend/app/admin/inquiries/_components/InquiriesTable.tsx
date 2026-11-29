@@ -34,7 +34,7 @@ const STATUS_COLOR: Record<string, string> = {
   contacted: "#34d399",
   negotiating: "#fb923c",
   completed: "#22c55e",
-  closed: "#6b7280",
+  closed: "var(--a-text-2)",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -119,7 +119,7 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
               <td style={{ padding: "12px 16px" }}>
                 <span
                   style={{
-                    color: STATUS_COLOR[inq.status] ?? "#888",
+                    color: STATUS_COLOR[inq.status] ?? "var(--a-text-2)",
                     fontSize: 11,
                     background: "rgba(255,255,255,0.04)",
                     padding: "2px 8px",

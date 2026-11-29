@@ -75,11 +75,11 @@ export default function AdminNewWorkPage() {
 
   const field: React.CSSProperties = {
     display: "block", width: "100%", padding: "8px 10px",
-    background: "#1a1a1a", border: "1px solid #2a2a2a", borderRadius: 4,
-    color: "#e5e5e5", fontSize: 13, boxSizing: "border-box",
+    background: "var(--a-raised)", border: "1px solid var(--a-line-strong)", borderRadius: 4,
+    color: "var(--a-text)", fontSize: 13, boxSizing: "border-box",
   };
   const label: React.CSSProperties = {
-    display: "block", color: "#999", fontSize: 11,
+    display: "block", color: "var(--a-text-2)", fontSize: 11,
     letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 6,
   };
   const group: React.CSSProperties = { marginBottom: 20 };
@@ -88,14 +88,14 @@ export default function AdminNewWorkPage() {
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 500, color: "#e5e5e5", marginBottom: 4 }}>新增作品</h1>
-          <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "#555", fontSize: 12, cursor: "pointer", padding: 0 }}>
+          <h1 style={{ fontSize: 22, fontWeight: 500, color: "var(--a-text)", marginBottom: 4 }}>新增作品</h1>
+          <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 12, cursor: "pointer", padding: 0 }}>
             ← 返回列表
           </button>
         </div>
       </div>
 
-      <div style={{ maxWidth: 640, background: "#111", border: "1px solid #1f1f1f", borderRadius: 8, padding: "28px 24px" }}>
+      <div style={{ maxWidth: 640, background: "var(--a-surface)", border: "1px solid var(--a-line)", borderRadius: 8, padding: "28px 24px" }}>
         <form onSubmit={handleSubmit}>
           <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
             <div>
@@ -151,7 +151,7 @@ export default function AdminNewWorkPage() {
           <div style={{ marginBottom: 24 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
               <input type="checkbox" checked={form.isFeatured} onChange={e => set("isFeatured", e.target.checked)} />
-              <span style={{ color: "#888", fontSize: 13 }}>精選作品</span>
+              <span style={{ color: "var(--a-text-2)", fontSize: 13 }}>精選作品</span>
             </label>
           </div>
 
@@ -161,7 +161,7 @@ export default function AdminNewWorkPage() {
             type="submit"
             disabled={saving}
             style={{
-              padding: "10px 28px", background: saving ? "#5a4a38" : "#8c7355",
+              padding: "10px 28px", background: saving ? "#5a4a38" : "var(--a-gold)",
               border: "none", borderRadius: 4, color: "#fff", fontSize: 13,
               cursor: saving ? "not-allowed" : "pointer",
             }}

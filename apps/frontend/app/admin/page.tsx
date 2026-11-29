@@ -56,7 +56,7 @@ export default function AdminPage() {
                 style={{
                   fontSize: 16,
                   fontWeight: 500,
-                  color: "#e5e5e5",
+                  color: "var(--a-text)",
                   marginBottom: 6,
                 }}
               >

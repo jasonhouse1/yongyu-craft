@@ -302,58 +302,81 @@ select {
   color: #C49A5A !important;
 }
 
-/* ── Admin shared styles ── */
-.admin-page-title {
-  color: #F0EBE0;
-  font-size: 1.5rem;
-  letter-spacing: 0.05em;
-  margin-bottom: 0.5rem;
-  font-weight: 400;
+/* ── Admin design system（Operate・精品暖調）─────────────────────────────
+   Token 掛在 .admin-shell（不進 :root，不污染前台）；.admin-* 類別只有後台
+   用，維持 class 特異性讓既有 RWD media query 照常覆蓋。前台金 #C49A5A 與
+   後台金 #c4a87a 是刻意分區（每個視覺域一個主金）。 */
+.admin-shell {
+  --a-bg: #0a0a0a; --a-surface: #121110; --a-raised: #17150f;
+  --a-line: rgba(196,168,122,0.14); --a-line-strong: rgba(196,168,122,0.32);
+  --a-gold: #c4a87a; --a-gold-hover: #d4b98a; --a-gold-deep: #8c6e42;
+  --a-text: #F0EBE0; --a-text-2: #A8A39D; --a-text-3: #9A9590;
+  --a-ok-fg: #A3C4A5; --a-ok-bg: #1B2921;
+  --a-draft-fg: #D5B277; --a-draft-bg: #302719;
+  --a-arch-fg: #B1AAA1; --a-arch-bg: #252321;
+  --a-err-fg: #E9A19A; --a-err-bg: #35211F;
+  min-height: 100vh;
+  background: var(--a-bg);
+  color: var(--a-text);
+  font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
 }
-.admin-subtitle {
-  color: #A8A39D;
-  font-size: 0.875rem;
-  margin-bottom: 2rem;
-}
-.admin-table-container {
-  background: #0D0C0B;
-  border: 1px solid #1A1815;
-  border-radius: 4px;
-  /* Scroll the wide table on narrow screens instead of clipping the right
-     columns (status / 編輯 / 刪除 would otherwise be unreachable on phones). */
-  overflow-x: auto;
-}
-.admin-table {
-  width: 100%;
-  border-collapse: collapse;
-  /* Keep columns legible; container scrolls horizontally below this width. */
-  min-width: 600px;
-}
-.admin-table th {
-  color: #C49A5A;
-  font-size: 0.75rem;
-  letter-spacing: 0.2em;
-  padding: 1rem 1.5rem;
-  text-align: left;
-  border-bottom: 1px solid #1A1815;
-  font-weight: 400;
-  text-transform: uppercase;
-}
-.admin-table td {
-  color: #E8ECF0;
-  font-size: 0.875rem;
-  padding: 1rem 1.5rem;
-  border-bottom: 1px solid #111010;
-}
-.admin-table tr:hover td {
-  background: #111010;
-}
-.admin-empty {
-  color: #6B6560;
-  text-align: center;
-  padding: 3rem;
-  font-size: 0.9rem;
-}
+/* 瀏覽器表面也上主題（scope 在 admin） */
+.admin-shell ::selection { background: var(--a-gold); color: #0a0a0a; }
+.admin-shell ::-webkit-scrollbar { width: 10px; height: 10px; }
+.admin-shell ::-webkit-scrollbar-thumb { background: #2b2720; border-radius: 6px; }
+.admin-shell ::-webkit-scrollbar-track { background: transparent; }
+
+/* 導覽 */
+.admin-nav { background: var(--a-surface); border-bottom: 1px solid var(--a-line); }
+.admin-brand { color: var(--a-gold); font-weight: 600; letter-spacing: 0.08em; font-size: 14px; text-decoration: none; }
+.admin-nav-link { color: var(--a-text-2); text-decoration: none; font-size: 13px; letter-spacing: 0.04em; transition: color 0.15s; }
+.admin-nav-link:hover, .admin-nav-link[aria-current="page"] { color: var(--a-text); }
+
+/* 標題（品牌襯線只用在這） */
+.admin-page-title { color: var(--a-text); font-family: var(--font-noto-serif-tc), serif; font-size: 1.5rem; letter-spacing: 0.04em; margin-bottom: 0.4rem; font-weight: 500; }
+.admin-subtitle { color: var(--a-text-2); font-size: 0.875rem; margin-bottom: 2rem; }
+
+/* 卡片 */
+.admin-card { background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 8px; }
+
+/* 表單 */
+.admin-label { display: block; color: var(--a-text-2); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+.admin-field { display: block; width: 100%; padding: 9px 11px; background: var(--a-raised); border: 1px solid var(--a-line-strong); border-radius: 5px; color: var(--a-text); font-size: 13px; box-sizing: border-box; font-family: inherit; transition: border-color 0.15s; }
+.admin-field::placeholder { color: var(--a-text-3); }
+.admin-field:focus { outline: none; border-color: var(--a-gold); }
+.admin-field:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 按鈕 */
+.admin-btn { padding: 10px 26px; background: var(--a-gold); border: none; border-radius: 5px; color: #0a0a0a; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer; transition: background 0.15s, opacity 0.15s; }
+.admin-btn:hover { background: var(--a-gold-hover); }
+.admin-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.admin-btn-ghost { padding: 9px 18px; background: transparent; border: 1px solid var(--a-line-strong); border-radius: 5px; color: var(--a-text-2); font-size: 12px; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
+.admin-btn-ghost:hover { color: var(--a-text); border-color: var(--a-gold); }
+.admin-btn-danger { padding: 8px 16px; background: transparent; border: 1px solid #5a2a28; border-radius: 4px; color: var(--a-err-fg); font-size: 12px; cursor: pointer; }
+
+/* 狀態徽章（色 + 點，不只靠色） */
+.admin-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 11px; letter-spacing: 0.03em; }
+.admin-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.admin-badge.is-published { color: var(--a-ok-fg); background: var(--a-ok-bg); }
+.admin-badge.is-draft { color: var(--a-draft-fg); background: var(--a-draft-bg); }
+.admin-badge.is-archived { color: var(--a-arch-fg); background: var(--a-arch-bg); }
+.admin-badge.is-error { color: var(--a-err-fg); background: var(--a-err-bg); }
+
+/* 表格 */
+.admin-table-container { background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 8px; overflow-x: auto; }
+.admin-table { width: 100%; border-collapse: collapse; min-width: 600px; }
+.admin-table th { color: var(--a-gold); font-size: 0.7rem; letter-spacing: 0.18em; padding: 1rem 1.5rem; text-align: left; border-bottom: 1px solid var(--a-line); font-weight: 500; text-transform: uppercase; }
+.admin-table td { color: var(--a-text); font-size: 0.875rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--a-line); }
+.admin-table tr:last-child td { border-bottom: none; }
+.admin-table tr:hover td { background: var(--a-raised); }
+.admin-num { font-variant-numeric: tabular-nums; }
+
+/* 狀態：空 / 載入 / 錯誤 */
+.admin-empty { color: var(--a-text-2); text-align: center; padding: 3.5rem 1.5rem; font-size: 0.9rem; }
+.admin-loading { color: var(--a-text-3); font-size: 13px; padding: 1rem 0; }
+.admin-error { color: var(--a-err-fg); font-size: 12px; }
+.admin-skeleton { background: linear-gradient(90deg, var(--a-surface) 25%, var(--a-raised) 50%, var(--a-surface) 75%); background-size: 200% 100%; animation: adminShimmer 1.3s ease-in-out infinite; border-radius: 4px; }
+@keyframes adminShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 @media (max-width: 768px) {
   nav a { font-size: 0.8rem; letter-spacing: 0.1em; }

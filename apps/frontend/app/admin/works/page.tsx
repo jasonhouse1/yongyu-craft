@@ -41,7 +41,7 @@ export default async function AdminWorksPage() {
           href="/admin/works/new"
           style={{
             padding: "8px 18px",
-            background: "#8c7355",
+            background: "var(--a-gold)",
             border: "none",
             borderRadius: 4,
             color: "#fff",
