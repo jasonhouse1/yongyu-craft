@@ -37,4 +37,6 @@ COPY --from=builder /app/apps/backend/dist ./apps/backend/dist
 COPY --from=builder /app/apps/backend/generated ./apps/backend/generated
 
 EXPOSE 3000
-CMD ["node", "apps/backend/dist/server.js"]
+# tsconfig has no rootDir and the compiled tree spans src/ and generated/, so tsc
+# emits src/server.ts to dist/src/server.js (not dist/server.js).
+CMD ["node", "apps/backend/dist/src/server.js"]
