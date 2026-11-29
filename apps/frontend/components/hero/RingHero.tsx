@@ -1,3 +1,4 @@
+// 此元件為首頁電影級鑽戒開場 hero 元件
 'use client'
 
 import { useEffect, useState } from 'react'
