@@ -6,8 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        交辦給 AI 的工程任務。要讓雲端 Claude Action 自動開 PR，請在「如何觸發」保留 `@claude`。
-        規格越清楚、驗收條件越可自動驗證，成功率越高。模糊的視覺/動畫工作請改交本地 Claude。
+        交辦給 AI 的工程任務。**路由由下方「由誰實作」決定**，不需手動 @claude——
+        送出後會自動貼上 `executor:cloud` / `executor:local` / `executor:auto` 標籤分流。
+        規格越清楚、驗收條件越可自動驗證，成功率越高。模糊的視覺/動畫工作請選本地。
   - type: textarea
     id: goal
     attributes:
@@ -31,26 +32,17 @@ body:
       label: 驗收條件（Acceptance Criteria，逐條、可驗證）
       placeholder: |
         - [ ] …
-        - [ ] typecheck 通過
-        - [ ] （有改前端）lint 通過
+        - [ ] 依任務性質驗收（Dockerfile→實際 build、認證→安全檢查、UI→實機、其餘→typecheck/lint/test）
     validations:
       required: true
   - type: dropdown
     id: executor
     attributes:
       label: 由誰實作
+      description: 這個選擇決定路由；系統會據此自動貼標，不需手動 @claude。
       options:
-        - 雲端 Claude Action（在下方 @claude 觸發）
-        - 本地 Claude Code（老闆在終端機跑）
-        - 皆可
+        - 雲端 Claude Action（GitHub 自動實作）
+        - 本地 Claude Code（本機守護程式實作）
+        - 皆可（本地優先，忙碌時溢流雲端）
     validations:
       required: true
-  - type: textarea
-    id: trigger
-    attributes:
-      label: 如何觸發（交給雲端時保留 @claude）
-      value: |
-        @claude 請依上面的目標與驗收條件實作，在新分支開 PR 連回本 issue。
-        完成前自行跑過相關 typecheck；不要 commit 任何密鑰；不做破壞性資料庫操作。
-    validations:
-      required: false

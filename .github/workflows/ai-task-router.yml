@@ -1,0 +1,45 @@
+name: Route AI Task
+
+# 讀取 ai-task issue 的「由誰實作」選項，貼上 executor:cloud / executor:local /
+# executor:auto 標籤做明確分流（取代舊的「預設 @claude」機制）。
+# 只有 repo 的 OWNER/MEMBER/COLLABORATOR 開的 issue 會被路由，避免外部/機器人誤觸。
+
+on:
+  issues:
+    types: [opened, edited]
+
+jobs:
+  route:
+    if: >
+      contains(github.event.issue.labels.*.name, 'ai-task') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.issue.body || "";
+            // issue form 會把欄位渲染成 "### 由誰實作\n\n<值>"
+            const m = body.match(/###\s*由誰實作\s*\n+([^\n]+)/);
+            const choice = (m ? m[1] : "").trim();
+            let target = null;
+            if (choice.includes("本地")) target = "executor:local";
+            else if (choice.includes("雲端")) target = "executor:cloud";
+            else if (choice.includes("皆可")) target = "executor:auto";
+            if (!target) { core.info("未解析到執行者選項，略過。"); return; }
+
+            const issue_number = context.payload.issue.number;
+            const current = (context.payload.issue.labels || [])
+              .map(l => l.name).filter(n => n.startsWith("executor:"));
+            // 移除不符的舊 executor 標籤
+            for (const name of current) {
+              if (name !== target) {
+                await github.rest.issues.removeLabel({ ...context.repo, issue_number, name }).catch(() => {});
+              }
+            }
+            if (!current.includes(target)) {
+              await github.rest.issues.addLabels({ ...context.repo, issue_number, labels: [target] });
+            }
+            core.info(`已貼標：${target}`);
