@@ -19,9 +19,9 @@ function toArray(d: unknown): Row[] {
 }
 
 type Overview = {
-  worksTotal: number; worksPublished: number;
-  inquiriesPending: number; inquiriesTotal: number;
-  campaignsActive: number;
+  worksTotal: number | null; worksPublished: number | null;
+  inquiriesPending: number | null; inquiriesTotal: number | null;
+  campaignsActive: number | null;
   recent: { id: string; name?: string; email?: string; status?: string; createdAt?: string }[];
 };
 
@@ -32,38 +32,39 @@ export default function AdminPage() {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
 
   useEffect(() => {
-    const key = getAdminKey();
-    const h = { "x-admin-key": key };
+    const h = { "x-admin-key": getAdminKey() };
+    const get = async (path: string): Promise<unknown | null> => {
+      try { const r = await fetch(`${API_URL}${path}`, { headers: h }); return r.ok ? await r.json() : null; }
+      catch { return null; }
+    };
     (async () => {
-      try {
-        const [w, iq, cp] = await Promise.all([
-          fetch(`${API_URL}/api/admin/works?limit=200`, { headers: h }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))),
-          fetch(`${API_URL}/api/admin/inquiries?limit=100`, { headers: h }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))),
-          fetch(`${API_URL}/api/admin/campaigns`, { headers: h }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))),
-        ]);
-        const works = toArray(w);
-        const inquiries = toArray(iq);
-        const campaigns = toArray(cp);
-        setData({
-          worksTotal: typeof (w as Row).total === "number" ? ((w as Row).total as number) : works.length,
-          worksPublished: works.filter((x) => x.status === "published").length,
-          inquiriesTotal: typeof (iq as Row).total === "number" ? ((iq as Row).total as number) : inquiries.length,
-          inquiriesPending: inquiries.filter((x) => PENDING_STATUSES.has(String(x.status))).length,
-          campaignsActive: campaigns.filter((x) => Boolean(x.isActive)).length,
-          recent: inquiries.slice(0, 5).map((x) => ({ id: String(x.id), name: (x.name ?? x.customerName) as string | undefined, email: x.email as string | undefined, status: x.status as string | undefined, createdAt: x.createdAt as string | undefined })),
-        });
-        setState("ok");
-      } catch {
-        setState("error");
-      }
+      // 每個 endpoint 獨立：單一失敗不影響其他；失敗者保留 null（顯示「—」，不冒充 0）。
+      const [w, iq, cp] = await Promise.all([
+        get("/api/admin/works?limit=100"),
+        get("/api/admin/inquiries?limit=100"),
+        get("/api/admin/campaigns"),
+      ]);
+      if (w === null && iq === null && cp === null) { setState("error"); return; }
+      const works = w ? toArray(w) : [];
+      const inquiries = iq ? toArray(iq) : [];
+      const total = (d: unknown, arr: Row[]) => (typeof (d as Row)?.total === "number" ? ((d as Row).total as number) : arr.length);
+      setData({
+        worksTotal: w ? total(w, works) : null,
+        worksPublished: w ? works.filter((x) => x.status === "published").length : null,
+        inquiriesTotal: iq ? total(iq, inquiries) : null,
+        inquiriesPending: iq ? inquiries.filter((x) => PENDING_STATUSES.has(String(x.status))).length : null,
+        campaignsActive: cp ? toArray(cp).filter((x) => Boolean(x.isActive)).length : null,
+        recent: iq ? inquiries.slice(0, 5).map((x) => ({ id: String(x.id), name: (x.name ?? x.customerName) as string | undefined, email: x.email as string | undefined, status: x.status as string | undefined, createdAt: x.createdAt as string | undefined })) : [],
+      });
+      setState("ok");
     })();
   }, []);
 
-  const n = (v: number | undefined) => (state === "ok" && typeof v === "number" ? v : state === "loading" ? "—" : "—");
+  const n = (v: number | null | undefined) => (typeof v === "number" ? v : "—");
 
   const cards = [
-    { href: "/admin/works", label: "作品", Icon: IconGem, main: data?.worksTotal, sub: state === "ok" ? `已發布 ${data?.worksPublished ?? 0} 件` : "作品總數", cta: "管理作品" },
-    { href: "/admin/inquiries", label: "待處理詢價", Icon: IconMail, main: data?.inquiriesPending, sub: state === "ok" ? `詢價共 ${data?.inquiriesTotal ?? 0} 筆` : "待回覆", cta: "處理詢價" },
+    { href: "/admin/works", label: "作品", Icon: IconGem, main: data?.worksTotal, sub: data?.worksPublished != null ? `已發布 ${data.worksPublished} 件` : "作品總數", cta: "管理作品" },
+    { href: "/admin/inquiries", label: "待處理詢價", Icon: IconMail, main: data?.inquiriesPending, sub: data?.inquiriesTotal != null ? `詢價共 ${data.inquiriesTotal} 筆` : "待回覆", cta: "處理詢價" },
     { href: "/admin/campaigns", label: "進行中活動", Icon: IconTag, main: data?.campaignsActive, sub: "行銷橫幅", cta: "管理活動" },
   ];
 
