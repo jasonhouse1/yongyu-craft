@@ -6,6 +6,7 @@ import { gsap, ScrollTrigger } from '@/lib/gsap'
 import Link from 'next/link'
 import type { WorkSnapshot } from '@/lib/api'
 import { categoryLabel } from '@/lib/categories'
+import { standInImage } from '@/lib/standInImages'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -16,6 +17,7 @@ interface Props {
 function WorkCard({ work, i }: { work: WorkSnapshot; i: number }) {
   const [hovered, setHovered] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
+  const displayImage = work.coverImage || standInImage(work.categoryId)
 
   useGSAP(() => {
     if (!cardRef.current) return
@@ -45,10 +47,10 @@ function WorkCard({ work, i }: { work: WorkSnapshot; i: number }) {
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
         >
-          {work.coverImage ? (
+          {displayImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={work.coverImage}
+              src={displayImage}
               alt={work.titleZh}
               style={{
                 width: '100%',
@@ -143,9 +145,22 @@ function WorkCard({ work, i }: { work: WorkSnapshot; i: number }) {
 export default function WorksGallery({ works }: Props) {
   if (works.length === 0) {
     return (
-      <p style={{ fontSize: '0.875rem', color: '#A8A39D', padding: '6rem 3rem' }}>
-        目前尚無作品
-      </p>
+      <div style={{ padding: '4rem 0 8rem', maxWidth: '44ch', borderTop: '1px solid rgba(196,154,90,0.12)' }}>
+        <p style={{
+          fontFamily: 'var(--font-noto-serif-tc)', fontSize: '1.25rem', color: '#F0EBE0',
+          letterSpacing: '0.08em', marginTop: '2rem', marginBottom: '0.75rem',
+        }}>
+          精選作品即將呈現
+        </p>
+        <p style={{ fontSize: '0.9375rem', color: '#B8B3AD', lineHeight: 1.8, marginBottom: '2rem' }}>
+          每一件手工金工作品都在細細打磨中。歡迎先與我們談談您心中的那一件。
+        </p>
+        <Link href="/inquiry" className="nav-link-hero" style={{
+          fontSize: '0.9rem', letterSpacing: '0.2em', color: '#C49A5A', textTransform: 'uppercase',
+        }}>
+          開始對話 →
+        </Link>
+      </div>
     )
   }
 
@@ -156,7 +171,7 @@ export default function WorksGallery({ works }: Props) {
         display: 'grid',
         gridTemplateColumns: 'repeat(2, 1fr)',
         gap: '4rem 3rem',
-        padding: '4rem 3rem',
+        padding: 0,
       }}
     >
       {works.map((work, i) => (

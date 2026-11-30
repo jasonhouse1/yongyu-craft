@@ -319,11 +319,15 @@ select {
   background: #0D0C0B;
   border: 1px solid #1A1815;
   border-radius: 4px;
-  overflow: hidden;
+  /* Scroll the wide table on narrow screens instead of clipping the right
+     columns (status / 編輯 / 刪除 would otherwise be unreachable on phones). */
+  overflow-x: auto;
 }
 .admin-table {
   width: 100%;
   border-collapse: collapse;
+  /* Keep columns legible; container scrolls horizontally below this width. */
+  min-width: 600px;
 }
 .admin-table th {
   color: #C49A5A;
@@ -359,15 +363,65 @@ select {
   .hero-split .btn-cta-outline { display: inline-block; margin: 0 auto; }
   .hero-brand-name { font-size: clamp(2rem, 10vw, 4rem) !important; }
   .btn-cta-outline { padding: 12px 32px; font-size: 0.875rem; }
-  section { padding: 4rem 1.5rem !important; }
-  .works-grid { grid-template-columns: 1fr !important; }
-  .inquiry-layout { grid-template-columns: 1fr !important; }
+  /* Only shrink the side gutters on phones; keep each section's own vertical
+     padding so first sections still clear the fixed nav (no clipped eyebrows). */
+  section { padding-left: 1.5rem !important; padding-right: 1.5rem !important; }
+  .inquiry-layout { grid-template-columns: 1fr !important; padding-left: 1.5rem !important; padding-right: 1.5rem !important; }
   .admin-table { font-size: 0.8rem; }
+  .admin-table th, .admin-table td { padding: 0.75rem 1rem; }
   .footer-grid { grid-template-columns: 1fr; text-align: center; }
   .footer-grid p:last-child { text-align: center; }
+}
+
+/* ── RWD 階段 2：會員中心 / 後台 admin 在手機的收斂 ── */
+@media (max-width: 600px) {
+  /* Member-center top nav: tighten gutters + inner link gap so 4 links + 登出
+     fit without overflowing a phone width. */
+  .member-nav { padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
+  .member-nav-links { gap: 0.9rem !important; }
+  /* Admin top bar: same idea for brand + 作品/詢價/活動 + 登出. */
+  .admin-nav { gap: 16px !important; padding-left: 14px !important; padding-right: 14px !important; }
+}
+
+/* Admin create/edit forms: collapse every 2- and 3-column field grid (and the
+   campaign form|preview split) to a single column on phones so fields and the
+   live preview stop fighting for ~150px each. */
+@media (max-width: 640px) {
+  .admin-form-grid { grid-template-columns: 1fr !important; gap: 16px !important; }
 }
 
 @media (max-width: 480px) {
   .hero-brand-name { font-size: clamp(1.8rem, 8vw, 3rem) !important; }
   nav { gap: 1rem !important; }
+}
+
+/* ── RWD 階段 1：作品詳情在手機/平板的收斂 ── */
+
+/* 工序數字：手機由三欄改單欄堆疊，避免長詞（如「花絲鑲嵌」）在窄欄溢出 */
+@media (max-width: 600px) {
+  /* Phones collapse the works grid to one column; tablets (601–768px) keep two. */
+  .works-grid { grid-template-columns: 1fr !important; }
+  .work-stats {
+    grid-template-columns: 1fr !important;
+  }
+  .work-stats > div {
+    border-left: none !important;
+    border-right: none !important;
+    border-bottom: 1px solid rgba(196,154,90,0.1);
+    padding: 1.75rem 0 !important;
+  }
+  .work-stats > div:last-child {
+    border-bottom: none !important;
+  }
+}
+
+/* 詳情頁 CTA 區「返回作品」：手機改隨內容流排，避免與置中 CTA 疊字 */
+@media (max-width: 767px) {
+  .work-cta-back {
+    position: static !important;
+    left: auto !important;
+    bottom: auto !important;
+    margin-top: 2.5rem;
+    display: inline-block;
+  }
 }

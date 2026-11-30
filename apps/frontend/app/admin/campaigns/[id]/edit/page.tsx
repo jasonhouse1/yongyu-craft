@@ -115,7 +115,7 @@ export default function AdminEditCampaignPage() {
         </button>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32, alignItems: "start" }}>
+      <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32, alignItems: "start" }}>
         <div style={{ background: "#111", border: "1px solid #1f1f1f", borderRadius: 8, padding: "28px 24px" }}>
           <form onSubmit={handleSubmit}>
             <div style={group}>
@@ -128,7 +128,7 @@ export default function AdminEditCampaignPage() {
               <input style={field} value={form.subtitle} onChange={e => set("subtitle", e.target.value)} />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+            <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
               <div>
                 <label style={label}>按鈕文字</label>
                 <input style={field} value={form.ctaText} onChange={e => set("ctaText", e.target.value)} />
@@ -139,7 +139,7 @@ export default function AdminEditCampaignPage() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+            <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
               <div>
                 <label style={label}>開始日期</label>
                 <input type="datetime-local" style={field} value={form.startDate} onChange={e => set("startDate", e.target.value)} />
@@ -150,7 +150,7 @@ export default function AdminEditCampaignPage() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+            <div className="admin-form-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
               <div>
                 <label style={label}>背景色</label>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

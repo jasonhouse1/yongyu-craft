@@ -8,6 +8,7 @@ import FavoriteButton from "@/components/ui/FavoriteButton";
 import WorkHeroImage from "@/components/ui/WorkHeroImage";
 import WorkHeroVideo from "@/components/ui/WorkHeroVideo";
 import { heroVideoFor } from "@/lib/heroVideos";
+import { standInImage } from "@/lib/standInImages";
 
 export default async function WorkDetailPage({
   params,
@@ -22,6 +23,9 @@ export default async function WorkDetailPage({
 
   const hasImage = !!work.coverImage;
   const heroVideo = heroVideoFor(work.coverImage);
+  // Real cover wins; otherwise fall back to a category stand-in photo.
+  const heroImage = work.coverImage || standInImage(work.categoryId);
+  const hasMedia = !!heroVideo || !!heroImage;
   const material = work.materials[0] ?? "精選材質";
   const technique = work.techniques[0] ?? "傳統工法";
   const processCount = work.techniques.length > 0 ? `${work.techniques.length} 道` : "多道";
@@ -50,13 +54,24 @@ export default async function WorkDetailPage({
       </nav>
 
       {/* ── Section 1: Full-screen hero ── */}
-      <section style={{ position: "relative", height: "100vh", overflow: "hidden", display: "flex", alignItems: "flex-end" }}>
+      <section style={{ position: "relative", height: hasMedia ? "100vh" : "clamp(400px, 62vh, 600px)", overflow: "hidden", display: "flex", alignItems: "flex-end" }}>
         {heroVideo ? (
           <WorkHeroVideo src={heroVideo} poster={hasImage ? work.coverImage : undefined} alt={work.titleZh} />
-        ) : hasImage ? (
-          <WorkHeroImage src={work.coverImage} alt={work.titleZh} />
+        ) : heroImage ? (
+          <WorkHeroImage src={heroImage} alt={work.titleZh} />
         ) : (
-          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, rgba(196,154,90,0.08) 0%, #0D0D0B 100%)", zIndex: 0 }} />
+          <div style={{
+            position: "absolute", inset: 0, zIndex: 0,
+            background: "radial-gradient(120% 90% at 72% 12%, rgba(196,154,90,0.10) 0%, #0C0B0A 56%)",
+            display: "flex", alignItems: "center", justifyContent: "flex-end", paddingRight: "7%",
+          }}>
+            <span aria-hidden style={{
+              fontFamily: "var(--font-noto-serif-tc)", fontSize: "clamp(9rem, 24vw, 22rem)",
+              color: "#C49A5A", opacity: 0.06, lineHeight: 1, userSelect: "none", fontWeight: 300,
+            }}>
+              {work.titleZh[0]}
+            </span>
+          </div>
         )}
         <div style={{
           position: "absolute", inset: 0, zIndex: 1,
@@ -83,7 +98,7 @@ export default async function WorkDetailPage({
 
       {/* ── Section 2: Craft numbers ── */}
       <section style={{ backgroundColor: "#080706", padding: "6rem 3rem" }}>
-        <div style={{ maxWidth: "900px", margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 0 }}>
+        <div className="work-stats" style={{ maxWidth: "900px", margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 0 }}>
           {[
             { value: material, label: t.works.materials },
             { value: technique, label: t.works.techniques },
@@ -163,10 +178,10 @@ export default async function WorkDetailPage({
         }}>
           這件作品，等待屬於它的主人
         </p>
-        <Link href={`/inquiry?work=${encodeURIComponent(work.titleZh)}`} className="btn-cta-outline">
+        <Link href={`/inquiry?workId=${work.id}&work=${encodeURIComponent(work.titleZh)}`} className="btn-cta-outline">
           開始對話
         </Link>
-        <Link href="/works" style={{
+        <Link href="/works" className="work-cta-back" style={{
           position: "absolute", bottom: "3rem", left: "3rem",
           fontSize: "0.75rem", letterSpacing: "0.12em", color: "rgba(232,236,240,0.55)",
         }}>

@@ -39,7 +39,7 @@ export default function MemberDashboardPage() {
   ]
 
   return (
-    <main style={{ padding: '3rem' }}>
+    <main style={{ padding: 'clamp(1.5rem, 5vw, 3rem)' }}>
       {verified && (
         <div style={{
           marginBottom: '2rem', padding: '1rem 1.5rem',

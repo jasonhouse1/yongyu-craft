@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useMember } from '@/lib/member-context'
+import { categoryLabel } from '@/lib/categories'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
 
@@ -32,15 +33,16 @@ export default function MemberFavoritesPage() {
   }, [token])
 
   async function removeFavorite(workId: string) {
-    await fetch(`${API_URL}/api/member/favorites/${workId}`, {
+    const res = await fetch(`${API_URL}/api/member/favorites/${workId}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token ?? ''}` },
     })
-    setWorks(ws => ws.filter(w => w.id !== workId))
+    // Only drop it from the list if the server actually removed it.
+    if (res.ok) setWorks(ws => ws.filter(w => w.id !== workId))
   }
 
   return (
-    <main style={{ padding: '3rem' }}>
+    <main style={{ padding: 'clamp(1.5rem, 5vw, 3rem)' }}>
       <p style={{ fontSize: '0.65rem', letterSpacing: '0.4em', color: 'rgba(196,154,90,0.6)', marginBottom: '1rem' }}>
         FAVOURITES
       </p>
@@ -74,7 +76,7 @@ export default function MemberFavoritesPage() {
                 {work.titleZh}
               </p>
               <p style={{ fontSize: '0.7rem', color: '#A8A39D', letterSpacing: '0.08em' }}>
-                {work.categoryId}
+                {categoryLabel(work.categoryId)}
               </p>
             </Link>
             <button

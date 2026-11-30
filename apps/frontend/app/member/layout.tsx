@@ -53,7 +53,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#080706' }}>
-      <nav style={{
+      <nav className="member-nav" style={{
         position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50,
         padding: '1.25rem 3rem',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -66,7 +66,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
         }}>
           YY
         </Link>
-        <div style={{ display: 'flex', gap: '2rem', alignItems: 'center' }}>
+        <div className="member-nav-links" style={{ display: 'flex', gap: '2rem', alignItems: 'center' }}>
           {navLinks.map(l => (
             <Link key={l.href} href={l.href} style={{
               fontSize: '0.75rem', letterSpacing: '0.12em',
@@ -91,7 +91,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
       </nav>
       <div style={{ paddingTop: '4.5rem', minHeight: '100vh', color: '#E8ECF0' }}>
         {member && (
-          <div style={{ padding: '2rem 3rem 0', fontSize: '0.75rem', color: 'rgba(196,154,90,0.75)', letterSpacing: '0.1em' }}>
+          <div style={{ padding: 'clamp(1.25rem, 4vw, 2rem) clamp(1.5rem, 5vw, 3rem) 0', fontSize: '0.75rem', color: 'rgba(196,154,90,0.75)', letterSpacing: '0.1em' }}>
             {member.name ?? member.email}
           </div>
         )}

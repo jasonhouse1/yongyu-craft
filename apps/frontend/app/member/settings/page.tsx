@@ -87,7 +87,7 @@ export default function MemberSettingsPage() {
   }
 
   return (
-    <main style={{ padding: '3rem', maxWidth: '500px' }}>
+    <main style={{ padding: 'clamp(1.5rem, 5vw, 3rem)', maxWidth: '500px' }}>
       <h1 style={{ fontFamily: 'var(--font-noto-serif-tc)', fontSize: 'clamp(1.5rem, 3vw, 2rem)', fontWeight: 300, color: '#E8ECF0', letterSpacing: '0.06em', marginBottom: '3rem' }}>
         帳號設定
       </h1>

@@ -100,7 +100,9 @@ export default function AdminCampaignsPage() {
         <p className="admin-empty">尚無活動</p>
       ) : (
         <div className="admin-table-container">
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          {/* min-width keeps the 6 columns + 3 action buttons legible; the
+              container scrolls horizontally on phones instead of crushing them. */}
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
             <thead>
               <tr>
                 <th style={th}>標題</th>
