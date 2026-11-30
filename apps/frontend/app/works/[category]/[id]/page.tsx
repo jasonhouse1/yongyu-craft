@@ -7,6 +7,7 @@ import BackButton from "@/components/ui/BackButton";
 import FavoriteButton from "@/components/ui/FavoriteButton";
 import WorkHeroImage from "@/components/ui/WorkHeroImage";
 import WorkHeroVideo from "@/components/ui/WorkHeroVideo";
+import WorkGallery from "@/components/ui/WorkGallery";
 import { heroVideoFor } from "@/lib/heroVideos";
 
 export default async function WorkDetailPage({
@@ -25,6 +26,14 @@ export default async function WorkDetailPage({
   const material = work.materials[0] ?? "精選材質";
   const technique = work.techniques[0] ?? "傳統工法";
   const processCount = work.techniques.length > 0 ? `${work.techniques.length} 道` : "多道";
+
+  // 多視角圖廊：封面 + 其餘角度（去重）。無圖時 WorkGallery 自動不渲染。
+  const galleryImages = [
+    ...(work.coverImage ? [{ url: work.coverImage, altZh: work.titleZh }] : []),
+    ...work.images
+      .filter((im) => im.url && im.url !== work.coverImage)
+      .map((im) => ({ id: im.id, url: im.url, altZh: im.altZh })),
+  ];
 
   return (
     <main style={{ backgroundColor: "#080706" }}>
@@ -80,6 +89,9 @@ export default async function WorkDetailPage({
           )}
         </div>
       </section>
+
+      {/* ── Section 1.5: 多視角圖廊（有多角度照片才顯示）── */}
+      <WorkGallery images={galleryImages} title={work.titleZh} />
 
       {/* ── Section 2: Craft numbers ── */}
       <section style={{ backgroundColor: "#080706", padding: "6rem 3rem" }}>
@@ -163,7 +175,7 @@ export default async function WorkDetailPage({
         }}>
           這件作品，等待屬於它的主人
         </p>
-        <Link href={`/inquiry?work=${encodeURIComponent(work.titleZh)}`} className="btn-cta-outline">
+        <Link href={`/inquiry?workId=${work.id}&work=${encodeURIComponent(work.titleZh)}`} className="btn-cta-outline">
           開始對話
         </Link>
         <Link href="/works" style={{
