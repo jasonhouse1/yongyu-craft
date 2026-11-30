@@ -96,16 +96,16 @@ export default function AdminEditCampaignPage() {
   const field: React.CSSProperties = {
     display: "block", width: "100%", padding: "8px 10px",
     background: "var(--a-raised)", border: "1px solid var(--a-line-strong)", borderRadius: 4,
-    color: "var(--a-text)", fontSize: 13, boxSizing: "border-box",
+    color: "var(--a-text)", fontSize: 14, boxSizing: "border-box",
   };
 
-  if (loading) return <p style={{ color: "var(--a-text-3)", fontSize: 13 }}>載入中...</p>;
+  if (loading) return <p style={{ color: "var(--a-text-3)", fontSize: 14 }}>載入中...</p>;
 
   return (
     <>
       <div style={{ marginBottom: 28 }}>
         <h1 className="admin-page-title">編輯活動橫幅</h1>
-        <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 12, cursor: "pointer", padding: 0 }}>
+        <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 13, cursor: "pointer", padding: 0 }}>
           ← 返回列表
         </button>
       </div>
@@ -167,11 +167,11 @@ export default function AdminEditCampaignPage() {
             <div style={{ marginBottom: 24 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
                 <input type="checkbox" checked={form.isActive} onChange={e => set("isActive", e.target.checked)} />
-                <span style={{ color: "var(--a-text-2)", fontSize: 13 }}>啟用</span>
+                <span style={{ color: "var(--a-text-2)", fontSize: 14 }}>啟用</span>
               </label>
             </div>
 
-            {error && <p style={{ color: "#f87171", fontSize: 12, marginBottom: 16 }}>{error}</p>}
+            {error && <p style={{ color: "#f87171", fontSize: 13, marginBottom: 16 }}>{error}</p>}
 
             <button
               type="submit"
@@ -185,7 +185,7 @@ export default function AdminEditCampaignPage() {
 
         {/* Live preview */}
         <div>
-          <p style={{ color: "var(--a-text-3)", fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 12 }}>預覽</p>
+          <p style={{ color: "var(--a-text-3)", fontSize: 12, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 12 }}>預覽</p>
           <div style={{ background: "#0a0a0a", borderRadius: 8, overflow: "hidden", border: "1px solid #1f1f1f" }}>
             <div style={{
               position: "relative", height: 52,

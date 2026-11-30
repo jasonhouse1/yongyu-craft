@@ -27,16 +27,6 @@ const STATUS_OPTIONS = [
   "closed",
 ] as const;
 
-const STATUS_COLOR: Record<string, string> = {
-  newInquiry: "var(--a-draft-fg)",
-  pending: "var(--a-text-2)",
-  replied: "var(--a-text-2)",
-  contacted: "var(--a-ok-fg)",
-  negotiating: "var(--a-draft-fg)",
-  completed: "var(--a-ok-fg)",
-  closed: "var(--a-text-2)",
-};
-
 const STATUS_LABEL: Record<string, string> = {
   newInquiry: "新詢價",
   pending: "待處理",
@@ -45,6 +35,11 @@ const STATUS_LABEL: Record<string, string> = {
   negotiating: "洽談中",
   completed: "已完成",
   closed: "已結案",
+};
+
+const STATUS_CLS: Record<string, string> = {
+  newInquiry: "is-draft", pending: "is-draft", replied: "is-published",
+  contacted: "is-published", negotiating: "is-draft", completed: "is-archived", closed: "is-archived",
 };
 
 function getAdminKey(): string {
@@ -96,7 +91,7 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
 
   return (
     <div className="admin-table-container">
-      <table className="admin-table" style={{ fontSize: 13 }}>
+      <table className="admin-table" style={{ fontSize: 14 }}>
         <thead>
           <tr>
             {["姓名 / Email", "類型", "狀態", "日期", "更新狀態"].map((h) => (
@@ -109,27 +104,19 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
             <tr key={inq.id}>
               <td>
                 <div style={{ color: "#E8ECF0" }}>{inq.name}</div>
-                <div style={{ color: "#9A9590", fontSize: 11, marginTop: 2 }}>
+                <div style={{ color: "#9A9590", fontSize: 12, marginTop: 2 }}>
                   {inq.email}
                 </div>
               </td>
               <td style={{ color: "#E8ECF0" }}>
                 {inq.inquiryType}
               </td>
-              <td style={{ padding: "12px 16px" }}>
-                <span
-                  style={{
-                    color: STATUS_COLOR[inq.status] ?? "var(--a-text-2)",
-                    fontSize: 11,
-                    background: "rgba(255,255,255,0.04)",
-                    padding: "2px 8px",
-                    borderRadius: 4,
-                  }}
-                >
+              <td>
+                <span className={`admin-badge ${STATUS_CLS[inq.status] ?? "is-archived"}`}>
                   {STATUS_LABEL[inq.status] ?? inq.status}
                 </span>
               </td>
-              <td style={{ color: "#A8A39D", fontSize: 12, whiteSpace: "nowrap" }}>
+              <td style={{ color: "#A8A39D", fontSize: 13, whiteSpace: "nowrap" }}>
                 {formatDate(inq.createdAt)}
               </td>
               <td>
@@ -147,7 +134,7 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
                       border: "1px solid #2a2a2a",
                       borderRadius: 4,
                       color: "#aaa",
-                      fontSize: 12,
+                      fontSize: 13,
                       padding: "4px 8px",
                       cursor: "pointer",
                     }}
@@ -188,7 +175,7 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
                         (selected[inq.id] ?? inq.status) === inq.status
                           ? "not-allowed"
                           : "pointer",
-                      fontSize: 12,
+                      fontSize: 13,
                       whiteSpace: "nowrap",
                     }}
                   >

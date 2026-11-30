@@ -79,7 +79,7 @@ export default function AdminNewWorkPage() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 }}>
         <div>
           <h1 className="admin-page-title">新增作品</h1>
-          <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 12, cursor: "pointer", padding: 0 }}>
+          <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 13, cursor: "pointer", padding: 0 }}>
             ← 返回列表
           </button>
         </div>
@@ -141,11 +141,11 @@ export default function AdminNewWorkPage() {
           <div style={{ marginBottom: 24 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
               <input type="checkbox" checked={form.isFeatured} onChange={e => set("isFeatured", e.target.checked)} />
-              <span style={{ color: "var(--a-text-2)", fontSize: 13 }}>精選作品</span>
+              <span style={{ color: "var(--a-text-2)", fontSize: 14 }}>精選作品</span>
             </label>
           </div>
 
-          {error && <p style={{ color: "#f87171", fontSize: 12, marginBottom: 16 }}>{error}</p>}
+          {error && <p style={{ color: "#f87171", fontSize: 13, marginBottom: 16 }}>{error}</p>}
 
           <button
             type="submit"

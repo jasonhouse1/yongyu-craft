@@ -70,7 +70,7 @@ export default function AdminLoginPage() {
             style={{
               display: "block",
               color: "var(--a-text-2)",
-              fontSize: 12,
+              fontSize: 13,
               marginBottom: 8,
               letterSpacing: "0.04em",
             }}
@@ -99,7 +99,7 @@ export default function AdminLoginPage() {
             autoFocus
           />
           {error && (
-            <p style={{ color: "#f87171", fontSize: 12, marginTop: 8 }}>
+            <p style={{ color: "#f87171", fontSize: 13, marginTop: 8 }}>
               {error}
             </p>
           )}
