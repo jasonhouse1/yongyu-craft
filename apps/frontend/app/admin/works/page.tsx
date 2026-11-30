@@ -45,7 +45,7 @@ export default async function AdminWorksPage() {
             border: "none",
             borderRadius: 4,
             color: "#fff",
-            fontSize: 13,
+            fontSize: 14,
             textDecoration: "none",
             whiteSpace: "nowrap",
           }}

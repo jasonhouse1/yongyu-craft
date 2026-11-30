@@ -74,7 +74,7 @@ export default function AdminPage() {
       <p className="admin-subtitle">永裕工藝後台 · 營運總覽</p>
 
       {state === "error" && (
-        <div className="admin-card" style={{ padding: "14px 18px", marginBottom: 20, color: "var(--a-text-2)", fontSize: 13 }}>
+        <div className="admin-card" style={{ padding: "14px 18px", marginBottom: 20, color: "var(--a-text-2)", fontSize: 14 }}>
           無法連線後端，暫時無法載入統計。<span className="admin-error" style={{ marginLeft: 8 }}>（確認後端服務運行中）</span>
         </div>
       )}
@@ -107,7 +107,7 @@ export default function AdminPage() {
                 <li key={r.id} className="admin-row">
                   <div style={{ minWidth: 0 }}>
                     <div style={{ color: "var(--a-text)", fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name || "（未具名）"}</div>
-                    <div style={{ color: "var(--a-text-3)", fontSize: 12 }}>{r.email || ""}</div>
+                    <div style={{ color: "var(--a-text-3)", fontSize: 13 }}>{r.email || ""}</div>
                   </div>
                   {r.status && <InquiryBadge status={r.status} />}
                 </li>

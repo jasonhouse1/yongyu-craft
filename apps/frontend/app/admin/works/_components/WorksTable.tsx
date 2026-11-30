@@ -56,7 +56,7 @@ export default function WorksTable({ items }: { items: WorkItem[] }) {
 
   return (
     <div className="admin-table-container">
-      <table className="admin-table" style={{ fontSize: 13 }}>
+      <table className="admin-table" style={{ fontSize: 14 }}>
         <thead>
           <tr>
             {["標題 / Slug", "分類", "狀態", "價格類型", ""].map((h) => (
@@ -71,7 +71,7 @@ export default function WorksTable({ items }: { items: WorkItem[] }) {
             <tr key={work.id}>
               <td>
                 <div style={{ color: "#E8ECF0" }}>{work.titleZh}</div>
-                <div style={{ color: "#9A9590", fontSize: 11, marginTop: 2 }}>
+                <div style={{ color: "#9A9590", fontSize: 12, marginTop: 2 }}>
                   {work.slug}
                 </div>
               </td>

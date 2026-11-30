@@ -79,7 +79,7 @@ export default function AdminCampaignsPage() {
     await load();
   }
 
-  const cell: React.CSSProperties = { padding: "12px 16px", fontSize: 13, color: "#E8ECF0", borderBottom: "1px solid #1A1815" };
+  const cell: React.CSSProperties = { padding: "12px 16px", fontSize: 14, color: "#E8ECF0", borderBottom: "1px solid #1A1815" };
   const th: React.CSSProperties = { padding: "10px 16px", fontSize: "0.75rem", color: "#C49A5A", letterSpacing: "0.2em", textTransform: "uppercase", borderBottom: "1px solid #1A1815", textAlign: "left", fontWeight: 400 };
 
   return (
@@ -88,7 +88,7 @@ export default function AdminCampaignsPage() {
         <h1 className="admin-page-title">活動橫幅</h1>
         <Link
           href="/admin/campaigns/new"
-          style={{ padding: "8px 20px", background: "var(--a-gold)", border: "none", borderRadius: 4, color: "#0a0a0a", fontSize: 13, textDecoration: "none" }}
+          style={{ padding: "8px 20px", background: "var(--a-gold)", border: "none", borderRadius: 4, color: "#0a0a0a", fontSize: 14, textDecoration: "none" }}
         >
           + 新增活動
         </Link>
@@ -121,9 +121,9 @@ export default function AdminCampaignsPage() {
                     <td style={cell}>{c.title}</td>
                     <td style={{ ...cell, color: "#9A9590" }}>{c.subtitle ?? "—"}</td>
                     <td style={cell}>
-                      <span style={{ color: status.color, fontSize: 12 }}>{status.label}</span>
+                      <span style={{ color: status.color, fontSize: 13 }}>{status.label}</span>
                     </td>
-                    <td style={{ ...cell, fontSize: 12, color: "#A8A39D" }}>
+                    <td style={{ ...cell, fontSize: 13, color: "#A8A39D" }}>
                       {c.startDate ? new Date(c.startDate).toLocaleDateString("zh-TW") : "—"}
                       {" → "}
                       {c.endDate ? new Date(c.endDate).toLocaleDateString("zh-TW") : "無限期"}
@@ -140,7 +140,7 @@ export default function AdminCampaignsPage() {
                           onClick={() => toggleActive(c)}
                           disabled={toggling === c.id}
                           style={{
-                            padding: "4px 10px", fontSize: 11, borderRadius: 3, cursor: "pointer", border: "none",
+                            padding: "4px 10px", fontSize: 12, borderRadius: 3, cursor: "pointer", border: "none",
                             background: c.isActive ? "#1a3a1a" : "#2a2a2a",
                             color: c.isActive ? "var(--a-ok-fg)" : "var(--a-text-2)",
                           }}
@@ -149,13 +149,13 @@ export default function AdminCampaignsPage() {
                         </button>
                         <button
                           onClick={() => router.push(`/admin/campaigns/${c.id}/edit`)}
-                          style={{ padding: "4px 10px", fontSize: 11, borderRadius: 3, cursor: "pointer", border: "1px solid #2a2a2a", background: "transparent", color: "var(--a-text-2)" }}
+                          style={{ padding: "4px 10px", fontSize: 12, borderRadius: 3, cursor: "pointer", border: "1px solid #2a2a2a", background: "transparent", color: "var(--a-text-2)" }}
                         >
                           編輯
                         </button>
                         <button
                           onClick={() => handleDelete(c.id)}
-                          style={{ padding: "4px 10px", fontSize: 11, borderRadius: 3, cursor: "pointer", border: "1px solid #3a1a1a", background: "transparent", color: "#f87171" }}
+                          style={{ padding: "4px 10px", fontSize: 12, borderRadius: 3, cursor: "pointer", border: "1px solid #3a1a1a", background: "transparent", color: "#f87171" }}
                         >
                           刪除
                         </button>

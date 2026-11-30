@@ -91,7 +91,7 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
 
   return (
     <div className="admin-table-container">
-      <table className="admin-table" style={{ fontSize: 13 }}>
+      <table className="admin-table" style={{ fontSize: 14 }}>
         <thead>
           <tr>
             {["姓名 / Email", "類型", "狀態", "日期", "更新狀態"].map((h) => (
@@ -104,7 +104,7 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
             <tr key={inq.id}>
               <td>
                 <div style={{ color: "#E8ECF0" }}>{inq.name}</div>
-                <div style={{ color: "#9A9590", fontSize: 11, marginTop: 2 }}>
+                <div style={{ color: "#9A9590", fontSize: 12, marginTop: 2 }}>
                   {inq.email}
                 </div>
               </td>
@@ -116,7 +116,7 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
                   {STATUS_LABEL[inq.status] ?? inq.status}
                 </span>
               </td>
-              <td style={{ color: "#A8A39D", fontSize: 12, whiteSpace: "nowrap" }}>
+              <td style={{ color: "#A8A39D", fontSize: 13, whiteSpace: "nowrap" }}>
                 {formatDate(inq.createdAt)}
               </td>
               <td>
@@ -134,7 +134,7 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
                       border: "1px solid #2a2a2a",
                       borderRadius: 4,
                       color: "#aaa",
-                      fontSize: 12,
+                      fontSize: 13,
                       padding: "4px 8px",
                       cursor: "pointer",
                     }}
@@ -175,7 +175,7 @@ export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
                         (selected[inq.id] ?? inq.status) === inq.status
                           ? "not-allowed"
                           : "pointer",
-                      fontSize: 12,
+                      fontSize: 13,
                       whiteSpace: "nowrap",
                     }}
                   >

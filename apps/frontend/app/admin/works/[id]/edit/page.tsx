@@ -139,24 +139,24 @@ export default function AdminEditWorkPage() {
   const field: React.CSSProperties = {
     display: "block", width: "100%", padding: "8px 10px",
     background: "var(--a-raised)", border: "1px solid var(--a-line-strong)", borderRadius: 4,
-    color: "var(--a-text)", fontSize: 13, boxSizing: "border-box",
+    color: "var(--a-text)", fontSize: 14, boxSizing: "border-box",
   };
 
-  if (loading) return <p style={{ color: "var(--a-text-3)", fontSize: 13 }}>載入中...</p>;
+  if (loading) return <p style={{ color: "var(--a-text-3)", fontSize: 14 }}>載入中...</p>;
 
   return (
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 }}>
         <div>
           <h1 className="admin-page-title">編輯作品</h1>
-          <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 12, cursor: "pointer", padding: 0 }}>
+          <button onClick={() => router.back()} style={{ background: "none", border: "none", color: "var(--a-text-3)", fontSize: 13, cursor: "pointer", padding: 0 }}>
             ← 返回列表
           </button>
         </div>
         <button
           onClick={handleDelete}
           disabled={deleting}
-          style={{ padding: "8px 16px", background: "transparent", border: "1px solid #3a1a1a", borderRadius: 4, color: deleting ? "var(--a-text-3)" : "#f87171", fontSize: 12, cursor: deleting ? "not-allowed" : "pointer" }}
+          style={{ padding: "8px 16px", background: "transparent", border: "1px solid #3a1a1a", borderRadius: 4, color: deleting ? "var(--a-text-3)" : "#f87171", fontSize: 13, cursor: deleting ? "not-allowed" : "pointer" }}
         >
           {deleting ? "刪除中..." : "封存作品"}
         </button>
@@ -237,14 +237,14 @@ export default function AdminEditWorkPage() {
             {(["isFeatured", "isAvailable", "isCustomizable"] as const).map(k => (
               <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
                 <input type="checkbox" checked={form[k] as boolean} onChange={e => set(k, e.target.checked)} />
-                <span style={{ color: "var(--a-text-2)", fontSize: 13 }}>
+                <span style={{ color: "var(--a-text-2)", fontSize: 14 }}>
                   {k === "isFeatured" ? "精選" : k === "isAvailable" ? "可購買" : "可客製"}
                 </span>
               </label>
             ))}
           </div>
 
-          {error && <p style={{ color: "#f87171", fontSize: 12, marginBottom: 16 }}>{error}</p>}
+          {error && <p style={{ color: "#f87171", fontSize: 13, marginBottom: 16 }}>{error}</p>}
 
           <button
             type="submit"
