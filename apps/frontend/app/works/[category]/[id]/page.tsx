@@ -37,7 +37,7 @@ export default async function WorkDetailPage({
         backgroundColor: "rgba(8,7,6,0.75)", backdropFilter: "blur(12px)",
       }}>
         <Link href="/" style={{ fontFamily: "var(--font-noto-serif-tc)", fontSize: "1rem", letterSpacing: "0.12em", color: "#C49A5A" }}>
-          YY
+          永裕工藝
         </Link>
         <div style={{ display: "flex", gap: "2.5rem", alignItems: "center" }}>
           {[{ href: "/works", label: t.nav.works }, { href: "/about", label: t.nav.about }, { href: "/contact", label: t.nav.contact }].map(item => (

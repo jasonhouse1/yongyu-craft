@@ -47,7 +47,7 @@ export default async function WorksPage({
             color: "#C49A5A",
           }}
         >
-          YY
+          永裕工藝
         </Link>
         <div style={{ display: "flex", gap: "2.5rem" }}>
           {[
