@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { categoryLabel } from "@/lib/categories";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -16,10 +17,10 @@ type WorkItem = {
   sortOrder: number;
 };
 
-const STATUS_COLOR: Record<string, string> = {
-  published: "#22c55e",
-  draft: "#f59e0b",
-  archived: "#6b7280",
+const STATUS_BADGE: Record<string, { cls: string; label: string }> = {
+  published: { cls: "is-published", label: "已發布" },
+  draft: { cls: "is-draft", label: "草稿" },
+  archived: { cls: "is-archived", label: "已封存" },
 };
 
 function getAdminKey(): string {
@@ -55,7 +56,7 @@ export default function WorksTable({ items }: { items: WorkItem[] }) {
 
   return (
     <div className="admin-table-container">
-      <table className="admin-table" style={{ fontSize: 13 }}>
+      <table className="admin-table" style={{ fontSize: 14 }}>
         <thead>
           <tr>
             {["標題 / Slug", "分類", "狀態", "價格類型", ""].map((h) => (
@@ -70,57 +71,31 @@ export default function WorksTable({ items }: { items: WorkItem[] }) {
             <tr key={work.id}>
               <td>
                 <div style={{ color: "#E8ECF0" }}>{work.titleZh}</div>
-                <div style={{ color: "#9A9590", fontSize: 11, marginTop: 2 }}>
+                <div style={{ color: "#9A9590", fontSize: 12, marginTop: 2 }}>
                   {work.slug}
                 </div>
               </td>
-              <td style={{ color: "#E8ECF0" }}>
-                {work.categoryId}
+              <td style={{ color: "var(--a-text-2)" }}>
+                {categoryLabel(work.categoryId)}
               </td>
-              <td style={{ padding: "12px 16px" }}>
-                <span
-                  style={{
-                    color: STATUS_COLOR[work.status] ?? "#888",
-                    fontSize: 11,
-                    background: "rgba(255,255,255,0.04)",
-                    padding: "2px 8px",
-                    borderRadius: 4,
-                  }}
-                >
-                  {work.status}
-                </span>
+              <td>
+                {(() => {
+                  const b = STATUS_BADGE[work.status] ?? { cls: "is-archived", label: work.status };
+                  return <span className={`admin-badge ${b.cls}`}>{b.label}</span>;
+                })()}
               </td>
-              <td style={{ color: "#E8ECF0" }}>
+              <td style={{ color: "var(--a-text-2)" }}>
                 {work.priceType}
               </td>
               <td style={{ textAlign: "right" }}>
-                <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
-                  <a
-                    href={`/admin/works/${work.id}/edit`}
-                    style={{
-                      padding: "4px 10px",
-                      background: "transparent",
-                      border: "1px solid #333",
-                      borderRadius: 4,
-                      color: "#888",
-                      fontSize: 12,
-                      textDecoration: "none",
-                    }}
-                  >
+                <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                  <a href={`/admin/works/${work.id}/edit`} className="admin-btn-ghost" style={{ textDecoration: "none" }}>
                     編輯
                   </a>
                   <button
                     onClick={() => handleDelete(work)}
                     disabled={deleting === work.id}
-                    style={{
-                      padding: "4px 10px",
-                      background: "transparent",
-                      border: "1px solid #333",
-                      borderRadius: 4,
-                      color: deleting === work.id ? "#555" : "#f87171",
-                      cursor: deleting === work.id ? "not-allowed" : "pointer",
-                      fontSize: 12,
-                    }}
+                    className="admin-btn-danger"
                   >
                     {deleting === work.id ? "..." : "刪除"}
                   </button>

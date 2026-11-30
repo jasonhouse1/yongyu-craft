@@ -56,7 +56,7 @@ export default function AdminLoginPage() {
       >
         <h1
           style={{
-            color: "#e5e5e5",
+            color: "var(--a-text)",
             fontSize: 18,
             fontWeight: 500,
             marginBottom: 24,
@@ -69,8 +69,8 @@ export default function AdminLoginPage() {
             htmlFor="admin-key"
             style={{
               display: "block",
-              color: "#888",
-              fontSize: 12,
+              color: "var(--a-text-2)",
+              fontSize: 13,
               marginBottom: 8,
               letterSpacing: "0.04em",
             }}
@@ -91,7 +91,7 @@ export default function AdminLoginPage() {
               background: "#1a1a1a",
               border: "1px solid #2a2a2a",
               borderRadius: 4,
-              color: "#e5e5e5",
+              color: "var(--a-text)",
               fontSize: 14,
               boxSizing: "border-box",
               outline: "none",
@@ -99,24 +99,15 @@ export default function AdminLoginPage() {
             autoFocus
           />
           {error && (
-            <p style={{ color: "#f87171", fontSize: 12, marginTop: 8 }}>
+            <p style={{ color: "#f87171", fontSize: 13, marginTop: 8 }}>
               {error}
             </p>
           )}
           <button
             type="submit"
             disabled={loading}
-            style={{
-              width: "100%",
-              marginTop: 16,
-              padding: "10px",
-              background: loading ? "#5a4a38" : "#8c7355",
-              border: "none",
-              borderRadius: 4,
-              color: "#fff",
-              fontSize: 14,
-              cursor: loading ? "not-allowed" : "pointer",
-            }}
+            className="admin-btn"
+            style={{ width: "100%", marginTop: 16 }}
           >
             {loading ? "登入中..." : "登入"}
           </button>

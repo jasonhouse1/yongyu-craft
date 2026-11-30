@@ -9,95 +9,86 @@ function hasAdminKey(): boolean {
   return /(?:^|;\s*)admin_key=[^;]+/.test(document.cookie);
 }
 
-export default function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+const IconGrid = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+    <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
+    <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+  </svg>
+);
+const IconGem = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+    <path d="M12 3 20 9 12 21 4 9Z" /><path d="M4 9H20" /><path d="M12 3 8.5 9 12 21M12 3 15.5 9 12 21" strokeWidth="1" opacity="0.7" />
+  </svg>
+);
+const IconMail = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+    <rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 7 12 13 20.5 7" />
+  </svg>
+);
+const IconTag = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+    <path d="M3 11 11 3h10v10l-8 8z" /><circle cx="16.5" cy="7.5" r="1.4" />
+  </svg>
+);
+
+const NAV = [
+  { href: "/admin", label: "控制台", Icon: IconGrid, exact: true },
+  { href: "/admin/works", label: "作品", Icon: IconGem },
+  { href: "/admin/inquiries", label: "詢價", Icon: IconMail },
+  { href: "/admin/campaigns", label: "活動", Icon: IconTag },
+];
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
   const isLoginPage = pathname === "/admin/login";
+  const isCurrent = (href: string, exact?: boolean) =>
+    (exact ? pathname === href : pathname === href || pathname.startsWith(href + "/")) ? "page" : undefined;
 
   useEffect(() => {
     if (!mounted) return;
     if (!isLoginPage && !hasAdminKey()) router.replace("/admin/login");
   }, [mounted, isLoginPage, pathname, router]);
 
-  // Don't flash protected admin content to a visitor being redirected to login.
-  if (mounted && !isLoginPage && !hasAdminKey()) {
-    return <div style={{ minHeight: "100vh", background: "#0a0a0a" }} />;
-  }
+  if (mounted && !isLoginPage && !hasAdminKey()) return <div className="admin-shell" />;
+  if (isLoginPage) return <div className="admin-shell">{children}</div>;
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#0a0a0a",
-        color: "#e5e5e5",
-        fontFamily: "system-ui, -apple-system, sans-serif",
-      }}
-    >
-      <nav
-        className="admin-nav"
-        style={{
-          background: "#111",
-          borderBottom: "1px solid #1f1f1f",
-          padding: "0 24px",
-          display: "flex",
-          alignItems: "center",
-          gap: "28px",
-          height: "52px",
-        }}
-      >
-        <Link
-          href="/admin"
-          style={{
-            color: "#c4a87a",
-            fontWeight: 600,
-            letterSpacing: "0.05em",
-            fontSize: "14px",
-            textDecoration: "none",
-          }}
-        >
-          永裕工藝 Admin
-        </Link>
-        <Link href="/admin/works" style={navLinkStyle}>
-          作品
-        </Link>
-        <Link href="/admin/inquiries" style={navLinkStyle}>
-          詢價
-        </Link>
-        <Link href="/admin/campaigns" style={navLinkStyle}>
-          活動
-        </Link>
-        <button
-          onClick={() => {
-            document.cookie = "admin_key=; path=/; max-age=0";
-            router.push("/admin/login");
-          }}
-          style={{ ...navLinkStyle, marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "#888" }}
-        >
-          登出
-        </button>
-      </nav>
-      <main
-        style={{
-          padding: "32px 24px",
-          maxWidth: "1100px",
-          margin: "0 auto",
-        }}
-      >
-        {children}
-      </main>
+    <div className="admin-shell">
+      <div className="admin-layout">
+        <aside className="admin-sidebar">
+          <Link href="/admin" className="admin-sidebar-brand">
+            <span className="n">永裕工藝</span>
+            <span className="s">Admin</span>
+          </Link>
+          <nav className="admin-sidebar-nav">
+            {NAV.map(({ href, label, Icon, exact }) => (
+              <Link key={href} href={href} className="admin-sidebar-link" aria-current={isCurrent(href, exact)}>
+                <Icon />
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <div className="admin-sidebar-foot">
+            <button
+              className="admin-sidebar-logout"
+              onClick={() => {
+                document.cookie = "admin_key=; path=/; max-age=0";
+                router.push("/admin/login");
+              }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5M21 12H9" />
+              </svg>
+              登出
+            </button>
+          </div>
+        </aside>
+        <main className="admin-main">{children}</main>
+      </div>
     </div>
   );
 }
-
-const navLinkStyle: React.CSSProperties = {
-  color: "#888",
-  textDecoration: "none",
-  fontSize: "13px",
-};

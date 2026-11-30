@@ -66,8 +66,16 @@
 ## 瀏覽器表面
 `::selection` 金底深字；捲軸隱藏；表單 focus 金色底線。這些「沒畫到的地方」也要上主題。
 
-## 後台 Admin（Operate）
-刻意與前台不同：`system-ui`、`#0a0a0a` 底、灰階文字、`#c4a87a` 品牌金。維持工具性即可，只需確保對比達標（登出、表單標籤已修），**不要把前台金色主題硬套進來**。
+## 後台 Admin（Operate・精品暖調）
+刻意與前台不同、但有一致的精品細節。**不套前台的金色電影感**；精品感來自統一的 token 與狀態，不是裝飾。
+
+- **Scope**：所有後台 token 與元件掛在 **`.admin-shell`**（AdminLayout 的根），**不進 `:root`、不污染前台或會員頁**。`.admin-*` 類別只有後台用。
+- **兩個視覺域各一主金**：前台 `#C49A5A`、**後台 `#c4a87a`（唯一後台金）**，刻意分區。後台分隔線用後台金通道 `rgba(196,168,122,…)`。
+- **色票（token 定義於 `.admin-shell`）**：底 `#0a0a0a`／面 `#121110`／浮起 `#17150f`；文字暖灰 `#F0EBE0`／`#A8A39D`／`#9A9590`。
+- **狀態色（前景/底，對比皆 ≥6.8:1）**：published `#A3C4A5/#1B2921`、draft `#D5B277/#302719`、archived `#B1AAA1/#252321`、error `#E9A19A/#35211F`。狀態以**中文字 + 色**呈現，映射真實 enum，未知狀態中性回退，**不只靠顏色**。
+- **字體**：介面/表單/表格 `system-ui`；**頁標題 `.admin-page-title` 用 Noto Serif TC**（品牌只在標題這種細節發聲）。KPI 數字可用 `tabular-nums`。
+- **共用元件**：`.admin-field`/`.admin-label`/`.admin-field-group`/`.admin-btn`(金底深字)/`.admin-btn-ghost`/`.admin-btn-danger`/`.admin-badge`/`.admin-card`/`.admin-table`/`.admin-empty`/`.admin-loading`/`.admin-skeleton`。各頁引用，不另造第二套。
+- **對比/焦點**：正文/標籤 ≥4.5:1、大字 ≥3:1、控制邊界與焦點 ≥3:1；鍵盤 `:focus-visible` 有清楚金色 focus ring（不只移除 outline）。瀏覽器表面（selection/scrollbar）也在 `.admin-shell` 上主題。
 
 ---
 
