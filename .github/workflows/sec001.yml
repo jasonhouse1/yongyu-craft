@@ -1,0 +1,38 @@
+name: SEC-001 media verification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/frontend/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.dockerignore'
+      - '.github/workflows/sec001.yml'
+permissions:
+  contents: read
+jobs:
+  media-security-and-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter frontend
+      - run: pnpm --filter frontend test:media
+      - run: pnpm --filter frontend exec playwright install --with-deps chromium
+      - run: docker build -f apps/frontend/Dockerfile --target media-test --build-arg NEXT_PUBLIC_API_URL=http://127.0.0.1:9 -t sec001-media-tests:test .
+      - run: docker run --rm --network none --memory 1g --cpus 2 sec001-media-tests:test
+      - run: docker build -f apps/frontend/Dockerfile --build-arg NEXT_PUBLIC_API_URL=http://127.0.0.1:9 -t sec001-frontend:test .
+      - run: node scripts/sec001-container.mjs
+        working-directory: apps/frontend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sec001-verification
+          path: artifacts/sec001/

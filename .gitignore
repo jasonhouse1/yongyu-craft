@@ -15,3 +15,9 @@ dist/
 # OS / misc
 .DS_Store
 *.pem
+
+# Isolated verification output, not application media.
+artifacts/
+**/test-results/
+**/playwright-report/
+*.tsbuildinfo

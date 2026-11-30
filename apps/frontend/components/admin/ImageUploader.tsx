@@ -12,15 +12,18 @@ export default function ImageUploader({ value, onChange }: Props) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const busy = useRef(false);
 
   async function handleFile(file: File) {
+    if (busy.current) return;
+    busy.current = true;
     setError("");
     setInfo("");
     setUploading(true);
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const res = await fetch("/api/upload", { method: "POST", headers: { "x-media-upload": "1" }, body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "上傳失敗");
       onChange(data.url);
@@ -30,6 +33,7 @@ export default function ImageUploader({ value, onChange }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "上傳失敗");
     } finally {
+      busy.current = false;
       setUploading(false);
     }
   }
@@ -43,6 +47,9 @@ export default function ImageUploader({ value, onChange }: Props) {
   return (
     <div>
       {/* Preview */}
+      <p style={{ color: "#A8A39D", fontSize: 12, marginBottom: 8 }}>
+        商品圖片上傳後可公開讀取。請勿上傳客戶照片、私密設計稿或證書。
+      </p>
       {value && (
         <div style={{ marginBottom: 12, position: "relative", display: "inline-block" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
