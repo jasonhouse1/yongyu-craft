@@ -3,10 +3,17 @@ import express from "express";
 import type { Server } from "node:http";
 import jwt from "jsonwebtoken";
 
-const mocks = vi.hoisted(() => ({
-  create: vi.fn(), findById: vi.fn(), publish: vi.fn(), notify: vi.fn(), confirm: vi.fn(),
-  findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn(), update: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  // PR #15 validates JWT configuration while importing the member router.
+  // Set only our fictional fixture before imports, independent of host secrets.
+  const signingKey = "sec002-fictional-jwt-not-production";
+  vi.stubEnv("JWT_SECRET", signingKey);
+  return {
+    signingKey,
+    create: vi.fn(), findById: vi.fn(), publish: vi.fn(), notify: vi.fn(), confirm: vi.fn(),
+    findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn(), update: vi.fn(),
+  };
+});
 vi.mock("../src/modules/inquiry/inquiry.repository", () => ({
   InquiryRepository: class { create = mocks.create; findById = mocks.findById; },
 }));
@@ -26,7 +33,7 @@ import { memberProfileRouter } from "../src/modules/member/member-profile.contro
 const owner = "owner@sec002.invalid";
 const other = "other@sec002.invalid";
 const adminKey = "sec002-fictional-admin-not-production";
-const signingKey = "sec002-fictional-jwt-not-production";
+const signingKey = mocks.signingKey;
 const createdAt = new Date("2026-12-01T00:00:00Z");
 const existingId = "00000000-0000-4000-8000-000000000034";
 const absentId = "00000000-0000-4000-8000-000000000099";
