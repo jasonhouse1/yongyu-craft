@@ -21,7 +21,15 @@ const record = (name, detail = {}) => { checks.push({ name, status: 'PASS', ...d
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 const output = path.resolve('../../artifacts/sec001')
 await mkdir(output, { recursive: true })
-const input = await sharp({ create: { width: 512, height: 256, channels: 4, background: '#c49a5a80' } }).png().toBuffer()
+console.log(`Preparing self-made fixture (${process.version})`)
+// Keep a referenced, finite deadline around native setup as well as HTTP tests.
+// An unsettled top-level native Promise otherwise exits Node 20 with code 13.
+let fixtureTimer
+const input = await Promise.race([
+  sharp({ create: { width: 512, height: 256, channels: 4, background: '#c49a5a80' } }).png().toBuffer(),
+  new Promise((_resolve, reject) => { fixtureTimer = setTimeout(() => reject(new Error('Fixture generation exceeded 30 seconds')), 30_000) }),
+]).finally(() => clearTimeout(fixtureTimer))
+console.log('Self-made fixture ready; starting isolated Docker verification')
 const headers = { origin: base, cookie: `admin_key=${key}`, 'x-media-upload': '1' }
 function form(bytes = input, mime = 'image/png', filename = 'self-made.png') {
   const body = new FormData(); body.set('file', new Blob([bytes], { type: mime }), filename); return body
