@@ -1,0 +1,46 @@
+name: DB-001 reconstruction evidence
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tools/db-recovery/**', 'docs/DB-001.md', '.github/workflows/db-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  tool-guards:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        node: [20, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --test tools/db-recovery/core.test.mjs
+  actual-rebuild:
+    name: Actual migration rebuild (fails on schema drift)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: docker build -f tools/db-recovery/Dockerfile -t yongyu-db001-recovery:test .
+      - name: Actual reconstruction and separate candidate recovery
+        run: node tools/db-recovery/run.mjs
+      - name: Preserve honest reconstruction outcome
+        if: always()
+        shell: bash
+        run: |
+          if [ -f tools/db-recovery/artifacts/report.json ]; then
+            node -e "const r=require('./tools/db-recovery/artifacts/report.json'); console.log('Original migration rebuild: '+r.baselineRebuild.status+'\nSeparate candidate only: '+r.candidateOnly.status+'\nA successful guard or candidate is not a successful main rebuild.')" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db001-evidence-no-dumps
+          path: |
+            tools/db-recovery/artifacts/report.json
+            tools/db-recovery/artifacts/baseline-diff.txt
+            tools/db-recovery/artifacts/candidate-reference.sql

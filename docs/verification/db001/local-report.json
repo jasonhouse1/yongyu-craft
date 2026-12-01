@@ -1,0 +1,2448 @@
+{
+  "schemaVersion": 1,
+  "baselineRebuild": {
+    "status": "BLOCKED",
+    "deployFirstExit": 0,
+    "deployRerunExit": 0,
+    "generateExit": 0,
+    "migrateStatusExit": 0,
+    "schemaDiffExit": 2,
+    "missingTables": [
+      "campaigns",
+      "categories",
+      "favorites",
+      "members",
+      "work_images",
+      "works"
+    ],
+    "actualInventory": {
+      "tables": [
+        "_prisma_migrations",
+        "inquiries",
+        "orders",
+        "outbox_events",
+        "product_public_views",
+        "products",
+        "snapshot_metadata",
+        "snapshot_sequences"
+      ],
+      "columns": [
+        [
+          "_prisma_migrations",
+          "id",
+          "varchar",
+          "NO",
+          null
+        ],
+        [
+          "_prisma_migrations",
+          "checksum",
+          "varchar",
+          "NO",
+          null
+        ],
+        [
+          "_prisma_migrations",
+          "finished_at",
+          "timestamptz",
+          "YES",
+          null
+        ],
+        [
+          "_prisma_migrations",
+          "migration_name",
+          "varchar",
+          "NO",
+          null
+        ],
+        [
+          "_prisma_migrations",
+          "logs",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "_prisma_migrations",
+          "rolled_back_at",
+          "timestamptz",
+          "YES",
+          null
+        ],
+        [
+          "_prisma_migrations",
+          "started_at",
+          "timestamptz",
+          "NO",
+          "now()"
+        ],
+        [
+          "_prisma_migrations",
+          "applied_steps_count",
+          "int4",
+          "NO",
+          "0"
+        ],
+        [
+          "inquiries",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "inquiries",
+          "name",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "inquiries",
+          "email",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "inquiries",
+          "phone",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "message",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "inquiries",
+          "products",
+          "jsonb",
+          "NO",
+          "'[]'::jsonb"
+        ],
+        [
+          "inquiries",
+          "status",
+          "InquiryStatus",
+          "NO",
+          "'pending'::\"InquiryStatus\""
+        ],
+        [
+          "inquiries",
+          "repliedAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "inquiries",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "orders",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "orders",
+          "inquiryId",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "orders",
+          "status",
+          "OrderStatus",
+          "NO",
+          "'pending'::\"OrderStatus\""
+        ],
+        [
+          "orders",
+          "totalAmount",
+          "numeric",
+          "NO",
+          null
+        ],
+        [
+          "orders",
+          "currency",
+          "text",
+          "NO",
+          "'TWD'::text"
+        ],
+        [
+          "orders",
+          "paymentMethod",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "orders",
+          "paidAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "orders",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "orders",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "eventId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "topic",
+          "text",
+          "NO",
+          "'default'::text"
+        ],
+        [
+          "outbox_events",
+          "aggregateType",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "aggregateId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "eventType",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "payload",
+          "jsonb",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "metadata",
+          "jsonb",
+          "NO",
+          "'{}'::jsonb"
+        ],
+        [
+          "outbox_events",
+          "causationId",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "outbox_events",
+          "correlationId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "status",
+          "text",
+          "NO",
+          "'pending'::text"
+        ],
+        [
+          "outbox_events",
+          "retryCount",
+          "int4",
+          "NO",
+          "0"
+        ],
+        [
+          "outbox_events",
+          "lastRetryAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "outbox_events",
+          "errorMessage",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "outbox_events",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "outbox_events",
+          "processedAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "product_public_views",
+          "productId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "market",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "snapshotSeq",
+          "int8",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "priceAmount",
+          "numeric",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "priceCurrency",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "priceBreakdown",
+          "jsonb",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "availableQty",
+          "int4",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "reservedQty",
+          "int4",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "storyTitle",
+          "jsonb",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "storySummary",
+          "jsonb",
+          "YES",
+          null
+        ],
+        [
+          "product_public_views",
+          "storyChapterCnt",
+          "int4",
+          "NO",
+          null
+        ],
+        [
+          "product_public_views",
+          "consistencyStatus",
+          "text",
+          "NO",
+          "'consistent'::text"
+        ],
+        [
+          "product_public_views",
+          "lastVerifiedAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "product_public_views",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "product_public_views",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "products",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "products",
+          "slug",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "products",
+          "name",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "products",
+          "description",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "price",
+          "numeric",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "priceType",
+          "PriceType",
+          "NO",
+          "'inquiry'::\"PriceType\""
+        ],
+        [
+          "products",
+          "currency",
+          "text",
+          "NO",
+          "'TWD'::text"
+        ],
+        [
+          "products",
+          "category",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "products",
+          "material",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "technique",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "dimensions",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "images",
+          "jsonb",
+          "NO",
+          "'[]'::jsonb"
+        ],
+        [
+          "products",
+          "isPublished",
+          "bool",
+          "NO",
+          "false"
+        ],
+        [
+          "products",
+          "sortOrder",
+          "int4",
+          "NO",
+          "0"
+        ],
+        [
+          "products",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "products",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "snapshotSeq",
+          "int8",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "aggregateType",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "aggregateId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "market",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "priceVersion",
+          "int4",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "inventoryVersion",
+          "int4",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "storyVersion",
+          "int4",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "taxVersion",
+          "int4",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "causalHash",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "eventId",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "generatedAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "snapshot_metadata",
+          "validFrom",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "validUntil",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "signature",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "snapshot_metadata",
+          "signedBy",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "snapshot_sequences",
+          "scope",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_sequences",
+          "currentSeq",
+          "int8",
+          "NO",
+          "0"
+        ],
+        [
+          "snapshot_sequences",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ]
+      ],
+      "enums": [
+        [
+          "InquiryStatus",
+          "pending"
+        ],
+        [
+          "InquiryStatus",
+          "replied"
+        ],
+        [
+          "InquiryStatus",
+          "closed"
+        ],
+        [
+          "OrderStatus",
+          "pending"
+        ],
+        [
+          "OrderStatus",
+          "paid"
+        ],
+        [
+          "OrderStatus",
+          "cancelled"
+        ],
+        [
+          "OrderStatus",
+          "refunded"
+        ],
+        [
+          "PriceType",
+          "fixed"
+        ],
+        [
+          "PriceType",
+          "inquiry"
+        ],
+        [
+          "PriceType",
+          "hidden"
+        ]
+      ],
+      "indexes": [
+        [
+          "_prisma_migrations",
+          "_prisma_migrations_pkey",
+          "CREATE UNIQUE INDEX _prisma_migrations_pkey ON public._prisma_migrations USING btree (id)"
+        ],
+        [
+          "inquiries",
+          "inquiries_pkey",
+          "CREATE UNIQUE INDEX inquiries_pkey ON public.inquiries USING btree (id)"
+        ],
+        [
+          "inquiries",
+          "inquiries_status_createdAt_idx",
+          "CREATE INDEX \"inquiries_status_createdAt_idx\" ON public.inquiries USING btree (status, \"createdAt\")"
+        ],
+        [
+          "orders",
+          "orders_pkey",
+          "CREATE UNIQUE INDEX orders_pkey ON public.orders USING btree (id)"
+        ],
+        [
+          "outbox_events",
+          "outbox_events_aggregateType_aggregateId_createdAt_idx",
+          "CREATE INDEX \"outbox_events_aggregateType_aggregateId_createdAt_idx\" ON public.outbox_events USING btree (\"aggregateType\", \"aggregateId\", \"createdAt\")"
+        ],
+        [
+          "outbox_events",
+          "outbox_events_correlationId_idx",
+          "CREATE INDEX \"outbox_events_correlationId_idx\" ON public.outbox_events USING btree (\"correlationId\")"
+        ],
+        [
+          "outbox_events",
+          "outbox_events_pkey",
+          "CREATE UNIQUE INDEX outbox_events_pkey ON public.outbox_events USING btree (\"eventId\")"
+        ],
+        [
+          "outbox_events",
+          "outbox_events_status_processedAt_idx",
+          "CREATE INDEX \"outbox_events_status_processedAt_idx\" ON public.outbox_events USING btree (status, \"processedAt\")"
+        ],
+        [
+          "product_public_views",
+          "product_public_views_pkey",
+          "CREATE UNIQUE INDEX product_public_views_pkey ON public.product_public_views USING btree (\"productId\", market, \"snapshotSeq\")"
+        ],
+        [
+          "product_public_views",
+          "product_public_views_productId_market_snapshotSeq_idx",
+          "CREATE INDEX \"product_public_views_productId_market_snapshotSeq_idx\" ON public.product_public_views USING btree (\"productId\", market, \"snapshotSeq\" DESC)"
+        ],
+        [
+          "products",
+          "products_category_idx",
+          "CREATE INDEX products_category_idx ON public.products USING btree (category)"
+        ],
+        [
+          "products",
+          "products_isPublished_sortOrder_idx",
+          "CREATE INDEX \"products_isPublished_sortOrder_idx\" ON public.products USING btree (\"isPublished\", \"sortOrder\")"
+        ],
+        [
+          "products",
+          "products_pkey",
+          "CREATE UNIQUE INDEX products_pkey ON public.products USING btree (id)"
+        ],
+        [
+          "products",
+          "products_slug_key",
+          "CREATE UNIQUE INDEX products_slug_key ON public.products USING btree (slug)"
+        ],
+        [
+          "snapshot_metadata",
+          "snapshot_metadata_aggregateType_market_generatedAt_idx",
+          "CREATE INDEX \"snapshot_metadata_aggregateType_market_generatedAt_idx\" ON public.snapshot_metadata USING btree (\"aggregateType\", market, \"generatedAt\" DESC)"
+        ],
+        [
+          "snapshot_metadata",
+          "snapshot_metadata_pkey",
+          "CREATE UNIQUE INDEX snapshot_metadata_pkey ON public.snapshot_metadata USING btree (\"snapshotSeq\")"
+        ],
+        [
+          "snapshot_sequences",
+          "snapshot_sequences_pkey",
+          "CREATE UNIQUE INDEX snapshot_sequences_pkey ON public.snapshot_sequences USING btree (scope)"
+        ]
+      ],
+      "foreignKeys": [
+        [
+          "product_public_views_snapshotSeq_fkey",
+          "FOREIGN KEY (\"snapshotSeq\") REFERENCES snapshot_metadata(\"snapshotSeq\") ON UPDATE CASCADE ON DELETE RESTRICT"
+        ]
+      ],
+      "sequences": []
+    },
+    "migrationChecksums": [
+      {
+        "name": "20260428093949_init",
+        "checksum": "cb689ee8a15cfec3be97527519ecf600f9d2aa32299c6b5fdb68fdb6b8429c23",
+        "finished": true
+      }
+    ],
+    "timingsMs": {
+      "deployFirst": 5646,
+      "deployRerun": 3799,
+      "diff": 4867
+    },
+    "currentSchemaCrud": "BLOCKED",
+    "currentSchemaRecovery": "NOT_RUN"
+  },
+  "candidateOnly": {
+    "status": "PASS",
+    "notMainRebuild": true,
+    "schemaDiffExit": 0,
+    "inventory": {
+      "tables": [
+        "campaigns",
+        "categories",
+        "favorites",
+        "inquiries",
+        "members",
+        "orders",
+        "outbox_events",
+        "products",
+        "snapshot_sequences",
+        "work_images",
+        "works"
+      ],
+      "columns": [
+        [
+          "campaigns",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "campaigns",
+          "title",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "campaigns",
+          "subtitle",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "campaigns",
+          "ctaText",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "campaigns",
+          "ctaUrl",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "campaigns",
+          "isActive",
+          "bool",
+          "NO",
+          "false"
+        ],
+        [
+          "campaigns",
+          "startDate",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "campaigns",
+          "endDate",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "campaigns",
+          "bgColor",
+          "text",
+          "NO",
+          "'#080706'::text"
+        ],
+        [
+          "campaigns",
+          "accentColor",
+          "text",
+          "NO",
+          "'#C49A5A'::text"
+        ],
+        [
+          "campaigns",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "campaigns",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "categories",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "categories",
+          "slugZh",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "categories",
+          "slugEn",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "categories",
+          "nameZh",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "categories",
+          "nameEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "categories",
+          "sortOrder",
+          "int4",
+          "NO",
+          "0"
+        ],
+        [
+          "categories",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "categories",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "favorites",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "favorites",
+          "memberId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "favorites",
+          "workId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "favorites",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "inquiries",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "inquiries",
+          "name",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "inquiries",
+          "email",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "inquiries",
+          "phone",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "message",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "inquiries",
+          "products",
+          "jsonb",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "lineId",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "whatsapp",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "country",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "inquiryType",
+          "InquiryType",
+          "NO",
+          "'artwork'::\"InquiryType\""
+        ],
+        [
+          "inquiries",
+          "workId",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "budgetRange",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "purpose",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "needsShipping",
+          "bool",
+          "NO",
+          "false"
+        ],
+        [
+          "inquiries",
+          "contactPreference",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "status",
+          "InquiryStatus",
+          "NO",
+          "'new'::\"InquiryStatus\""
+        ],
+        [
+          "inquiries",
+          "adminNote",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "repliedAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "inquiries",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "inquiries",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "members",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "members",
+          "email",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "members",
+          "passwordHash",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "members",
+          "name",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "members",
+          "phone",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "members",
+          "isVerified",
+          "bool",
+          "NO",
+          "false"
+        ],
+        [
+          "members",
+          "verifyToken",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "members",
+          "resetToken",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "members",
+          "resetTokenExp",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "members",
+          "lastLoginAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "members",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "members",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "orders",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "orders",
+          "inquiryId",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "orders",
+          "status",
+          "OrderStatus",
+          "NO",
+          "'pending'::\"OrderStatus\""
+        ],
+        [
+          "orders",
+          "totalAmount",
+          "numeric",
+          "NO",
+          null
+        ],
+        [
+          "orders",
+          "currency",
+          "text",
+          "NO",
+          "'TWD'::text"
+        ],
+        [
+          "orders",
+          "paymentMethod",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "orders",
+          "paidAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "orders",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "orders",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "eventId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "topic",
+          "text",
+          "NO",
+          "'default'::text"
+        ],
+        [
+          "outbox_events",
+          "aggregateType",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "aggregateId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "eventType",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "payload",
+          "jsonb",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "metadata",
+          "jsonb",
+          "NO",
+          "'{}'::jsonb"
+        ],
+        [
+          "outbox_events",
+          "causationId",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "outbox_events",
+          "correlationId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "outbox_events",
+          "status",
+          "text",
+          "NO",
+          "'pending'::text"
+        ],
+        [
+          "outbox_events",
+          "retryCount",
+          "int4",
+          "NO",
+          "0"
+        ],
+        [
+          "outbox_events",
+          "lastRetryAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "outbox_events",
+          "errorMessage",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "outbox_events",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "outbox_events",
+          "processedAt",
+          "timestamp",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "products",
+          "name",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "products",
+          "category",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "products",
+          "description",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "priceType",
+          "PriceType",
+          "NO",
+          "'inquiry'::\"PriceType\""
+        ],
+        [
+          "products",
+          "price",
+          "numeric",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "priceMin",
+          "numeric",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "priceMax",
+          "numeric",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "currency",
+          "text",
+          "NO",
+          "'TWD'::text"
+        ],
+        [
+          "products",
+          "imageUrl",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "products",
+          "isAvailable",
+          "bool",
+          "NO",
+          "true"
+        ],
+        [
+          "products",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "products",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_sequences",
+          "scope",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "snapshot_sequences",
+          "currentSeq",
+          "int8",
+          "NO",
+          "0"
+        ],
+        [
+          "snapshot_sequences",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ],
+        [
+          "work_images",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "work_images",
+          "workId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "work_images",
+          "url",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "work_images",
+          "altZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "work_images",
+          "altEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "work_images",
+          "captionZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "work_images",
+          "captionEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "work_images",
+          "sortOrder",
+          "int4",
+          "NO",
+          "0"
+        ],
+        [
+          "work_images",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "works",
+          "id",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "works",
+          "slug",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "works",
+          "titleZh",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "works",
+          "titleEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "subtitleZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "subtitleEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "descriptionZh",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "works",
+          "descriptionEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "storyZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "storyEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "categoryId",
+          "text",
+          "NO",
+          null
+        ],
+        [
+          "works",
+          "materials",
+          "_text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "techniques",
+          "_text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "dimensions",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "weight",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "year",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "priceType",
+          "WorkPriceType",
+          "NO",
+          "'inquiry'::\"WorkPriceType\""
+        ],
+        [
+          "works",
+          "price",
+          "numeric",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "priceMin",
+          "numeric",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "priceMax",
+          "numeric",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "currency",
+          "text",
+          "NO",
+          "'TWD'::text"
+        ],
+        [
+          "works",
+          "isAvailable",
+          "bool",
+          "NO",
+          "true"
+        ],
+        [
+          "works",
+          "isCustomizable",
+          "bool",
+          "NO",
+          "false"
+        ],
+        [
+          "works",
+          "isFeatured",
+          "bool",
+          "NO",
+          "false"
+        ],
+        [
+          "works",
+          "status",
+          "WorkStatus",
+          "NO",
+          "'draft'::\"WorkStatus\""
+        ],
+        [
+          "works",
+          "coverImage",
+          "text",
+          "NO",
+          "''::text"
+        ],
+        [
+          "works",
+          "images",
+          "jsonb",
+          "NO",
+          "'[]'::jsonb"
+        ],
+        [
+          "works",
+          "videoUrl",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "sortOrder",
+          "int4",
+          "NO",
+          "0"
+        ],
+        [
+          "works",
+          "seoTitleZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "seoTitleEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "seoDescriptionZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "seoDescriptionEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "aiSummaryZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "aiSummaryEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "aiKnowledgeZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "aiKnowledgeEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "careInstructionsZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "careInstructionsEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "inquiryNotesZh",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "inquiryNotesEn",
+          "text",
+          "YES",
+          null
+        ],
+        [
+          "works",
+          "viewCount",
+          "int4",
+          "NO",
+          "0"
+        ],
+        [
+          "works",
+          "createdAt",
+          "timestamp",
+          "NO",
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "works",
+          "updatedAt",
+          "timestamp",
+          "NO",
+          null
+        ]
+      ],
+      "enums": [
+        [
+          "InquiryStatus",
+          "new"
+        ],
+        [
+          "InquiryStatus",
+          "pending"
+        ],
+        [
+          "InquiryStatus",
+          "replied"
+        ],
+        [
+          "InquiryStatus",
+          "contacted"
+        ],
+        [
+          "InquiryStatus",
+          "negotiating"
+        ],
+        [
+          "InquiryStatus",
+          "completed"
+        ],
+        [
+          "InquiryStatus",
+          "closed"
+        ],
+        [
+          "InquiryType",
+          "artwork"
+        ],
+        [
+          "InquiryType",
+          "custom"
+        ],
+        [
+          "InquiryType",
+          "appointment"
+        ],
+        [
+          "InquiryType",
+          "corporate"
+        ],
+        [
+          "InquiryType",
+          "international"
+        ],
+        [
+          "OrderStatus",
+          "pending"
+        ],
+        [
+          "OrderStatus",
+          "paid"
+        ],
+        [
+          "OrderStatus",
+          "cancelled"
+        ],
+        [
+          "OrderStatus",
+          "refunded"
+        ],
+        [
+          "PriceType",
+          "fixed"
+        ],
+        [
+          "PriceType",
+          "range"
+        ],
+        [
+          "PriceType",
+          "inquiry"
+        ],
+        [
+          "WorkPriceType",
+          "fixed"
+        ],
+        [
+          "WorkPriceType",
+          "range"
+        ],
+        [
+          "WorkPriceType",
+          "inquiry"
+        ],
+        [
+          "WorkStatus",
+          "draft"
+        ],
+        [
+          "WorkStatus",
+          "published"
+        ],
+        [
+          "WorkStatus",
+          "archived"
+        ]
+      ],
+      "indexes": [
+        [
+          "campaigns",
+          "campaigns_pkey",
+          "CREATE UNIQUE INDEX campaigns_pkey ON public.campaigns USING btree (id)"
+        ],
+        [
+          "categories",
+          "categories_pkey",
+          "CREATE UNIQUE INDEX categories_pkey ON public.categories USING btree (id)"
+        ],
+        [
+          "categories",
+          "categories_slugEn_key",
+          "CREATE UNIQUE INDEX \"categories_slugEn_key\" ON public.categories USING btree (\"slugEn\")"
+        ],
+        [
+          "categories",
+          "categories_slugZh_key",
+          "CREATE UNIQUE INDEX \"categories_slugZh_key\" ON public.categories USING btree (\"slugZh\")"
+        ],
+        [
+          "favorites",
+          "favorites_memberId_workId_key",
+          "CREATE UNIQUE INDEX \"favorites_memberId_workId_key\" ON public.favorites USING btree (\"memberId\", \"workId\")"
+        ],
+        [
+          "favorites",
+          "favorites_pkey",
+          "CREATE UNIQUE INDEX favorites_pkey ON public.favorites USING btree (id)"
+        ],
+        [
+          "inquiries",
+          "inquiries_inquiryType_idx",
+          "CREATE INDEX \"inquiries_inquiryType_idx\" ON public.inquiries USING btree (\"inquiryType\")"
+        ],
+        [
+          "inquiries",
+          "inquiries_pkey",
+          "CREATE UNIQUE INDEX inquiries_pkey ON public.inquiries USING btree (id)"
+        ],
+        [
+          "inquiries",
+          "inquiries_status_createdAt_idx",
+          "CREATE INDEX \"inquiries_status_createdAt_idx\" ON public.inquiries USING btree (status, \"createdAt\")"
+        ],
+        [
+          "members",
+          "members_email_key",
+          "CREATE UNIQUE INDEX members_email_key ON public.members USING btree (email)"
+        ],
+        [
+          "members",
+          "members_pkey",
+          "CREATE UNIQUE INDEX members_pkey ON public.members USING btree (id)"
+        ],
+        [
+          "orders",
+          "orders_pkey",
+          "CREATE UNIQUE INDEX orders_pkey ON public.orders USING btree (id)"
+        ],
+        [
+          "outbox_events",
+          "outbox_events_aggregateType_aggregateId_createdAt_idx",
+          "CREATE INDEX \"outbox_events_aggregateType_aggregateId_createdAt_idx\" ON public.outbox_events USING btree (\"aggregateType\", \"aggregateId\", \"createdAt\")"
+        ],
+        [
+          "outbox_events",
+          "outbox_events_correlationId_idx",
+          "CREATE INDEX \"outbox_events_correlationId_idx\" ON public.outbox_events USING btree (\"correlationId\")"
+        ],
+        [
+          "outbox_events",
+          "outbox_events_pkey",
+          "CREATE UNIQUE INDEX outbox_events_pkey ON public.outbox_events USING btree (\"eventId\")"
+        ],
+        [
+          "outbox_events",
+          "outbox_events_status_processedAt_idx",
+          "CREATE INDEX \"outbox_events_status_processedAt_idx\" ON public.outbox_events USING btree (status, \"processedAt\")"
+        ],
+        [
+          "products",
+          "products_pkey",
+          "CREATE UNIQUE INDEX products_pkey ON public.products USING btree (id)"
+        ],
+        [
+          "snapshot_sequences",
+          "snapshot_sequences_pkey",
+          "CREATE UNIQUE INDEX snapshot_sequences_pkey ON public.snapshot_sequences USING btree (scope)"
+        ],
+        [
+          "work_images",
+          "work_images_pkey",
+          "CREATE UNIQUE INDEX work_images_pkey ON public.work_images USING btree (id)"
+        ],
+        [
+          "work_images",
+          "work_images_workId_sortOrder_idx",
+          "CREATE INDEX \"work_images_workId_sortOrder_idx\" ON public.work_images USING btree (\"workId\", \"sortOrder\")"
+        ],
+        [
+          "works",
+          "works_categoryId_idx",
+          "CREATE INDEX \"works_categoryId_idx\" ON public.works USING btree (\"categoryId\")"
+        ],
+        [
+          "works",
+          "works_isFeatured_idx",
+          "CREATE INDEX \"works_isFeatured_idx\" ON public.works USING btree (\"isFeatured\")"
+        ],
+        [
+          "works",
+          "works_pkey",
+          "CREATE UNIQUE INDEX works_pkey ON public.works USING btree (id)"
+        ],
+        [
+          "works",
+          "works_slug_key",
+          "CREATE UNIQUE INDEX works_slug_key ON public.works USING btree (slug)"
+        ],
+        [
+          "works",
+          "works_status_sortOrder_idx",
+          "CREATE INDEX \"works_status_sortOrder_idx\" ON public.works USING btree (status, \"sortOrder\")"
+        ]
+      ],
+      "foreignKeys": [
+        [
+          "favorites_memberId_fkey",
+          "FOREIGN KEY (\"memberId\") REFERENCES members(id) ON UPDATE CASCADE ON DELETE CASCADE"
+        ],
+        [
+          "favorites_workId_fkey",
+          "FOREIGN KEY (\"workId\") REFERENCES works(id) ON UPDATE CASCADE ON DELETE CASCADE"
+        ]
+      ],
+      "sequences": []
+    },
+    "data": {
+      "campaigns": {
+        "count": 1,
+        "sha256": "304521d7abae37fb6034d64abf9dc4d3ac81fd6846993698a0ba459694deb0a6"
+      },
+      "categories": {
+        "count": 1,
+        "sha256": "894532586e848104b75adb0df7c4614c0fbae6627c3c0337815527b6c13dc28b"
+      },
+      "favorites": {
+        "count": 1,
+        "sha256": "158fc49b97e4022573c46be7d3ca94779cc32e21f7c5365fcb7724d46bba5727"
+      },
+      "inquiries": {
+        "count": 1,
+        "sha256": "b8daa2462af12313509069a7ca148526096dac266dc90c627112fd444974f848"
+      },
+      "members": {
+        "count": 1,
+        "sha256": "9936164a35ed2f6b52b1ae4bb65112764dd75c8faef1b6ba13d45eca9eab31f8"
+      },
+      "orders": {
+        "count": 1,
+        "sha256": "4b5ad282a08694d0e1c4e30a6caaef32d70310f3fdf3806eb9a349227c83504b"
+      },
+      "outbox_events": {
+        "count": 1,
+        "sha256": "80b7e838acb42b0ae0db329b8d48c0502d7657975541dc25024c3be6df4f44b3"
+      },
+      "products": {
+        "count": 1,
+        "sha256": "68b40f4792a5e26131874c2d0e957c2c0382d34f1d9a3a6b682752ec0d764082"
+      },
+      "snapshot_sequences": {
+        "count": 1,
+        "sha256": "d292e7eb999dba1592bf723ac7a14e1070d5046d5c5b195ddcc28b4b8c0629a8"
+      },
+      "work_images": {
+        "count": 1,
+        "sha256": "ac900657d048e155fe0de3cce1d5d93f6ff17e1852dc90b163be1415a3f406ac"
+      },
+      "works": {
+        "count": 1,
+        "sha256": "7f1d25af627217a3a5c833c1250c1f52258846c078520bff237191a30ce3d65b"
+      }
+    },
+    "archiveBytes": 24610,
+    "archiveSha256": "cdaf7cd87ad409ede3492f91f1af85507c763f8375c430d1f4d6ebe8386b443d",
+    "dumpMs": 2448,
+    "restoreMs": 485,
+    "corruptRestoreExit": 1,
+    "nonemptyRestoreExit": 1,
+    "noOwnedPostgresSequences": true,
+    "businessSequence": "9007199254740993",
+    "referenceSqlSha256": "bf3324523b2837178e7dc6c2fb479ec74d21d15bc9e6082143821e813e823de9"
+  },
+  "checks": [
+    {
+      "name": "local Docker context available",
+      "status": "PASS"
+    },
+    {
+      "name": "own tool image is Prisma 7.10.1",
+      "status": "PASS"
+    },
+    {
+      "name": "create owned internal network",
+      "status": "PASS"
+    },
+    {
+      "name": "network internal and owned",
+      "status": "PASS"
+    },
+    {
+      "name": "create isolated PostgreSQL",
+      "status": "PASS"
+    },
+    {
+      "name": "start owned PostgreSQL",
+      "status": "PASS"
+    },
+    {
+      "name": "no published port and private storage",
+      "status": "PASS"
+    },
+    {
+      "name": "bounded resources",
+      "status": "PASS"
+    },
+    {
+      "name": "PostgreSQL ready",
+      "status": "PASS"
+    },
+    {
+      "name": "image schema matches this checkout",
+      "status": "PASS"
+    },
+    {
+      "name": "actual pinned Prisma CLI version",
+      "status": "PASS"
+    },
+    {
+      "name": "create four independent scratch databases",
+      "status": "PASS"
+    },
+    {
+      "name": "baseline starts empty",
+      "status": "PASS"
+    },
+    {
+      "name": "Prisma generate works independently of DB completeness",
+      "status": "PASS"
+    },
+    {
+      "name": "deployed checksums match unchanged SQL",
+      "status": "PASS"
+    },
+    {
+      "name": "baseline actual Work query fails when Work is missing",
+      "status": "PASS"
+    },
+    {
+      "name": "generate candidate SQL for empty scratch only",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate DB matches current schema",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate actual CRUD defaults constraints and relations",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: Campaign",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: Category",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: Favorite",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: Inquiry",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: Member",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: Order",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: OutboxEvent",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: Product",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: SnapshotSequence",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: WorkImage",
+      "status": "PASS"
+    },
+    {
+      "name": "candidate model present: Work",
+      "status": "PASS"
+    },
+    {
+      "name": "real custom-format archive generated",
+      "status": "PASS"
+    },
+    {
+      "name": "real pg_restore into second empty database",
+      "status": "PASS"
+    },
+    {
+      "name": "restored schema enums indexes FK and sequences identical",
+      "status": "PASS"
+    },
+    {
+      "name": "all row counts and canonical data digests identical",
+      "status": "PASS"
+    },
+    {
+      "name": "restored constraints and CRUD still operate",
+      "status": "PASS"
+    },
+    {
+      "name": "corrupt archive actually refuses restore",
+      "status": "PASS"
+    },
+    {
+      "name": "corrupt target remains empty",
+      "status": "PASS"
+    },
+    {
+      "name": "restore into nonempty target fails explicitly",
+      "status": "PASS"
+    },
+    {
+      "name": "failed restore preserves existing restored data",
+      "status": "PASS"
+    }
+  ],
+  "cleanup": {
+    "status": "PASS",
+    "ownedContainerRemoved": true,
+    "ownedNetworkRemoved": true,
+    "persistentVolumeCreated": false
+  },
+  "models": [
+    {
+      "model": "Campaign",
+      "table": "campaigns"
+    },
+    {
+      "model": "Category",
+      "table": "categories"
+    },
+    {
+      "model": "Favorite",
+      "table": "favorites"
+    },
+    {
+      "model": "Inquiry",
+      "table": "inquiries"
+    },
+    {
+      "model": "Member",
+      "table": "members"
+    },
+    {
+      "model": "Order",
+      "table": "orders"
+    },
+    {
+      "model": "OutboxEvent",
+      "table": "outbox_events"
+    },
+    {
+      "model": "Product",
+      "table": "products"
+    },
+    {
+      "model": "SnapshotSequence",
+      "table": "snapshot_sequences"
+    },
+    {
+      "model": "WorkImage",
+      "table": "work_images"
+    },
+    {
+      "model": "Work",
+      "table": "works"
+    }
+  ],
+  "schemaSha256": "a832858943c77b35c90ac7654f6244e0048b865588592f86d4df483c19ef7ab3",
+  "migrations": [
+    {
+      "name": "20260428093949_init",
+      "bytes": 5493,
+      "workingTreeSha256": "cb689ee8a15cfec3be97527519ecf600f9d2aa32299c6b5fdb68fdb6b8429c23",
+      "normalizedLfSha256": "9e225b36fdfa163e8b97b22fc0668a3242850721053d410ffc802910951f0c44"
+    }
+  ],
+  "auxiliarySql": [
+    {
+      "filename": "fix-products-compat.sql",
+      "normalizedLfSha256": "d5d06381ef53996ff5ea918eaf6c7a49194baab7bc77d01a56b4a79c474738af",
+      "executedByMigrateDeploy": false
+    },
+    {
+      "filename": "safe-products-to-works.sql",
+      "normalizedLfSha256": "b7916ab7d9ec514db8ec9ee6eee221c52a657bda06c26b87dfea2cfb53dea031",
+      "executedByMigrateDeploy": false
+    },
+    {
+      "filename": "safe-work-schema-direct.sql",
+      "normalizedLfSha256": "9af4b82965dacfa072d6cb91081781d1028a2d9c0cdcfe071e43c2983907b475",
+      "executedByMigrateDeploy": false
+    },
+    {
+      "filename": "safe-work-schema.sql",
+      "normalizedLfSha256": "64c23949da9da3a72fc7496afb6982ed7dc90ccd370ba77ae70f9c8f95ffeab3",
+      "executedByMigrateDeploy": false
+    },
+    {
+      "filename": "verify-works.sql",
+      "normalizedLfSha256": "8ce4043196feefd615f9e4a27ac6173461268842a72a5a662c28116c299be4f5",
+      "executedByMigrateDeploy": false
+    }
+  ],
+  "containerBoundaries": {
+    "bindings": [],
+    "readOnlyRoot": true,
+    "mounts": [
+      {
+        "type": "tmpfs",
+        "target": "/var/lib/postgresql"
+      }
+    ]
+  },
+  "isolation": {
+    "image": "postgres@sha256:3a82e1f56c8f0f5616a11103ac3d47e632c3938698946a7ad26da0df1334744a",
+    "toolImageId": "sha256:0aeb3607ec996dd3be2b600153de2212df0867f36ab1f2e59912f92140336a17",
+    "serverVersion": "18.4 (Debian 18.4-1.pgdg13+1)",
+    "internalNetwork": true,
+    "hostPortPublished": false,
+    "prismaHostInsideContainer": "127.0.0.1",
+    "privateTmpfs": true,
+    "memoryMiB": 512,
+    "cpus": 1,
+    "pids": 128
+  }
+}

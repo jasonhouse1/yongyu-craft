@@ -1,0 +1,82 @@
+
+[+] Added enums
+  - WorkPriceType
+  - WorkStatus
+  - InquiryType
+
+[+] Added tables
+  - works
+  - work_images
+  - categories
+  - campaigns
+  - members
+  - favorites
+
+[-] Removed tables
+  - product_public_views
+  - snapshot_metadata
+
+[*] Changed the `InquiryStatus` enum
+  [+] Added variant `new`
+  [+] Added variant `contacted`
+  [+] Added variant `negotiating`
+  [+] Added variant `completed`
+
+[*] Changed the `PriceType` enum
+  [+] Added variant `range`
+  [-] Removed variant `hidden`
+
+[*] Changed the `categories` table
+  [+] Added unique index on columns (slugZh)
+  [+] Added unique index on columns (slugEn)
+
+[*] Changed the `favorites` table
+  [+] Added unique index on columns (memberId, workId)
+  [+] Added foreign key on columns (memberId)
+  [+] Added foreign key on columns (workId)
+
+[*] Changed the `inquiries` table
+  [+] Added column `adminNote`
+  [+] Added column `budgetRange`
+  [+] Added column `contactPreference`
+  [+] Added column `country`
+  [+] Added column `inquiryType`
+  [+] Added column `lineId`
+  [+] Added column `needsShipping`
+  [+] Added column `purpose`
+  [+] Added column `whatsapp`
+  [+] Added column `workId`
+  [*] Altered column `products` (changed from Required to Nullable, default changed from `Some(Value(String("[]")))` to `None`)
+  [*] Altered column `status` (default changed from `Some(Value(Enum("pending")))` to `Some(Value(Enum("new")))`)
+  [+] Added index on columns (inquiryType)
+
+[*] Changed the `members` table
+  [+] Added unique index on columns (email)
+
+[*] Changed the `product_public_views` table
+  [-] Removed foreign key on columns (snapshotSeq)
+
+[*] Changed the `products` table
+  [-] Removed index on columns (category)
+  [-] Removed index on columns (isPublished, sortOrder)
+  [-] Removed unique index on columns (slug)
+  [-] Removed column `dimensions`
+  [-] Removed column `images`
+  [-] Removed column `isPublished`
+  [-] Removed column `material`
+  [-] Removed column `slug`
+  [-] Removed column `sortOrder`
+  [-] Removed column `technique`
+  [+] Added column `imageUrl`
+  [+] Added column `isAvailable`
+  [+] Added column `priceMax`
+  [+] Added column `priceMin`
+
+[*] Changed the `work_images` table
+  [+] Added index on columns (workId, sortOrder)
+
+[*] Changed the `works` table
+  [+] Added unique index on columns (slug)
+  [+] Added index on columns (categoryId)
+  [+] Added index on columns (status, sortOrder)
+  [+] Added index on columns (isFeatured)
