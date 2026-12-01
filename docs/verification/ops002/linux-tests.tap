@@ -1,0 +1,250 @@
+TAP version 13
+# Subtest: normal two-root mapping includes cover and gallery, dedupes references, and is immutable
+ok 1 - normal two-root mapping includes cover and gallery, dedupes references, and is immutable
+  ---
+  duration_ms: 266.090748
+  ...
+# Subtest: CLI actual exit0 and deterministic JSON/text are stdout-only without paths or data
+ok 2 - CLI actual exit0 and deterministic JSON/text are stdout-only without paths or data
+  ---
+  duration_ms: 793.631815
+  ...
+# Subtest: missing media is distinct from external unverified and absent public mapping
+ok 3 - missing media is distinct from external unverified and absent public mapping
+  ---
+  duration_ms: 22.15874
+  ...
+# Subtest: all three declared coverage levels remain explicit, not inferred from array size
+ok 4 - all three declared coverage levels remain explicit, not inferred from array size
+  ---
+  duration_ms: 118.937134
+  ...
+# Subtest: unseen, temp and hidden files are counted, never called deletable or removed
+ok 5 - unseen, temp and hidden files are counted, never called deletable or removed
+  ---
+  duration_ms: 69.76964
+  ...
+# Subtest: even referenced legacy temporary files remain advisory
+ok 6 - even referenced legacy temporary files remain advisory
+  ---
+  duration_ms: 21.972246
+  ...
+# Subtest: empty roots are explicit exit1, missing root and overlapping roots are exit2 with unknown capacity
+ok 7 - empty roots are explicit exit1, missing root and overlapping roots are exit2 with unknown capacity
+  ---
+  duration_ms: 52.026325
+  ...
+# Subtest: hardlinks count per logical entry and do not claim allocated physical bytes
+ok 8 - hardlinks count per logical entry and do not claim allocated physical bytes
+  ---
+  duration_ms: 26.445901
+  ...
+# Subtest: image content is never opened or read by inventory
+ok 9 - image content is never opened or read by inventory
+  ---
+  duration_ms: 176.945638
+  ...
+# Subtest: symlink/junction and links in root ancestors are refused without following target
+ok 10 - symlink/junction and links in root ancestors are refused without following target
+  ---
+  duration_ms: 19.176658
+  ...
+# Subtest: actual Unix permission errors are incomplete, not missing or zero capacity
+ok 11 - actual Unix permission errors are incomplete, not missing or zero capacity
+  ---
+  duration_ms: 20.097538
+  ...
+# Subtest: bounded real directory scan: ENTRY_LIMIT
+ok 12 - bounded real directory scan: ENTRY_LIMIT
+  ---
+  duration_ms: 15.467783
+  ...
+# Subtest: bounded real directory scan: DIRECTORY_LIMIT
+ok 13 - bounded real directory scan: DIRECTORY_LIMIT
+  ---
+  duration_ms: 30.696232
+  ...
+# Subtest: bounded real directory scan: DEPTH_LIMIT
+ok 14 - bounded real directory scan: DEPTH_LIMIT
+  ---
+  duration_ms: 14.585784
+  ...
+# Subtest: limits cannot be expanded by caller
+ok 15 - limits cannot be expanded by caller
+  ---
+  duration_ms: 0.752369
+  ...
+# Subtest: directory mutation during scan is detected, no healthy totals published
+ok 16 - directory mutation during scan is detected, no healthy totals published
+  ---
+  duration_ms: 131.197783
+  ...
+# Subtest: deadline is checked after metadata operations, no partial result becomes success
+ok 17 - deadline is checked after metadata operations, no partial result becomes success
+  ---
+  duration_ms: 136.306872
+  ...
+# Subtest: invalid JSON, UTF8, large reference file and malformed snapshot never appear empty
+ok 18 - invalid JSON, UTF8, large reference file and malformed snapshot never appear empty
+  ---
+  duration_ms: 30.327827
+  ...
+# Subtest: reference occurrence cap counts duplicates before deduplication
+ok 19 - reference occurrence cap counts duplicates before deduplication
+  ---
+  duration_ms: 5.830647
+  ...
+# Subtest: unsafe decoded reference refuses: /media/../escape.webp
+ok 20 - unsafe decoded reference refuses: /media/../escape.webp
+  ---
+  duration_ms: 0.510291
+  ...
+# Subtest: unsafe decoded reference refuses: /media/%2e%2e/escape
+ok 21 - unsafe decoded reference refuses: /media/%2e%2e/escape
+  ---
+  duration_ms: 0.0883
+  ...
+# Subtest: unsafe decoded reference refuses: /images/works/%252e%252e/file
+ok 22 - unsafe decoded reference refuses: /images/works/%252e%252e/file
+  ---
+  duration_ms: 0.063537
+  ...
+# Subtest: unsafe decoded reference refuses: /images/works/%2Fetc/passwd
+ok 23 - unsafe decoded reference refuses: /images/works/%2Fetc/passwd
+  ---
+  duration_ms: 0.085161
+  ...
+# Subtest: unsafe decoded reference refuses: /images/works/%5cserver
+ok 24 - unsafe decoded reference refuses: /images/works/%5cserver
+  ---
+  duration_ms: 0.079097
+  ...
+# Subtest: unsafe decoded reference refuses: /images/works/a/../../x
+ok 25 - unsafe decoded reference refuses: /images/works/a/../../x
+  ---
+  duration_ms: 0.077109
+  ...
+# Subtest: unsafe decoded reference refuses: /images/works/%00x
+ok 26 - unsafe decoded reference refuses: /images/works/%00x
+  ---
+  duration_ms: 0.090191
+  ...
+# Subtest: unsafe decoded reference refuses: /images/works/a?token=secret
+ok 27 - unsafe decoded reference refuses: /images/works/a?token=secret
+  ---
+  duration_ms: 0.070877
+  ...
+# Subtest: unsafe decoded reference refuses: /images/works/a\#secret
+ok 28 - unsafe decoded reference refuses: /images/works/a\#secret
+  ---
+  duration_ms: 0.102941
+  ...
+# Subtest: unsafe decoded reference refuses: //remote.invalid/share
+ok 29 - unsafe decoded reference refuses: //remote.invalid/share
+  ---
+  duration_ms: 0.060481
+  ...
+# Subtest: unsafe decoded reference refuses: file:///private
+ok 30 - unsafe decoded reference refuses: file:///private
+  ---
+  duration_ms: 0.063534
+  ...
+# Subtest: unsafe decoded reference refuses: /media/not-v4.webp
+ok 31 - unsafe decoded reference refuses: /media/not-v4.webp
+  ---
+  duration_ms: 0.15711
+  ...
+# Subtest: unsafe decoded reference refuses: /images/works/NUL.json
+ok 32 - unsafe decoded reference refuses: /images/works/NUL.json
+  ---
+  duration_ms: 0.075687
+  ...
+# Subtest: unsafe decoded reference refuses: /images/works/a%ZZ
+ok 33 - unsafe decoded reference refuses: /images/works/a%ZZ
+  ---
+  duration_ms: 0.252177
+  ...
+# Subtest: encoded legacy name maps once; external URLs stay unverified
+ok 34 - encoded legacy name maps once; external URLs stay unverified
+  ---
+  duration_ms: 0.212641
+  ...
+# Subtest: bad root refuses before filesystem lookup: \\\\server.invalid\\share
+ok 35 - bad root refuses before filesystem lookup: \\\\server.invalid\\share
+  ---
+  duration_ms: 119.579806
+  ...
+# Subtest: bad root refuses before filesystem lookup: //server.invalid/share
+ok 36 - bad root refuses before filesystem lookup: //server.invalid/share
+  ---
+  duration_ms: 103.126588
+  ...
+# Subtest: bad root refuses before filesystem lookup: \\\\?\\C:\\media
+ok 37 - bad root refuses before filesystem lookup: \\\\?\\C:\\media
+  ---
+  duration_ms: 108.353247
+  ...
+# Subtest: bad root refuses before filesystem lookup: \\\\.\\NUL
+ok 38 - bad root refuses before filesystem lookup: \\\\.\\NUL
+  ---
+  duration_ms: 92.842908
+  ...
+# Subtest: bad root refuses before filesystem lookup: \\??\\C:\\media
+ok 39 - bad root refuses before filesystem lookup: \\??\\C:\\media
+  ---
+  duration_ms: 99.361396
+  ...
+# Subtest: bad root refuses before filesystem lookup: \\Device\\HarddiskVolume1\\media
+ok 40 - bad root refuses before filesystem lookup: \\Device\\HarddiskVolume1\\media
+  ---
+  duration_ms: 126.29518
+  ...
+# Subtest: bad root refuses before filesystem lookup: smb:share
+ok 41 - bad root refuses before filesystem lookup: smb:share
+  ---
+  duration_ms: 130.289123
+  ...
+# Subtest: bad root refuses before filesystem lookup: C:relative
+ok 42 - bad root refuses before filesystem lookup: C:relative
+  ---
+  duration_ms: 103.335817
+  ...
+# Subtest: bad root refuses before filesystem lookup: NUL
+ok 43 - bad root refuses before filesystem lookup: NUL
+  ---
+  duration_ms: 101.905171
+  ...
+# Subtest: bad root refuses before filesystem lookup: ../escape
+ok 44 - bad root refuses before filesystem lookup: ../escape
+  ---
+  duration_ms: 108.937791
+  ...
+# Subtest: filesystem guard has a valid-path negative control; invalid reference path is checked before root IO
+ok 45 - filesystem guard has a valid-path negative control; invalid reference path is checked before root IO
+  ---
+  duration_ms: 226.320687
+  ...
+# Subtest: network guard blocks fetch, socket and DNS, rather than merely asserting no network
+ok 46 - network guard blocks fetch, socket and DNS, rather than merely asserting no network
+  ---
+  duration_ms: 326.723407
+  ...
+# Subtest: safe output hashes non-ASCII and email-like filenames and drops arbitrary snapshot PII
+ok 47 - safe output hashes non-ASCII and email-like filenames and drops arbitrary snapshot PII
+  ---
+  duration_ms: 36.761249
+  ...
+# Subtest: CLI rejects unknown args, missing input, invalid formats; help is not a scan
+ok 48 - CLI rejects unknown args, missing input, invalid formats; help is not a scan
+  ---
+  duration_ms: 573.062618
+  ...
+1..48
+# tests 48
+# suites 0
+# pass 48
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4477.734533

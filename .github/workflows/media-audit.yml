@@ -1,0 +1,22 @@
+name: OPS-002 media audit
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tools/media-audit/**', '.github/workflows/media-audit.yml']
+permissions:
+  contents: read
+jobs:
+  media-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        node: [20, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --test tools/media-audit/tests/audit.test.mjs
+        env:
+          OPS002_REQUIRE_PERMISSIONS: '1'

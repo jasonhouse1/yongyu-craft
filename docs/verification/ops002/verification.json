@@ -1,0 +1,25 @@
+{
+  "task": "OPS-002",
+  "windows": {
+    "node": 24,
+    "tests": 48,
+    "pass": 47,
+    "fail": 0,
+    "skip": 1,
+    "notRun": "actual Unix EACCES case; Windows junction passed"
+  },
+  "linuxContainer": {
+    "node": 20,
+    "tests": 48,
+    "pass": 48,
+    "fail": 0,
+    "skip": 0,
+    "network": "none",
+    "readOnlyToolMount": true,
+    "uid": 1000,
+    "memoryMiB": 256,
+    "cpus": 1,
+    "actualPermissionCase": true
+  },
+  "scope": "synthetic fixtures only; no production media read; implementation metadata only; hashes computed only by test harness to verify immutability"
+}

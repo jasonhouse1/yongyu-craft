@@ -1,0 +1,6 @@
+媒體盤點：warnings
+exit=1 scanComplete=true
+觀察檔案 1；logical bytes 27；完整總量 27
+引用範圍 partial_works（未獨立驗證）；缺檔 1；掃描不完整待確認 0；外部未驗證 1；未映射 0
+media/00000000-0000-4000-8000-000000000041.webp	27	new_public_image	not_seen_in_supplied_references
+未見引用只限提供的快照，不等於孤兒或可刪除；logical bytes 按目錄項計算，hardlink 重複計入，不代表實體磁碟用量。

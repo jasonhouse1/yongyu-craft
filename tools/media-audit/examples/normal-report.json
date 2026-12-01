@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "status": "scanned",
+  "exitCode": 0,
+  "scanComplete": true,
+  "capacity": {
+    "totalFiles": 2,
+    "totalLogicalBytes": 52,
+    "observedFiles": 2,
+    "observedLogicalBytes": 52,
+    "entries": 4,
+    "directories": 4,
+    "kinds": {
+      "new_public_image": {
+        "files": 1,
+        "logicalBytes": 27
+      },
+      "legacy_image": {
+        "files": 1,
+        "logicalBytes": 25
+      },
+      "temporary": {
+        "files": 0,
+        "logicalBytes": 0
+      },
+      "other": {
+        "files": 0,
+        "logicalBytes": 0
+      }
+    }
+  },
+  "references": {
+    "coverage": "complete_works",
+    "coverageClaimVerified": false,
+    "works": 1,
+    "occurrences": 3,
+    "distinct": 2,
+    "referencedFiles": 2,
+    "missingFiles": [],
+    "unresolvedDueToScan": [],
+    "externalUnverified": 0,
+    "unmapped": 0,
+    "excludedSources": [
+      "campaigns",
+      "pages",
+      "private_media",
+      "other_exports"
+    ],
+    "includesDraftsOnlyIfSupplied": true
+  },
+  "files": [
+    {
+      "root": "media",
+      "relative": "00000000-0000-4000-8000-000000000041.webp",
+      "logicalBytes": 27,
+      "kind": "new_public_image",
+      "hidden": false,
+      "reference": "referenced"
+    },
+    {
+      "root": "public",
+      "relative": "images/works/legacy.png",
+      "logicalBytes": 25,
+      "kind": "legacy_image",
+      "hidden": false,
+      "reference": "referenced"
+    }
+  ],
+  "errors": [],
+  "errorLimitReached": false,
+  "interpretation": "未見引用只限提供的快照，不等於孤兒或可刪除；logical bytes 按目錄項計算，hardlink 重複計入，不代表實體磁碟用量。"
+}
