@@ -1,0 +1,34 @@
+name: CONTENT-001 guides verification
+on:
+  pull_request:
+    branches: [main]
+    paths: ['apps/frontend/app/guides/**', 'tools/guides-check/**', '.github/workflows/content-guides.yml']
+permissions:
+  contents: read
+jobs:
+  guides-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: pnpm install --frozen-lockfile --filter frontend
+      - run: pnpm install --ignore-workspace --frozen-lockfile
+        working-directory: tools/guides-check
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: tools/guides-check
+      - run: pnpm --filter frontend build
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:4317
+          NEXT_TELEMETRY_DISABLED: '1'
+      - run: node tools/guides-check/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: content001-guides
+          path: tools/guides-check/artifacts/

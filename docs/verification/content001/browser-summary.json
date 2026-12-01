@@ -1,0 +1,133 @@
+{
+  "environment": "Windows, Node 24, Chromium from Playwright 1.58.2, production Next.js 15.5.15; genuine cached public Noto fonts",
+  "stats": {
+    "startTime": "2026-12-01T11:22:18.211Z",
+    "duration": 32850.919,
+    "expected": 10,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "tests": [
+    {
+      "title": "reading layout at 375px and renderer zoom 200%",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 3302,
+          "retry": 0
+        }
+      ]
+    },
+    {
+      "title": "reading layout at 390px and renderer zoom 200%",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2331,
+          "retry": 0
+        }
+      ]
+    },
+    {
+      "title": "reading layout at 768px and renderer zoom 200%",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2915,
+          "retry": 0
+        }
+      ]
+    },
+    {
+      "title": "reading layout at 1440px and renderer zoom 200%",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 3117,
+          "retry": 0
+        }
+      ]
+    },
+    {
+      "title": "200% equivalent reflow, keyboard skip, anchors and CTA",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 3163,
+          "retry": 0
+        }
+      ]
+    },
+    {
+      "title": "computed text contrast is at least 4.5 including inherited footer",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1060,
+          "retry": 0
+        }
+      ]
+    },
+    {
+      "title": "guide adds no API, storage, cookie or input tracking beyond shared campaign request",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 943,
+          "retry": 0
+        }
+      ]
+    },
+    {
+      "title": "reduced motion is static; normal hover remains usable and fonts genuinely load",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1727,
+          "retry": 0
+        }
+      ]
+    },
+    {
+      "title": "static guide remains readable without JavaScript",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2041,
+          "retry": 0
+        }
+      ]
+    },
+    {
+      "title": "black and white print layout, semantic tables and actual A4 PDF",
+      "expectedStatus": "passed",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 5297,
+          "retry": 0
+        }
+      ]
+    }
+  ]
+}
