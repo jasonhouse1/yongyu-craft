@@ -134,6 +134,41 @@ test('offline guard is active rather than a no-op', () => {
   const result = spawnSync(process.execPath, ['--import', guard, '-e', 'fetch("http://127.0.0.1:1")'], { encoding: 'utf8' })
   assert.notEqual(result.status, 0); assert.match(result.stderr, /forbids network/)
 })
+
+const filesystemGuard = new URL('./filesystem-guard.mjs', import.meta.url).href
+const guardedPath = filename => spawnSync(process.execPath, ['--import', guard, '--import', filesystemGuard, path.join(root, 'cli.mjs'), filename, '--format', 'json'], {
+  encoding: 'utf8', timeout: 10_000,
+})
+for (const filename of [
+  String.raw`\\server.invalid\share\snapshot.json`, '//server.invalid/share/snapshot.json',
+  String.raw`/\server.invalid\share\snapshot.json`, String.raw`\/server.invalid/share/snapshot.json`,
+  String.raw`\\?\C:\snapshot.json`, String.raw`\\?\UNC\server.invalid\share\snapshot.json`,
+  String.raw`\\.\NUL`, String.raw`\??\C:\snapshot.json`, String.raw`\Device\HarddiskVolume1\snapshot.json`,
+  String.raw`\DosDevices\C:\snapshot.json`, String.raw`\GLOBALROOT\Device\snapshot.json`,
+  'https://server.invalid/snapshot.json', 'file:///snapshot.json', 'smb:share/snapshot.json', 'C:relative.json',
+  'NUL', 'NUL.json', 'CON', 'aux.txt', 'PRN', 'COM1.json', 'LPT9.txt', 'COM¹.json', 'CONIN$',
+  'C:/safe/NUL.json', 'safe/CON .json',
+]) test(`obvious remote/device path refuses before filesystem lookup (${JSON.stringify(filename)})`, () => {
+  const result = guardedPath(filename)
+  assert.equal(result.status, 2, result.stderr)
+  assert.equal(result.stderr, '')
+  assert.equal(JSON.parse(result.stdout).inputError.code, 'INPUT_PATH')
+  assert.ok(!result.stdout.includes('server.invalid'))
+})
+
+test('filesystem guard has a negative control and normal local paths still work', () => {
+  const filename = path.join(fixtures, 'normal.json')
+  const blocked = guardedPath(filename)
+  assert.equal(blocked.status, 2)
+  assert.match(blocked.stderr, /forbids filesystem lookup/)
+  assert.equal(JSON.parse(blocked.stdout).inputError.code, 'INPUT_READ')
+  const relative = path.relative(process.cwd(), filename)
+  assert.equal(cli([relative, '--format', 'json']).status, 0)
+})
+
+test('control characters refuse without filesystem lookup', async () => {
+  await assert.rejects(readCatalogFile('snapshot\u0000.json'), error => error.code === 'INPUT_PATH')
+})
 test('bounded reader rejects oversized, invalid UTF-8, directories, and missing input without leaking paths', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'ops001-'))
   try {

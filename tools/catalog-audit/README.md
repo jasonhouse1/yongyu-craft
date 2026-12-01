@@ -17,7 +17,9 @@ node --test tools/catalog-audit/tests/audit.test.mjs
 
 ## 輸入與資源界線
 
-- UTF-8 JSON（可有一個 BOM），一般檔案；不接受 URL、stdin、目錄或符號連結，不連網。
+- UTF-8 JSON（可有一個 BOM），一般檔案；不接受 URL、stdin、目錄或符號連結。
+- 在任何 `lstat/open` 前拒絕 UNC／`//host/share`（含混用斜線）、`\\?\`／`\\.\`／`\??\`／`\Device\` 等裝置 namespace、Windows 保留裝置名稱（含 `NUL.json`／`COM¹`）、URL scheme、控制字元及 drive-relative `C:file.json`。普通 Windows 磁碟絕對路徑、POSIX 路徑及相對路徑仍可用；僅作字面檢查，不探測遠端裝置。
+- **離線是隔離環境的前提，不是任意 OS 路徑的保證。** 操作者必須提供可信、本機儲存的穩定快照及可信父目錄；mapped drive、SMB／NFS 掛載、雲端同步 placeholders、父目錄 junction／symlink 或 filesystem driver 可能讓看似本機的路徑觸發網路 I/O。本工具不查掛載表或保證任意磁碟確實離線。Node fetch/socket/DNS guard 不能攔截作業系統的檔案系統協定；驗證另用 Linux `--network none` 及唯讀 bind mount。不在正式資料夾或不可信掛載上執行。
 - 支援完整作品陣列，或 `{ "items": [...], "total": 3, "page": 1, "limit": 20 }` 的完整單頁 envelope。
 - envelope 須包含四個欄位，沒有額外分頁欄位；total 必須等於 items 數、page 必須為 1、limit 為正整數且不小於 items 數。不完整／其他頁／cursor 格式拒絕，請操作者先匯出完整陣列；CLI 不拉取後續頁。
 - 最多 8 MiB，stat 預檢後仍逐塊累計實際 bytes；最多 5000 作、每作 100 張圖片、總計 5000 圖片項目，超限為輸入錯誤，不悄悄截斷。
@@ -62,7 +64,8 @@ JSON `schemaVersion: 1`；summary 有作品數、error、warning、findings 數�
 
 ## 測試、CI 與未來整合
 
-本機 Node 24：47 個非零測試 PASS。覆蓋正常、缺圖／文、重複、fixed/range/inquiry 邊界、三種發布狀態、部分頁、壞 JSON／UTF-8／shape、大小與項目上限、CLI 真 exit code、穩定報告、輸入 bytes／目錄不變。測試的 offline guard 阻擋 fetch／HTTP(S)／socket／DNS 並另驗證 guard 有效；Linux 另以 network-none 容器驗證。Windows symlink 需權限，Linux CI 強制測試 symlink 拒絕。
+非零測試涵蓋正常、缺圖／文、重複、fixed/range/inquiry 邊界、三種發布狀態、部分頁、壞 JSON／UTF-8／shape、大小與項目上限、CLI 真 exit code、穩定報告、輸入 bytes／目錄不變。新增 UNC／裝置字面路徑的實際 CLI 測試；獨立 filesystem guard 對 `lstat/open` 留證，確認被拒絕的路徑不會到達這兩個函式，並以正常檔案作 guard 的負對照。本機 Windows 也實際執行這些案例，不只使用 POSIX 模擬字串。
+測試的 offline guard 阻擋 fetch／HTTP(S)／socket／DNS 並另驗證 guard 有效；Linux 另以 network-none／256MiB／1CPU、工具目錄唯讀掛載容器驗證。Windows symlink 需權限，Linux CI 強制測試 symlink 拒絕。測試數與最終 head CI 見 PR，歷史 47 項結果不冒稱為補修後驗收。
 
 新增專用 `catalog-audit.yml` 對 Node 20／24 執行同一套 Node 測試，不安裝套件、不改共享 ci.yml；結果以 PR 最終 head 的實際 jobs 為準。App typecheck／lint／build 沒有新程式變更，本工具以 `node --check` 與執行期測試驗證。
 

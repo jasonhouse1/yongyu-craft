@@ -2,11 +2,22 @@ import { constants } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { InputError, MAX_INPUT_BYTES } from './audit.mjs'
 
+// Lexical checks must run before lstat/open: filesystem drivers may contact a
+// network share even when Node's socket/fetch APIs are disabled.
+function localPath(filename) {
+  if (typeof filename !== 'string' || !filename || filename === '-' || /[\u0000-\u001f\u007f]/u.test(filename)) return false
+  const normalized = filename.replaceAll('\\', '/')
+  if (normalized.startsWith('//') || /^\/(?:\?\?|Device|DosDevices|GLOBALROOT|GLOBAL\?\?)(?:\/|$)/iu.test(normalized)) return false
+  if (/^[a-z][a-z0-9+.-]*:/iu.test(filename) && !/^[a-z]:[\\/]/iu.test(filename)) return false
+  // Reject Windows devices consistently on every OS, including NUL.json.
+  return !normalized.split('/').some(part => /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)(?:[ .]|$)/iu.test(part))
+}
+
 export async function readCatalogFile(filename) {
   let handle
   try {
-    if (typeof filename !== 'string' || !filename || filename === '-' || /^[a-z][a-z0-9+.-]*:\/\//iu.test(filename)) {
-      throw new InputError('INPUT_PATH', '只接受明確指定的本機一般 JSON 檔案，不支援 URL 或 stdin')
+    if (!localPath(filename)) {
+      throw new InputError('INPUT_PATH', '只接受明確指定的本機一般 JSON 檔案，不支援 URL、UNC、裝置路徑或 stdin')
     }
     const info = await lstat(filename)
     if (!info.isFile() || info.isSymbolicLink()) throw new InputError('INPUT_FILE', '輸入必須是一般檔案，不接受目錄或符號連結')
