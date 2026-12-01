@@ -1,0 +1,4 @@
+[
+  { "id": "fixture-duplicate", "slug": "fixture-duplicate", "titleZh": "", "descriptionZh": "", "categoryId": "ring", "status": "published", "priceType": "range", "priceMin": 100, "priceMax": 50, "currency": "TWD", "coverImage": "javascript:invalid", "images": [{ "url": "/images/fixture.png" }], "materials": [], "techniques": [] },
+  { "id": "fixture-duplicate", "slug": "fixture-duplicate", "titleZh": "測試缺圖", "descriptionZh": "虛構資料", "categoryId": "ring", "status": "published", "priceType": "fixed", "currency": "TWD", "coverImage": "", "images": [], "materials": [], "techniques": [] }
+]
