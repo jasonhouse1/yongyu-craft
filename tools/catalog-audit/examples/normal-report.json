@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "status": "passed",
+  "summary": {
+    "items": 3,
+    "errors": 0,
+    "warnings": 0,
+    "findings": 0
+  },
+  "findings": []
+}

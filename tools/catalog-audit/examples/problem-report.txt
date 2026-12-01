@@ -1,0 +1,22 @@
+商品內容健檢：failed
+作品 2｜錯誤 10｜建議 10
+[warning] #1 fixture-duplicate DETAILS_RECOMMENDED materials：材質或技法資訊尚未提供；補充已確認的資訊；空陣列不是 API 契約錯誤
+[warning] #1 fixture-duplicate DETAILS_RECOMMENDED techniques：材質或技法資訊尚未提供；補充已確認的資訊；空陣列不是 API 契約錯誤
+[error] #1 fixture-duplicate DUPLICATE_ID id：識別資料重複；確認每筆作品唯一；前後空白不視為不同識別
+[error] #1 fixture-duplicate DUPLICATE_SLUG slug：識別資料重複；確認每筆作品唯一；前後空白不視為不同識別
+[warning] #1 fixture-duplicate IMAGE_ALT images[0].altZh：缺少圖片替代文字；補充能描述此視角的繁中 alt，避免照抄檔名
+[error] #1 fixture-duplicate IMAGE_URL coverImage：圖片 URL 格式不安全或不符支援格式；使用根目錄相對路徑或無帳密的 HTTP(S) URL
+[error] #1 fixture-duplicate PRICE_ORDER priceMin：最低價高於最高價；確認價格區間；允許上下界相等
+[error] #1 fixture-duplicate REQUIRED_TEXT descriptionZh：必要文字缺少或型別不符；填入契約要求的非空字串
+[error] #1 fixture-duplicate REQUIRED_TEXT titleZh：必要文字缺少或型別不符；填入契約要求的非空字串
+[warning] #1 fixture-duplicate SEO_RECOMMENDED seoDescriptionZh：未提供獨立 SEO 文案；可補充經確認的摘要；選填欄位不阻擋
+[warning] #1 fixture-duplicate SEO_RECOMMENDED seoTitleZh：未提供獨立 SEO 文案；可補充經確認的摘要；選填欄位不阻擋
+[error] #2 fixture-duplicate COVER_MISSING coverImage：尚無有效封面；補上公開商品圖片 URL；非發布狀態僅提醒
+[warning] #2 fixture-duplicate DETAILS_RECOMMENDED materials：材質或技法資訊尚未提供；補充已確認的資訊；空陣列不是 API 契約錯誤
+[warning] #2 fixture-duplicate DETAILS_RECOMMENDED techniques：材質或技法資訊尚未提供；補充已確認的資訊；空陣列不是 API 契約錯誤
+[error] #2 fixture-duplicate DUPLICATE_ID id：識別資料重複；確認每筆作品唯一；前後空白不視為不同識別
+[error] #2 fixture-duplicate DUPLICATE_SLUG slug：識別資料重複；確認每筆作品唯一；前後空白不視為不同識別
+[warning] #2 fixture-duplicate GALLERY_RECOMMENDED images：沒有多視角圖片；可補充已授權實拍；圖廊為建議而非發布必要條件
+[error] #2 fixture-duplicate PRICE_REQUIRED price：定價模式缺少價格；提供非負數字；0 是有效邊界
+[warning] #2 fixture-duplicate SEO_RECOMMENDED seoDescriptionZh：未提供獨立 SEO 文案；可補充經確認的摘要；選填欄位不阻擋
+[warning] #2 fixture-duplicate SEO_RECOMMENDED seoTitleZh：未提供獨立 SEO 文案；可補充經確認的摘要；選填欄位不阻擋

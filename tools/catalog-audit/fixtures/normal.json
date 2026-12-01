@@ -1,0 +1,26 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000035", "slug": "fixture-fixed-ring",
+    "titleZh": "自製測試戒指", "descriptionZh": "僅供程式健檢的虛構作品，並非販售商品。", "categoryId": "ring",
+    "status": "published", "priceType": "fixed", "price": 0, "currency": "TWD",
+    "coverImage": "/images/fixture-ring.png", "materials": ["測試材質"], "techniques": ["測試技法"],
+    "images": [{ "id": "fixture-image", "url": "https://images.invalid/fixture.png", "altZh": "虛構測試戒指側面", "sortOrder": 0 }],
+    "seoTitleZh": "測試戒指", "seoDescriptionZh": "本項為自製測試資料。"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000036", "slug": "fixture-range-ring",
+    "titleZh": "自製區間測試", "descriptionZh": "測試價格上下界相等。", "categoryId": "ring",
+    "status": "published", "priceType": "range", "priceMin": 100, "priceMax": 100, "currency": "TWD",
+    "coverImage": "/media/fixture.webp", "materials": ["測試材質"], "techniques": ["測試技法"],
+    "images": [{ "id": "fixture-image", "url": "/media/fixture.webp", "altZh": "測試細節", "sortOrder": 0 }],
+    "seoTitleZh": "區間測試", "seoDescriptionZh": "自製資料。"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000037", "slug": "fixture-inquiry-ring",
+    "titleZh": "自製詢價測試", "descriptionZh": "詢價制可完全沒有價格。", "categoryId": "ring",
+    "status": "published", "priceType": "inquiry", "currency": "TWD",
+    "coverImage": "/images/fixture-inquiry.png", "materials": ["測試材質"], "techniques": ["測試技法"],
+    "images": [{ "id": "fixture-image", "url": "/images/fixture-inquiry.png", "altZh": "測試視角", "sortOrder": 0 }],
+    "seoTitleZh": "詢價測試", "seoDescriptionZh": "自製資料。"
+  }
+]
