@@ -125,7 +125,7 @@ it("public refusal and validation do not log request contents or credentials", a
   } finally { for (const spy of spies) spy.mockRestore(); }
 });
 
-it("public POST retains the minimal success DTO and the real service notification contract", async () => {
+it("public POST retains the minimal success DTO and the real service event contract", async () => {
   const response = await fetch(`${base}/api/inquiries`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ name: record.name, email: owner, message: record.message, products: [{ id: "fixture", name: "test" }] }),
   });
@@ -134,8 +134,8 @@ it("public POST retains the minimal success DTO and the real service notificatio
   expect(await response.json()).toEqual({ inquiryId: existingId, createdAt: createdAt.toISOString() });
   expect(mocks.create).toHaveBeenCalledWith({ name: record.name, email: owner, message: record.message, inquiryType: "artwork" });
   expect(mocks.publish).toHaveBeenCalledOnce();
-  expect(mocks.notify).toHaveBeenCalledOnce();
-  expect(mocks.confirm).toHaveBeenCalledOnce();
+  expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ eventType: "INQUIRY_SUBMITTED", aggregateId: existingId }));
+  // PR #16 moves inline mail into outbox subscribers; do not bind this API test to delivery mechanics.
   expect(mocks.findById).not.toHaveBeenCalled();
 });
 
