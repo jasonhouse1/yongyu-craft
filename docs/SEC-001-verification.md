@@ -1,6 +1,6 @@
 # SEC-001 驗收證據
 
-日期：2026-12-01（Asia/Taipei）。實作者／自查：CODEX。交叉審查：Claude Code 待審；主審：WEB-GPT 待審。
+日期：2026-12-01（Asia/Taipei）。實作者／自查：CODEX。交叉審查：Claude Code 待審；主審：WEB-GPT 第一輪已完成，補修後待複審。
 
 基準 `cc80c0b4a46951f4be0035d62244eb619cef7327`；任務分支 `fix/codex-upload-security`。最終 head 由 PR 記錄，不把自查當作獨立核准。
 
@@ -18,6 +18,15 @@
 | typecheck／lint | PASS。本任務前端 TypeScript、Next lint；沒有用這兩項替代上述執行期測試。 |
 | GitHub CI | PR #33 最終 head 的實際 jobs 結果為準；本地結果不等於 CI PASS。首輪 Playwright 不支援 ubuntu-latest 的 26.04，已固定 ubuntu-24.04；後續標準 Docker build、host／容器內各 38 測試 PASS，但外層 harness 以 exit 13 結束。階段日誌確認 fixture 完成後停在服務就緒探測；改為有 1500ms 逾時的 native HTTP socket 探測。最終結果見 PR。 |
 | Claude／WEB-GPT 審查 | WAITING。尚無獨立核准，未合併、未部署。 |
+
+## 第一輪主審補修
+
+依 [WEB-GPT 主審](https://github.com/jasonhouse1/yongyu-craft/pull/33#issuecomment-7301314217) 修正暫存 ownership：O_EXCL 成功前不標記 owned temp，EEXIST 不清理既有檔案；補上保留其 bytes 與同一 writer 名額復原測試。
+容量改為既存項目 `>= 5000` 即拒絕；以實際 4999／5000／5001 檔案驗證，包括遺留暫存計數。只排除本次一個有界暫存，發布中短暫最多 5001，成功後最多 5000。
+
+上述新增兩項，安全／功能套件由 38 增為 40。原始 38 項證據保留；補修結果與最終 head CI 另附 PR，不將舊 head 的綠燈當作新 head 結果。檔案發布／取消／快取、清理失敗及單實例讀取佔用限制已補於 runbook；Uploader 鍵盤／對比列為後續小修。
+
+補修本機回歸：Windows 40 PASS／0 FAIL／0 SKIP；Linux Node 20、network none、1 GiB／2 CPU：40 PASS／0 FAIL／0 SKIP（[TAP 證據](verification/sec001/linux-review-tests.tap)）。Typecheck、lint、diff check 均 PASS；新 head 的完整 production Docker／瀏覽器與 CI 結果見 PR，未沿用舊 head 綠燈。
 
 ## 測量
 

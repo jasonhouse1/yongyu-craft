@@ -201,6 +201,52 @@ test('path and symlink boundaries, unknown ID, dedicated root required', async (
   } finally { await c.cleanup(); await rm(outside, { recursive: true, force: true }) }
 })
 
+test('exclusive temporary collision preserves the pre-existing file and recovers the writer', async () => {
+  const c = await setup()
+  const id = '00000000-0000-4000-8000-000000000011'
+  const temporaryId = '00000000-0000-4000-8000-000000000012'
+  const temporaryName = `.${temporaryId}.tmp`
+  try {
+    const existing = Buffer.from('pre-existing temporary contents must survive')
+    await writeFile(path.join(c.directory, temporaryName), existing)
+    const store = new LocalMediaStorage(c.directory, { quota: 1_000_000, free: 0, id: () => id, tempId: () => temporaryId })
+    await assert.rejects(store.put(await fixture(), signal()), (error: unknown) => error instanceof MediaError && error.status === 503)
+    assert.deepEqual(await readFile(path.join(c.directory, temporaryName)), existing)
+    assert.deepEqual(await readdir(c.directory), [temporaryName])
+    // The same writer's serialization slot must also be released after EEXIST.
+    await rm(path.join(c.directory, temporaryName))
+    assert.equal(await store.put(await fixture(), signal()), `${id}.webp`)
+    assert.deepEqual(await readdir(c.directory), [`${id}.webp`])
+  } finally { await c.cleanup() }
+})
+
+test('5000 persistent entry limit accepts 4999 and counts retained temporary files', async () => {
+  const c = await setup()
+  const id = '00000000-0000-4000-8000-000000000013'
+  try {
+    for (let offset = 0; offset < 4999; offset += 32) {
+      await Promise.all(Array.from({ length: Math.min(32, 4999 - offset) }, (_, index) =>
+        writeFile(path.join(c.directory, `existing-${String(offset + index).padStart(4, '0')}`), '')))
+    }
+    const observed: number[] = []
+    const store = new LocalMediaStorage(c.directory, { quota: 1_000_000, free: 0, id: () => id,
+      async onStage() { observed.push((await readdir(c.directory)).length) },
+    })
+    const bytes = await fixture()
+    assert.equal(await store.put(bytes, signal()), `${id}.webp`)
+    assert.deepEqual(observed, [5000, 5001]) // final link briefly coexists with one owned temp
+    assert.equal((await readdir(c.directory)).length, 5000)
+    await assert.rejects(store.put(bytes, signal()), (error: unknown) => error instanceof MediaError && error.status === 507)
+    await rm(path.join(c.directory, `${id}.webp`))
+    await writeFile(path.join(c.directory, '.retained.tmp'), 'preserve')
+    await assert.rejects(store.put(bytes, signal()), (error: unknown) => error instanceof MediaError && error.status === 507)
+    await writeFile(path.join(c.directory, 'over-limit'), 'preserve')
+    await assert.rejects(store.put(bytes, signal()), (error: unknown) => error instanceof MediaError && error.status === 507)
+    assert.equal((await readdir(c.directory)).length, 5001)
+    assert.equal(await readFile(path.join(c.directory, '.retained.tmp'), 'utf8'), 'preserve')
+  } finally { await c.cleanup() }
+})
+
 test('real decoder strips appended content and privacy, handles EXIF orientation and transparency', async () => {
   const png = await sharp({ create: { width: 80, height: 40, channels: 4, background: '#c49a5a80' } })
     .withMetadata({ orientation: 6 }).withExifMerge({ IFD0: { Artist: 'SEC001-private-test' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '25/1 0/1 0/1' } }).png().toBuffer()

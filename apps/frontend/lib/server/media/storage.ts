@@ -5,7 +5,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { checkSignal, MediaError, policy, unavailable } from './policy'
-interface StorageOptions { quota: number; free: number; id: () => string; onStage?: (stage: 'written' | 'published') => void | Promise<void> }
+interface StorageOptions { quota: number; free: number; id: () => string; tempId?: () => string; onStage?: (stage: 'written' | 'published') => void | Promise<void> }
 
 export const filenamePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.webp$/
 export interface StoredImage { body: ReadableStream<Uint8Array> | null; size: number }
@@ -52,7 +52,9 @@ export class LocalMediaStorage implements StorageAdapter {
       await this.directory(true)
       if (bytes.length > policy.outputBytes) throw new MediaError(413, 'OUTPUT_TOO_LARGE', '處理後圖片過大')
       const files = await readdir(this.root, { withFileTypes: true })
-      if (files.length > 5000) throw new MediaError(507, 'MEDIA_CAPACITY', '圖片儲存容量不足')
+      // Retained temporary files count; reserve one persistent entry for this upload.
+      // Its single owned temp is an additional, bounded entry until publication ends.
+      if (files.length >= 5000) throw new MediaError(507, 'MEDIA_CAPACITY', '圖片儲存容量不足')
       let used = 0
       for (const file of files) {
         if (!file.isFile() || file.isSymbolicLink()) throw unavailable()
@@ -66,8 +68,12 @@ export class LocalMediaStorage implements StorageAdapter {
       const name = `${this.options.id()}.webp`
       if (!filenamePattern.test(name)) throw unavailable()
       final = path.join(this.root, name)
-      temp = path.join(this.root, `.${randomUUID()}.tmp`)
-      const handle = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600)
+      const temporaryId = this.options.tempId?.() ?? randomUUID()
+      if (!filenamePattern.test(`${temporaryId}.webp`)) throw unavailable()
+      const candidate = path.join(this.root, `.${temporaryId}.tmp`)
+      const handle = await open(candidate, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600)
+      // Only a successful exclusive create grants ownership for finally cleanup.
+      temp = candidate
       try {
         await handle.writeFile(bytes, { signal })
         await this.options.onStage?.('written')
