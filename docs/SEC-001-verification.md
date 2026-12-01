@@ -16,7 +16,7 @@
 | 正式模式、Linux Sharp、重建容器持久性與安全停寫 | PASS。Node 20.20.2／Sharp 0.34.5／libvips 8.17.3，19 項容器檢查；移除並重建容器沿用專用卷，圖片 bytes 相同。停用 POST 後新舊圖片可讀；缺 storage 設定 503。 |
 | 圖廊相容性 | PASS。隔離整合 PR31 commit `10eb0021adc7ff1d11fc2b9885ee7bd5bade0c0e` ＋ SEC 修復；桌機／手機 Chromium 共 2 項，實際作品頁顯示新媒體與舊 URL、2.5 倍放大、下一張及關閉。使用測試 API，原分支不動，無 DB。 |
 | typecheck／lint | PASS。本任務前端 TypeScript、Next lint；沒有用這兩項替代上述執行期測試。 |
-| GitHub CI | 建立 PR 後以最終 head 的實際 jobs 結果為準；本地結果不等於 CI PASS。 |
+| GitHub CI | PR #33 最終 head 的實際 jobs 結果為準；本地結果不等於 CI PASS。首輪安全測試 38 PASS，但 ubuntu-latest 已指向 26.04，Playwright 1.58.2 不支援，瀏覽器安裝 FAIL；SEC workflow 已固定至相容的 ubuntu-24.04，重跑結果見 PR。 |
 | Claude／WEB-GPT 審查 | WAITING。尚無獨立核准，未合併、未部署。 |
 
 ## 測量
