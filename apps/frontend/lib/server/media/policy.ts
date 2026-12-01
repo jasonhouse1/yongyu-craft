@@ -30,7 +30,7 @@ export function errorResponse(error: unknown): Response {
   // Never log native errors, request headers, paths, or credentials.
   return Response.json({ error: safe.message, code: safe.code }, {
     status: safe.status,
-    headers: { 'Cache-Control': 'no-store', ...(safe.status === 429 ? { 'Retry-After': '60' } : {}) },
+    headers: { 'Cache-Control': 'no-store', 'Connection': 'close', ...(safe.status === 429 ? { 'Retry-After': '60' } : {}) },
   })
 }
 

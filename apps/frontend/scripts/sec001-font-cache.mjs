@@ -27,3 +27,8 @@ for (const [slug, family, weights] of [['sans','Noto Sans TC','300;400;500'],['s
 }
 fs.writeFileSync(path.join(destination,'responses.cjs'),`module.exports=${JSON.stringify(responses)};\n`)
 fs.writeFileSync('artifacts/sec001/font-cache-sha256.json',JSON.stringify(hashes,null,2))
+let dockerfile=fs.readFileSync('apps/frontend/Dockerfile','utf8')
+const cache=process.argv.includes('--webpack-cache')?'COPY --from=sec001nextcache / /app/apps/frontend/.next/cache\n':''
+dockerfile=dockerfile.replace('RUN pnpm --filter frontend build',
+  `COPY --from=sec001fonts / /app/sec001-font-cache\n${cache}ENV NEXT_FONT_GOOGLE_MOCKED_RESPONSES=/app/sec001-font-cache/responses.cjs\nRUN pnpm --filter frontend build`)
+fs.writeFileSync('artifacts/sec001/Dockerfile.cached-fonts',dockerfile)

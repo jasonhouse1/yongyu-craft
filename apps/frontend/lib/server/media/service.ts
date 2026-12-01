@@ -31,14 +31,16 @@ async function readFile(request: Request, signal: AbortSignal): Promise<Buffer> 
   if (declared && (!/^\d+$/.test(declared) || Number(declared) > policy.multipartBytes)) throw new MediaError(413, 'UPLOAD_TOO_LARGE', '圖片不可超過 10 MiB')
   if (!request.body) throw new MediaError(400, 'INVALID_FORM', '請提供單張圖片')
   const reader = request.body.getReader()
-  const abort = () => { void reader.cancel().catch(() => {}) }
+  let rejectAbort!: (error: Error) => void
+  const aborted = new Promise<never>((_resolve, reject) => { rejectAbort = reject })
+  const abort = () => rejectAbort(cancelled())
   signal.addEventListener('abort', abort, { once: true })
   const chunks: Uint8Array[] = []
   let size = 0
   try {
     checkSignal(signal)
     while (true) {
-      const part = await reader.read()
+      const part = await Promise.race([reader.read(), aborted])
       checkSignal(signal)
       if (part.done) break
       size += part.value.byteLength
@@ -47,7 +49,8 @@ async function readFile(request: Request, signal: AbortSignal): Promise<Buffer> 
     }
   } finally {
     signal.removeEventListener('abort', abort)
-    void reader.cancel().catch(() => {})
+    // Do not destroy an incomplete Node HTTP request before sending its error response.
+    // Releasing the reader stops reads; Connection: close closes transport after 408/413.
     reader.releaseLock()
   }
   checkSignal(signal)

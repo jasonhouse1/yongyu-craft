@@ -118,6 +118,7 @@ for (const declared of [undefined, '1', String(policy.multipartBytes + 1)]) test
     }, { highWaterMark: 0 }) } as RequestInit)
     assert.equal((await c.service.upload(input)).status, 413)
     assert.ok(sent <= 11)
+    await input.body?.cancel()
     assert.ok(stopped || sent === 0)
     assert.deepEqual(await readdir(c.directory), [])
   } finally { await c.cleanup() }
@@ -136,7 +137,9 @@ test('slow body timeout and client cancellation stop stream; capacity recovered'
         body: new ReadableStream({ cancel() { stopped = true } }, { highWaterMark: 0 }),
       } as RequestInit)
       if (clientCancel) setTimeout(() => abort.abort(), 10)
-      assert.equal((await service.upload(input)).status, 408); assert.ok(stopped)
+      assert.equal((await service.upload(input)).status, 408)
+      await input.body?.cancel()
+      assert.ok(stopped)
     }
     const release = admission.acquire(); release()
   } finally { await c.cleanup() }
@@ -335,15 +338,17 @@ test('sRGB, P3 colour, fine detail and alpha compared with oriented colour-manag
     raw[i] = line ? 245 : 150 + x % 80; raw[i+1] = line ? 220 : 100 + y % 90
     raw[i+2] = line ? 170 : 50 + (x+y) % 50; raw[i+3] = x < 32 ? x*8 : 255
   }
-  for (const profile of ['srgb', 'p3']) {
-    const png = await sharp(raw, { raw: { width, height, channels: 4 } }).withIccProfile(profile).png().toBuffer()
-    const reference = await sharp(png).autoOrient().withIccProfile('srgb').raw().toBuffer()
+  for (const profile of ['srgb', 'p3']) for (const format of ['png','jpeg','webp']) {
+    const encoder = sharp(raw, { raw: { width, height, channels: 4 } }).withIccProfile(profile)
+    const input = format === 'jpeg' ? await encoder.jpeg({ quality:98, chromaSubsampling:'4:4:4' }).toBuffer()
+      : format === 'webp' ? await encoder.webp({ lossless:true }).toBuffer() : await encoder.png().toBuffer()
+    const reference = await sharp(input).autoOrient().withIccProfile('srgb').ensureAlpha().raw().toBuffer()
     const started = performance.now()
-    const result = await processImage(png, signal())
-    const output = await sharp(result.bytes).raw().toBuffer()
+    const result = await processImage(input, signal())
+    const output = await sharp(result.bytes).ensureAlpha().raw().toBuffer()
     let maximum = 0
-    for (let i=0; i<output.length; i++) if (i % 4 === 3 || raw[i-i%4+3] === 255) maximum = Math.max(maximum, Math.abs(output[i]-reference[i]))
+    for (let i=0; i<output.length; i++) if (i % 4 === 3 || reference[i-i%4+3] === 255) maximum = Math.max(maximum, Math.abs(output[i]-reference[i]))
     assert.ok(maximum <= 1, `${profile}: pixel deviation ${maximum}`)
-    console.log(JSON.stringify({ measurement: 'synthetic macro fixture', profile, width, height, inputBytes: png.length, outputBytes: result.bytes.length, maxPixelError: maximum, decoderRssKiB: result.rssKiB, elapsedMs: Math.round(performance.now()-started) }))
+    console.log(JSON.stringify({ measurement: 'synthetic macro fixture', profile, format, width, height, inputBytes: input.length, outputBytes: result.bytes.length, maxPixelError: maximum, decoderRssKiB: result.rssKiB, elapsedMs: Math.round(performance.now()-started) }))
   }
 })

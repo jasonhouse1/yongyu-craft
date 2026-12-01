@@ -5,6 +5,9 @@ test('public product upload: select, drag/drop, preview, error preserves value, 
   await context.addCookies([{ name: 'admin_key', value: 'sec001-fixture-key-not-production', url: baseURL! }])
   // This is a real admin form and real POST/GET, with no production API/DB.
   await page.goto('/admin/works/new')
+  const fonts=await page.evaluate(async()=>{await document.fonts.ready;return [...document.fonts].filter(font=>font.status==='loaded').map(font=>font.family)})
+  expect(fonts.some(font=>font.includes('Noto'))).toBeTruthy()
+  await testInfo.attach('loaded-fonts.json',{body:JSON.stringify(fonts),contentType:'application/json'})
   await expect(page.getByText('商品圖片上傳後可公開讀取。')).toBeVisible()
   const input = page.locator('input[type=file]')
   const pixels = Buffer.alloc(512*256*4)
@@ -15,8 +18,11 @@ test('public product upload: select, drag/drop, preview, error preserves value, 
     const buffer = await sharp(pixels,{ raw:{width:512,height:256,channels:4} }).toFormat(format).toBuffer()
     const response = page.waitForResponse(r => r.url().endsWith('/api/upload') && r.request().method()==='POST')
     await input.setInputFiles({name:`self-made-macro.${format}`,mimeType:`image/${format}`,buffer})
-    expect((await response).status()).toBe(200)
+    const uploaded=await response
+    expect(uploaded.status()).toBe(200)
+    const returned=await uploaded.json()
     const preview=page.locator('img[alt=preview]')
+    await expect(preview).toHaveAttribute('src',returned.url)
     await expect(preview).toBeVisible()
     await expect(preview).toHaveJSProperty('naturalWidth',512)
     const url=await preview.getAttribute('src')
@@ -34,7 +40,9 @@ test('public product upload: select, drag/drop, preview, error preserves value, 
   },{bytes:[...png]})
   const dropped=page.waitForResponse(r=>r.url().endsWith('/api/upload'))
   await page.getByText('點擊或拖曳上傳圖片').dispatchEvent('drop',{dataTransfer:transfer})
-  expect((await dropped).status()).toBe(200)
+  const droppedResponse=await dropped
+  expect(droppedResponse.status()).toBe(200)
+  await expect(page.locator('img[alt=preview]')).toHaveAttribute('src',(await droppedResponse.json()).url)
   await expect(page.locator('img[alt=preview]')).toHaveJSProperty('naturalWidth',512)
   await page.screenshot({path:testInfo.outputPath('public-product-uploader.png'),fullPage:true})
   const old = await page.request.get('/images/works/lumiere-ring/main.png')
