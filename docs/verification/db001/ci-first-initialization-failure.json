@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "baselineRebuild": {
+    "status": "NOT_RUN"
+  },
+  "candidateOnly": {
+    "status": "NOT_RUN"
+  },
+  "checks": [
+    {
+      "name": "local Docker context available",
+      "status": "PASS"
+    },
+    {
+      "name": "own tool image is Prisma 7.10.1",
+      "status": "PASS"
+    },
+    {
+      "name": "create owned internal network",
+      "status": "PASS"
+    },
+    {
+      "name": "network internal and owned",
+      "status": "PASS"
+    },
+    {
+      "name": "create isolated PostgreSQL",
+      "status": "PASS"
+    },
+    {
+      "name": "start owned PostgreSQL",
+      "status": "PASS"
+    },
+    {
+      "name": "no published port and private storage",
+      "status": "PASS"
+    },
+    {
+      "name": "bounded resources",
+      "status": "PASS"
+    },
+    {
+      "name": "PostgreSQL ready",
+      "status": "PASS"
+    },
+    {
+      "name": "image schema matches this checkout",
+      "status": "PASS"
+    },
+    {
+      "name": "actual pinned Prisma CLI version",
+      "status": "PASS"
+    },
+    {
+      "name": "create four independent scratch databases",
+      "status": "FAIL"
+    }
+  ],
+  "cleanup": {
+    "status": "PASS",
+    "ownedContainerRemoved": true,
+    "ownedNetworkRemoved": true,
+    "persistentVolumeCreated": false
+  },
+  "models": [
+    {
+      "model": "Campaign",
+      "table": "campaigns"
+    },
+    {
+      "model": "Category",
+      "table": "categories"
+    },
+    {
+      "model": "Favorite",
+      "table": "favorites"
+    },
+    {
+      "model": "Inquiry",
+      "table": "inquiries"
+    },
+    {
+      "model": "Member",
+      "table": "members"
+    },
+    {
+      "model": "Order",
+      "table": "orders"
+    },
+    {
+      "model": "OutboxEvent",
+      "table": "outbox_events"
+    },
+    {
+      "model": "Product",
+      "table": "products"
+    },
+    {
+      "model": "SnapshotSequence",
+      "table": "snapshot_sequences"
+    },
+    {
+      "model": "WorkImage",
+      "table": "work_images"
+    },
+    {
+      "model": "Work",
+      "table": "works"
+    }
+  ],
+  "schemaSha256": "a832858943c77b35c90ac7654f6244e0048b865588592f86d4df483c19ef7ab3",
+  "migrations": [
+    {
+      "name": "20260428093949_init",
+      "bytes": 5330,
+      "workingTreeSha256": "9e225b36fdfa163e8b97b22fc0668a3242850721053d410ffc802910951f0c44",
+      "normalizedLfSha256": "9e225b36fdfa163e8b97b22fc0668a3242850721053d410ffc802910951f0c44"
+    }
+  ],
+  "auxiliarySql": [
+    {
+      "filename": "fix-products-compat.sql",
+      "normalizedLfSha256": "d5d06381ef53996ff5ea918eaf6c7a49194baab7bc77d01a56b4a79c474738af",
+      "executedByMigrateDeploy": false
+    },
+    {
+      "filename": "safe-products-to-works.sql",
+      "normalizedLfSha256": "b7916ab7d9ec514db8ec9ee6eee221c52a657bda06c26b87dfea2cfb53dea031",
+      "executedByMigrateDeploy": false
+    },
+    {
+      "filename": "safe-work-schema-direct.sql",
+      "normalizedLfSha256": "9af4b82965dacfa072d6cb91081781d1028a2d9c0cdcfe071e43c2983907b475",
+      "executedByMigrateDeploy": false
+    },
+    {
+      "filename": "safe-work-schema.sql",
+      "normalizedLfSha256": "64c23949da9da3a72fc7496afb6982ed7dc90ccd370ba77ae70f9c8f95ffeab3",
+      "executedByMigrateDeploy": false
+    },
+    {
+      "filename": "verify-works.sql",
+      "normalizedLfSha256": "8ce4043196feefd615f9e4a27ac6173461268842a72a5a662c28116c299be4f5",
+      "executedByMigrateDeploy": false
+    }
+  ],
+  "containerBoundaries": {
+    "bindings": [],
+    "readOnlyRoot": true,
+    "mounts": [
+      {
+        "type": "tmpfs",
+        "target": "/var/lib/postgresql"
+      }
+    ]
+  },
+  "toolError": "VERIFICATION_ASSERTION_FAILED"
+}

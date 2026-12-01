@@ -104,7 +104,9 @@ try {
   check('bounded resources', info.HostConfig.Memory === 512 * 1024 * 1024 && info.HostConfig.NanoCpus === 1_000_000_000 && info.HostConfig.PidsLimit === 128)
   let ready = false
   for (let i = 0; i < 60; i++) {
-    const result = await docker(['exec', name, 'pg_isready', '-U', user, '-d', 'postgres'], { timeout: 5000 })
+    // The image's init-only server listens on Unix sockets. TCP becomes ready
+    // only after initialization, avoiding CREATE DATABASE during its shutdown.
+    const result = await docker(['exec', name, 'pg_isready', '-h', '127.0.0.1', '-U', user, '-d', 'postgres'], { timeout: 5000 })
     if (result.code === 0) { ready = true; break }
     await new Promise(resolve => setTimeout(resolve, 250))
   }
@@ -178,6 +180,6 @@ try {
   } catch { report.cleanup = { status: 'FAIL' }; process.exitCode = 1 }
   await mkdir(artifacts, { recursive: true })
   await writeFile(path.join(artifacts, 'report.json'), JSON.stringify(report, null, 2) + '\n')
-  console.log(JSON.stringify({ baselineRebuild: report.baselineRebuild.status, candidateOnly: report.candidateOnly.status, checks: report.checks.length, failedChecks: report.checks.filter(c => c.status === 'FAIL').length, cleanup: report.cleanup.status, toolError: report.toolError ?? null }))
+  console.log(JSON.stringify({ baselineRebuild: report.baselineRebuild.status, candidateOnly: report.candidateOnly.status, checks: report.checks.length, failedChecks: report.checks.filter(c => c.status === 'FAIL').map(c => c.name), cleanup: report.cleanup.status, toolError: report.toolError ?? null }))
   if (!process.exitCode && report.baselineRebuild.status !== 'PASS') process.exitCode = 2
 }

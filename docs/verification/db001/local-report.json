@@ -810,9 +810,9 @@
       }
     ],
     "timingsMs": {
-      "deployFirst": 5646,
-      "deployRerun": 3799,
-      "diff": 4867
+      "deployFirst": 3722,
+      "deployRerun": 2471,
+      "diff": 2175
     },
     "currentSchemaCrud": "BLOCKED",
     "currentSchemaRecovery": "NOT_RUN"
@@ -2124,35 +2124,35 @@
     "data": {
       "campaigns": {
         "count": 1,
-        "sha256": "304521d7abae37fb6034d64abf9dc4d3ac81fd6846993698a0ba459694deb0a6"
+        "sha256": "6c134592b633104696dad652da210c824342ce16fcb1a87d4f4bc5d4a6a6e17c"
       },
       "categories": {
         "count": 1,
-        "sha256": "894532586e848104b75adb0df7c4614c0fbae6627c3c0337815527b6c13dc28b"
+        "sha256": "2b560d594b1a562e27740324b80e32c3999b8510fad296108ce0a40d5342cf65"
       },
       "favorites": {
         "count": 1,
-        "sha256": "158fc49b97e4022573c46be7d3ca94779cc32e21f7c5365fcb7724d46bba5727"
+        "sha256": "f7bb7ea04c66e27687bded1f0699142b82af9310747f1743c5f1e7e1206a22e1"
       },
       "inquiries": {
         "count": 1,
-        "sha256": "b8daa2462af12313509069a7ca148526096dac266dc90c627112fd444974f848"
+        "sha256": "6f39728dc0183188a0f7335b7c923cf3e843cb70f8d3af70816f405f0ea2533a"
       },
       "members": {
         "count": 1,
-        "sha256": "9936164a35ed2f6b52b1ae4bb65112764dd75c8faef1b6ba13d45eca9eab31f8"
+        "sha256": "9bab733ae8fd70e409011ec7db43402839430272119a23fb7668dbf383845b6c"
       },
       "orders": {
         "count": 1,
-        "sha256": "4b5ad282a08694d0e1c4e30a6caaef32d70310f3fdf3806eb9a349227c83504b"
+        "sha256": "760dbb10b8742c20dcbfb2bf977861a40d52d5673eb53ea2088b43a627be9e14"
       },
       "outbox_events": {
         "count": 1,
-        "sha256": "80b7e838acb42b0ae0db329b8d48c0502d7657975541dc25024c3be6df4f44b3"
+        "sha256": "e873e41aa43c90c9158dcd24ebec6cbcbd9dcdd85ab25a39f9966408c6b3ca9d"
       },
       "products": {
         "count": 1,
-        "sha256": "68b40f4792a5e26131874c2d0e957c2c0382d34f1d9a3a6b682752ec0d764082"
+        "sha256": "a7cfa4a40e196a2248c4546da66099a9f3e698e77ea134f9f6718585f299100b"
       },
       "snapshot_sequences": {
         "count": 1,
@@ -2160,17 +2160,17 @@
       },
       "work_images": {
         "count": 1,
-        "sha256": "ac900657d048e155fe0de3cce1d5d93f6ff17e1852dc90b163be1415a3f406ac"
+        "sha256": "3f6cdb412fa27e285b9e0802dfa73a9e25fa44774a9e6a4bf0755e71d2e58041"
       },
       "works": {
         "count": 1,
-        "sha256": "7f1d25af627217a3a5c833c1250c1f52258846c078520bff237191a30ce3d65b"
+        "sha256": "c97f99e314ad0a78d06531a86644bb1326b2eeb43e84ed15ae8149c3aa36d6f1"
       }
     },
-    "archiveBytes": 24610,
-    "archiveSha256": "cdaf7cd87ad409ede3492f91f1af85507c763f8375c430d1f4d6ebe8386b443d",
-    "dumpMs": 2448,
-    "restoreMs": 485,
+    "archiveBytes": 24612,
+    "archiveSha256": "13eed9d35a61d4ac41e3d940f5090940de00f73b387d621db3323cf47ea2b58f",
+    "dumpMs": 510,
+    "restoreMs": 367,
     "corruptRestoreExit": 1,
     "nonemptyRestoreExit": 1,
     "noOwnedPostgresSequences": true,
