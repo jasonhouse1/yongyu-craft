@@ -1,0 +1,655 @@
+{
+  "status": "open",
+  "round": 3,
+  "max": 3,
+  "history": [
+    {
+      "at": "2026-12-01T11:16:02.714Z",
+      "mode": "manual",
+      "status": "fail",
+      "fails": 31,
+      "round": 1,
+      "reused": false,
+      "stopHookActive": false
+    },
+    {
+      "at": "2026-12-01T11:24:42.678Z",
+      "mode": "manual",
+      "status": "fail",
+      "fails": 28,
+      "round": 2,
+      "reused": true,
+      "stopHookActive": false
+    },
+    {
+      "at": "2026-12-01T11:30:45.927Z",
+      "mode": "manual",
+      "status": "open",
+      "fails": 25,
+      "round": 3,
+      "reused": false,
+      "stopHookActive": false
+    }
+  ],
+  "open": [
+    {
+      "check": "hero-fill",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝 工藝筆記\"",
+      "msg": "the next section shows on the first screen: it starts at 41px on a 900px screen (the hero ends at -38px)",
+      "fix": "let the hero fill the first screen alone (min-height: 100svh, less above it): nothing of the next section on load",
+      "widths": [
+        1440,
+        390
+      ],
+      "from": "consistency",
+      "ids": [
+        "hero-fill"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝 工藝筆記\""
+      ]
+    },
+    {
+      "check": "nav",
+      "where": "(the first screen)",
+      "msg": "no nav bar across the top of the first screen (a header with the brand, the section links and the main action)",
+      "fix": "make the nav one bar from the content's left edge to its right edge, with every link and action inside it",
+      "widths": [
+        1440,
+        390
+      ],
+      "from": "consistency",
+      "ids": [
+        "nav"
+      ],
+      "wheres": [
+        "(the first screen)"
+      ]
+    },
+    {
+      "check": "off-grid",
+      "where": "article.guides_article__6PKo0 > section:nth-of-type(1) > aside.guides_note__5CGvP > p \"保留記錄，讓實際試戴決定。若多次結果不同，請帶記錄與合適的既有戒指，向珠寶專業人\"",
+      "msg": "left edge at 390px, 6px off a common edge of its section at 396px (3 elements, like li:nth-of-type(3))",
+      "fix": "move it onto the page margin, or the column edge its section uses",
+      "widths": [
+        1440,
+        390
+      ],
+      "from": "consistency",
+      "ids": [
+        "off-grid"
+      ],
+      "wheres": [
+        "article.guides_article__6PKo0 > section:nth-of-type(1) > aside.guides_note__5CGvP > p \"保留記錄，讓實際試戴決定。若多次結果不同，請帶記錄與合適的既有戒指，向珠寶專業人\""
+      ]
+    },
+    {
+      "check": "hero-screen",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > a.guides_skipLink__xJBuQ \"跳至戒圍指南\"",
+      "msg": "the hero ends at -38px on a 900px screen, 938px above the fold: it ends at the fold, 1px either way (SR-1)",
+      "fix": "make the hero exactly one screen (height: 100svh, its content fitted inside), never taller or shorter",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "hero-screen"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > a.guides_skipLink__xJBuQ \"跳至戒圍指南\""
+      ]
+    },
+    {
+      "check": "hero-screen",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝工藝筆記\"",
+      "msg": "868px of the next section shows on the first screen (from 32px on a 900px screen): nothing below the hero shows at load (SR-1)",
+      "fix": "end the hero at the fold so nothing of the next section shows at load (hero height: 100svh)",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "hero-screen"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝工藝筆記\""
+      ]
+    },
+    {
+      "check": "section-height",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_readingGrid__D2s0T \"本頁目錄01 戒圍記錄02 日常保養03 參考來源01 / 戒圍合手，從記對尺寸\"",
+      "msg": "the section is 3201px tall (3.6 screens), 1401px over two screens (1800px): every section after the hero is one screen or two, 2px either way (SR-2)",
+      "fix": "set the section to one screen or two (height: calc(var(--h,1) * 100vh), --h 1 or 2) and cut or split its content to fit",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "section-height"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_readingGrid__D2s0T \"本頁目錄01 戒圍記錄02 日常保養03 參考來源01 / 戒圍合手，從記對尺寸\""
+      ]
+    },
+    {
+      "check": "section-height",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝工藝筆記\"",
+      "msg": "the section is 44px tall (0 screens), 856px short of one screen (900px): every section after the hero is one screen or two, 2px either way (SR-2)",
+      "fix": "set the section to one screen or two (height: calc(var(--h,1) * 100vh), --h 1 or 2) and cut or split its content to fit",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "section-height"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝工藝筆記\""
+      ]
+    },
+    {
+      "check": "section-height",
+      "where": "footer \"永裕工藝YONGYU CRAFT作品關於聯絡詢價© 2026 永裕工藝. All\"",
+      "msg": "the section is 152px tall (0.2 screens), 748px short of one screen (900px): every section after the hero is one screen or two, 2px either way (and 1 more like it: \"訂製之前，配戴之後戒圍與珠寶保養指南先分清楚尺寸\") (SR-2)",
+      "fix": "set the section to one screen or two (height: calc(var(--h,1) * 100vh), --h 1 or 2) and cut or split its content to fit",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "section-height"
+      ],
+      "wheres": [
+        "footer \"永裕工藝YONGYU CRAFT作品關於聯絡詢價© 2026 永裕工藝. All\""
+      ]
+    },
+    {
+      "check": "section-height",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > a.guides_skipLink__xJBuQ \"跳至戒圍指南\"",
+      "msg": "the section starts at -93px, 93px above the screen grid (0 x 900px): sections start on whole screens (and 2 more like it: \"訂製之前，配戴之後戒圍與珠寶保養指南先分清楚尺寸\", \"永裕工藝工藝筆記\") (SR-2)",
+      "fix": "make every section above it exactly one or two screens tall, so this one starts on a whole screen",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "section-height"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > a.guides_skipLink__xJBuQ \"跳至戒圍指南\""
+      ]
+    },
+    {
+      "check": "one-section",
+      "where": "h2#ring-size \"合手，從記對尺寸開始\"",
+      "msg": "the screen at scroll 32px (the top of section 2) shows 339px of section 4 and the heading of section 4 whole and the content of 3 sections, over 24px each beside section 3: a screen shows one section (another may peek 8px, 24px WARN) (SR-4)",
+      "fix": "make each section exactly one screen or two, so a screen shows one section and no neighbour peeks",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "one-section"
+      ],
+      "wheres": [
+        "h2#ring-size \"合手，從記對尺寸開始\""
+      ]
+    },
+    {
+      "check": "one-section",
+      "where": "footer \"永裕工藝YONGYU CRAFT作品關於聯絡詢價© 2026 永裕工藝. All\"",
+      "msg": "the screen at scroll 3142px (the top of section 5) shows 152px of section 5 and the content of 2 sections, over 24px each beside section 4: a screen shows one section (another may peek 8px, 24px WARN) (SR-4)",
+      "fix": "make each section exactly one screen or two, so a screen shows one section and no neighbour peeks",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "one-section"
+      ],
+      "wheres": [
+        "footer \"永裕工藝YONGYU CRAFT作品關於聯絡詢價© 2026 永裕工藝. All\""
+      ]
+    },
+    {
+      "check": "one-section",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > a.guides_skipLink__xJBuQ \"跳至戒圍指南\"",
+      "msg": "a <a> sits directly in <main>: every part of <main> is a <section> (SR-4)",
+      "fix": "put every block of <main> in a <section>, and give a band its own section instead of a ground inside one",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "one-section"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > a.guides_skipLink__xJBuQ \"跳至戒圍指南\""
+      ]
+    },
+    {
+      "check": "one-section",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝工藝筆記\"",
+      "msg": "a <div> sits directly in <main>: every part of <main> is a <section> (SR-4)",
+      "fix": "put every block of <main> in a <section>, and give a band its own section instead of a ground inside one",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "one-section"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝工藝筆記\""
+      ]
+    },
+    {
+      "check": "one-section",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF \"訂製之前，配戴之後戒圍與珠寶保養指南先分清楚尺寸怎麼記，再確認作品怎麼照顧。這裡\"",
+      "msg": "a <header> sits directly in <main>: every part of <main> is a <section> (and 1 more like it: \"本頁目錄01 戒圍記錄02 日常保養03 參考來\") (SR-4)",
+      "fix": "put every block of <main> in a <section>, and give a band its own section instead of a ground inside one",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "one-section"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF \"訂製之前，配戴之後戒圍與珠寶保養指南先分清楚尺寸怎麼記，再確認作品怎麼照顧。這裡\""
+      ]
+    },
+    {
+      "check": "one-heading",
+      "where": "h2#care \"先辨識材質，再選清潔方式\"",
+      "msg": "the section holds 3 h2 headings: one per section, first in its .wrap (SR-5)",
+      "fix": "give each section one h2, first in its .wrap, and the hero only its h1",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "one-heading"
+      ],
+      "wheres": [
+        "h2#care \"先辨識材質，再選清潔方式\""
+      ]
+    },
+    {
+      "check": "one-heading",
+      "where": "h2#ring-size \"合手，從記對尺寸開始\"",
+      "msg": "headings of two sections show whole on one screen at 4 of 63 scroll positions (6.3%; at scroll 0, 50, 100, 150px), here with \"戒圍與珠寶保養指南\": at most 3% on a desktop (SR-5)",
+      "fix": "make the sections one screen tall so their headings sit a screen apart and two never share one",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "one-heading"
+      ],
+      "wheres": [
+        "h2#ring-size \"合手，從記對尺寸開始\""
+      ]
+    },
+    {
+      "check": "container-edges",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝工藝筆記\"",
+      "msg": "the content of section 2 runs 124px from the left and 124px from the right (read from its outermost blocks: no .wrap): the margin is 64-120px at 1440px (one container, equal margins, 2px either way) (SR-6)",
+      "fix": "use one container on every section and the nav (.wrap): one margin left and right, 64-120px on a desktop, 16-24px on a phone",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "container-edges"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ \"永裕工藝工藝筆記\""
+      ]
+    },
+    {
+      "check": "container-edges",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF \"訂製之前，配戴之後戒圍與珠寶保養指南先分清楚尺寸怎麼記，再確認作品怎麼照顧。這裡\"",
+      "msg": "the content of section 3 runs 124px from the left and 124px from the right (read from its outermost blocks: no .wrap): the margin is 64-120px at 1440px (one container, equal margins, 2px either way) (and 2 more like it: \"本頁目錄01 戒圍記錄02 日常保養03 參考來\", \"永裕工藝YONGYU CRAFT作品關於聯絡詢價\") (SR-6)",
+      "fix": "use one container on every section and the nav (.wrap): one margin left and right, 64-120px on a desktop, 16-24px on a phone",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "container-edges"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF \"訂製之前，配戴之後戒圍與珠寶保養指南先分清楚尺寸怎麼記，再確認作品怎麼照顧。這裡\""
+      ]
+    },
+    {
+      "check": "container-edges",
+      "where": "div:nth-of-type(2) \"跳至戒圍指南永裕工藝工藝筆記訂製之前，配戴之後戒圍與珠寶保養指南先分清楚尺寸怎麼\"",
+      "msg": "a <div> at the top of the page, outside header.nav, main, footer.closing and nav.actionbar (SR-6)",
+      "fix": "build the page as header.nav, a main of sections (each one in-flow .wrap plus background layers) and footer.closing",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "container-edges"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) \"跳至戒圍指南永裕工藝工藝筆記訂製之前，配戴之後戒圍與珠寶保養指南先分清楚尺寸怎麼\""
+      ]
+    },
+    {
+      "check": "container-edges",
+      "where": "footer \"永裕工藝YONGYU CRAFT作品關於聯絡詢價© 2026 永裕工藝. All\"",
+      "msg": "a <footer> at the top of the page, outside header.nav, main, footer.closing and nav.actionbar (and 5 more like it: \"跳至戒圍指南\", \"永裕工藝工藝筆記\", \"訂製之前，配戴之後戒圍與珠寶保養指南先分清楚尺寸\") (SR-6)",
+      "fix": "build the page as header.nav, a main of sections (each one in-flow .wrap plus background layers) and footer.closing",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "container-edges"
+      ],
+      "wheres": [
+        "footer \"永裕工藝YONGYU CRAFT作品關於聯絡詢價© 2026 永裕工藝. All\""
+      ]
+    },
+    {
+      "check": "container-edges",
+      "where": "article.guides_article__6PKo0 > section:nth-of-type(1) > ol.guides_steps__VRprW > li:nth-of-type(1) \"配戴的手與手指。記下平日配戴位置，以及不同時間量到的結果；若溫度、活動後或手指腫\"",
+      "msg": "3 text blocks start on a left line at x 396, 272px from the container's left: text starts on the container's left, or on one split line (x 631, 732, 833) (also \"目前合適戒指的款式與寬度。寬版戒指、較突出的指節、內側弧度與配戴\", \"尺寸的來源。既有戒指、量測工具、紙條或線的記錄方式不同；紙條重疊\") (SR-6)",
+      "fix": "start the text on the container's left, or on the one split line every split shares",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "container-edges"
+      ],
+      "wheres": [
+        "article.guides_article__6PKo0 > section:nth-of-type(1) > ol.guides_steps__VRprW > li:nth-of-type(1) \"配戴的手與手指。記下平日配戴位置，以及不同時間量到的結果；若溫度、活動後或手指腫\""
+      ]
+    },
+    {
+      "check": "container-edges",
+      "where": "article.guides_article__6PKo0 > section:nth-of-type(2) > div.guides_question__6YwQt > h3 \"把作品狀況帶進對話\"",
+      "msg": "3 text blocks start on a left line at x 388, 264px from the container's left: text starts on the container's left, or on one split line (x 631, 732, 833) (also \"詢問時可先說明配戴手指、戒款寬度，以及已知的金屬、寶石或表面處理\", \"保留記錄，讓實際試戴決定。若多次結果不同，請帶記錄與合適的既有戒\") (and 4 more like it: x 364, \"合手，從記對尺寸開始\", \"先辨識材質，再選清潔方式\") (SR-6)",
+      "fix": "start the text on the container's left, or on the one split line every split shares",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "container-edges"
+      ],
+      "wheres": [
+        "article.guides_article__6PKo0 > section:nth-of-type(2) > div.guides_question__6YwQt > h3 \"把作品狀況帶進對話\""
+      ]
+    },
+    {
+      "check": "container-edges",
+      "where": "article.guides_article__6PKo0 > section:nth-of-type(1) > table.guides_table__UT86X > thead \"記錄項目怎麼理解\"",
+      "msg": "a box over half the container wide runs 364-1196px, not on the container's lines at 124-1316px (SR-6)",
+      "fix": "run the picture or box from the container's left line to its right line, or put it in a row or a split",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "container-edges"
+      ],
+      "wheres": [
+        "article.guides_article__6PKo0 > section:nth-of-type(1) > table.guides_table__UT86X > thead \"記錄項目怎麼理解\""
+      ]
+    },
+    {
+      "check": "container-edges",
+      "where": "div.guides_readingGrid__D2s0T > article.guides_article__6PKo0 > section:nth-of-type(1) > aside.guides_note__5CGvP \"保留記錄，讓實際試戴決定。若多次結果不同，請帶記錄與合適的既有戒指，向珠寶專業人\"",
+      "msg": "a box over half the container wide runs 364-1196px, not on the container's lines at 124-1316px (and 2 more like it: \"02 / 保養先辨識材質，再選清潔方式清潔方法不\", \"03 / 來源查閱資料與適用範圍資料查閱日期：2\") (SR-6)",
+      "fix": "run the picture or box from the container's left line to its right line, or put it in a row or a split",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "container-edges"
+      ],
+      "wheres": [
+        "div.guides_readingGrid__D2s0T > article.guides_article__6PKo0 > section:nth-of-type(1) > aside.guides_note__5CGvP \"保留記錄，讓實際試戴決定。若多次結果不同，請帶記錄與合適的既有戒指，向珠寶專業人\""
+      ]
+    },
+    {
+      "check": "container",
+      "where": "page",
+      "msg": "no .wrap",
+      "fix": "put the content in one .wrap",
+      "widths": [
+        1440,
+        390
+      ],
+      "from": "layout",
+      "ids": [
+        "container"
+      ],
+      "wheres": [
+        "page"
+      ]
+    }
+  ],
+  "waived": [
+    {
+      "check": "no-visual",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF \"戒圍與珠寶保養指南\"",
+      "msg": "no picture, effect or mock in this section; a feature section needs a visual",
+      "fix": "give the section a visual: a UI fragment on a ground, real icons, or a photograph that fits",
+      "widths": [
+        1440,
+        390
+      ],
+      "from": "consistency",
+      "ids": [
+        "no-visual"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF \"戒圍與珠寶保養指南\""
+      ],
+      "reason": "Issue #36 requests an educational reading and print guide, not a product sales hero. No authorized product photographs were supplied; adding a stock or synthetic jewelry promise would be misleading and outside scope."
+    },
+    {
+      "check": "no-visual",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_readingGrid__D2s0T > article.guides_article__6PKo0 \"合手，從記對尺寸開始\"",
+      "msg": "no picture, effect or mock in this section; a feature section needs a visual",
+      "fix": "give the section a visual: a UI fragment on a ground, real icons, or a photograph that fits",
+      "widths": [
+        1440,
+        390
+      ],
+      "from": "consistency",
+      "ids": [
+        "no-visual"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_readingGrid__D2s0T > article.guides_article__6PKo0 \"合手，從記對尺寸開始\""
+      ],
+      "reason": "This region is a semantic table and long-form source-backed reference article. Text, unit definitions and care boundaries are the requested content; decorative photos are unnecessary for the approved reading and black-and-white print acceptance."
+    },
+    {
+      "check": "cta",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > a.guides_skipLink__xJBuQ",
+      "msg": "the hero has no button (the nav's does not count)",
+      "fix": "add the action: a button in the hero, one on every priced item, one in the closing section",
+      "widths": [
+        1440,
+        390
+      ],
+      "from": "consistency",
+      "ids": [
+        "cta"
+      ],
+      "wheres": [
+        "div:nth-of-type(2) > main.guides_page__5qRkR > a.guides_skipLink__xJBuQ"
+      ],
+      "reason": "The heuristic classifies the offscreen keyboard skip link as the hero. The actual header contains an accessible inquiry CTA, tested by keyboard and navigation to the existing inquiry route."
+    },
+    {
+      "check": "effect-kind",
+      "where": "(the page)",
+      "msg": "a service page (--type) moves with the scroll: scroll libraries or timelines (Lenis): effects fit tech, gaming and software pages and a product with a technical subject, never a place, shop or service page (house rule)",
+      "fix": "take the scroll-driven motion off: on a place, shop or service page the page scrolls plainly and the parts sit still",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "effect-kind"
+      ],
+      "wheres": [
+        "(the page)"
+      ],
+      "reason": "Issue #36 requires the existing RootLayout and forbids shared layout changes. Lenis is inherited, not added by this article, and reduced-motion disables it. The guide adds no scroll-driven effect."
+    },
+    {
+      "check": "moment-none",
+      "where": "(the page)",
+      "msg": "a service page (--type) deals no moment: every kind carries one, two on a long page (moments.md)",
+      "fix": "deal one (moments.mjs pick --page service --photo) and mount it in its own section",
+      "widths": [
+        1440
+      ],
+      "from": "consistency",
+      "ids": [
+        "moment-none"
+      ],
+      "wheres": [
+        "(the page)"
+      ],
+      "reason": "Issue #36 is a static educational guide with 200% reflow and black-and-white print acceptance, not a sales landing page. Adding a dealt animation moment would expand the approved scope."
+    }
+  ],
+  "warnCount": 12,
+  "warnings": [
+    {
+      "check": "assets",
+      "where": "(the page)",
+      "msg": "the data file http://127.0.0.1:4317/api/campaigns/active did not load (ERR_CONNECTION_REFUSED): the connection dropped, a network blip and not the page; run the check again",
+      "fix": "fix the path, or remove the reference",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "flush",
+      "where": "li#opal-source > p \"高熱、溫度驟變及化學品風險。\"",
+      "msg": "its last line sits 28px above the rule on top of the footer",
+      "fix": "give the section its padding at the edge where the ground changes (the closing call keeps a clear gap above the footer)",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "copy-headline",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF > h1 \"戒圍與珠寶保養指南\"",
+      "msg": "\"戒圍與珠寶保養指南\": no category known to check it against (pass --category, or write the <title> as \"Name: what it is for whom\")",
+      "fix": "put the category noun in the h1 (and who it is for, or where), in 2 to 8 words",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "copy-actions",
+      "where": "(the page)",
+      "msg": "the main action \"詢問尺寸與保養\" does not read word for word the same in the nav or hero",
+      "fix": "few actions, one wording: at most 2 in the hero, the main action word for word in nav, hero and close",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "off-grid",
+      "where": "h2#ring-size \"合手，從記對尺寸開始\"",
+      "msg": "the section's heading starts at 364px, 240px off the page margin (124px), and no other section starts there",
+      "fix": "move it onto the page margin, or the column edge its section uses",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "section-gaps",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ / div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF",
+      "msg": "92px between these sections, -30% against the median 132px",
+      "fix": "use one gap between sections (all within 25% of each other)",
+      "widths": [
+        1440,
+        390
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "section-gaps",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_readingGrid__D2s0T > article.guides_article__6PKo0 / footer",
+      "msg": "175px between these sections, +33% against the median 132px",
+      "fix": "use one gap between sections (all within 25% of each other)",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "one-screen",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF \"戒圍與珠寶保養指南\"",
+      "msg": "1 section is shorter than the screen, so the next one's heading or picture shows with it: \"戒圍與珠寶保養指南\" is 453px of the 900px under the nav, and \"合手，從記對尺寸開始\" shows below it",
+      "fix": "give each section the screen (min-height: 100svh less the nav, its content centred), or join two short ones into one",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "skip-link",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > a.guides_skipLink__xJBuQ \"跳至戒圍指南\"",
+      "msg": "the first Tab stop is \"跳至戒圍指南\", not a skip link: a keyboard user tabs through the whole nav on every visit",
+      "fix": "add the starter's skip link as the header's first child: <a class=\"skip-link\" href=\"#top\">Skip to content</a>",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "share-meta",
+      "where": "head",
+      "msg": "the head lacks og:image, theme-color: a shared link shows no picture or title of its own",
+      "fix": "copy the head block of starter.html: og tags, twitter:card, the icon and theme-color (references/system.md, Head)",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "section-air",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_topline__TC8i_ / div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF",
+      "msg": "83px of air between the content of these two sections: 128-480px (64-600px WARN) (SR-3)",
+      "fix": "keep 128-480px of air between the content of neighbouring sections (112-420px on a phone): the sections' padding (--padt, --padb)",
+      "widths": [
+        1440
+      ],
+      "from": "consistency"
+    },
+    {
+      "check": "section-gaps",
+      "where": "div:nth-of-type(2) > main.guides_page__5qRkR > header.guides_hero__mSvYF / div:nth-of-type(2) > main.guides_page__5qRkR > div.guides_readingGrid__D2s0T > article.guides_article__6PKo0",
+      "msg": "211px between these sections, +48% against the median 143px",
+      "fix": "use one gap between sections (all within 25% of each other)",
+      "widths": [
+        390
+      ],
+      "from": "consistency"
+    }
+  ],
+  "crashed": []
+}

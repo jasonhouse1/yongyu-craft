@@ -1,0 +1,25 @@
+{
+  "status": "PASS",
+  "pages": [
+    {
+      "page": 1,
+      "widthPt": 595.9199829101562,
+      "heightPt": 842.8800048828125,
+      "outside": []
+    },
+    {
+      "page": 2,
+      "widthPt": 595.9199829101562,
+      "heightPt": 842.8800048828125,
+      "outside": []
+    },
+    {
+      "page": 3,
+      "widthPt": 595.9199829101562,
+      "heightPt": 842.8800048828125,
+      "outside": []
+    }
+  ],
+  "requiredContentPresent": true,
+  "renderer": "PyMuPDF 1.26.7"
+}

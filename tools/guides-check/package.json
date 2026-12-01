@@ -1,0 +1,8 @@
+{
+  "name": "content001-guides-check",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": { "test": "playwright test --config playwright.config.mjs" },
+  "devDependencies": { "@playwright/test": "1.58.2" }
+}
