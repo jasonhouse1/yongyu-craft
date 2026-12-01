@@ -16,7 +16,7 @@
 | 正式模式、Linux Sharp、重建容器持久性與安全停寫 | PASS。Node 20.20.2／Sharp 0.34.5／libvips 8.17.3，19 項容器檢查；移除並重建容器沿用專用卷，圖片 bytes 相同。停用 POST 後新舊圖片可讀；缺 storage 設定 503。 |
 | 圖廊相容性 | PASS。隔離整合 PR31 commit `10eb0021adc7ff1d11fc2b9885ee7bd5bade0c0e` ＋ SEC 修復；桌機／手機 Chromium 共 2 項，實際作品頁顯示新媒體與舊 URL、2.5 倍放大、下一張及關閉。使用測試 API，原分支不動，無 DB。 |
 | typecheck／lint | PASS。本任務前端 TypeScript、Next lint；沒有用這兩項替代上述執行期測試。 |
-| GitHub CI | PR #33 最終 head 的實際 jobs 結果為準；本地結果不等於 CI PASS。首輪 Playwright 不支援 ubuntu-latest 的 26.04，已固定 ubuntu-24.04；第二輪標準 Docker build、host／容器內各 38 測試 PASS，但外層 harness 在初始化以 exit 13 結束。fixture 新增有限 30 秒期限及階段日誌以避免未完成 Promise 無診斷退出；最終重跑結果見 PR。 |
+| GitHub CI | PR #33 最終 head 的實際 jobs 結果為準；本地結果不等於 CI PASS。首輪 Playwright 不支援 ubuntu-latest 的 26.04，已固定 ubuntu-24.04；後續標準 Docker build、host／容器內各 38 測試 PASS，但外層 harness 以 exit 13 結束。階段日誌確認 fixture 完成後停在服務就緒探測；改為有 1500ms 逾時的 native HTTP socket 探測。最終結果見 PR。 |
 | Claude／WEB-GPT 審查 | WAITING。尚無獨立核准，未合併、未部署。 |
 
 ## 測量

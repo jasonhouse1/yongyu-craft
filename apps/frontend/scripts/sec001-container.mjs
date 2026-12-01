@@ -22,8 +22,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 const output = path.resolve('../../artifacts/sec001')
 await mkdir(output, { recursive: true })
 console.log(`Preparing self-made fixture (${process.version})`)
-// Keep a referenced, finite deadline around native setup as well as HTTP tests.
-// An unsettled top-level native Promise otherwise exits Node 20 with code 13.
+// Native fixture setup has its own finite deadline; it is outside the upload API.
 let fixtureTimer
 const input = await Promise.race([
   sharp({ create: { width: 512, height: 256, channels: 4, background: '#c49a5a80' } }).png().toBuffer(),
@@ -43,8 +42,19 @@ async function start(suffix, { enabled = true, storage = true, readonly = false,
   if (full) args.push('--tmpfs', '/data/media:rw,size=1m,mode=0700')
   else if (storage) args.push('--mount', `type=volume,source=${volume},target=/data/media${readonly ? ',readonly' : ''}`)
   docker(...args, image); containers.push(name)
+  console.log(`Isolated container started (${suffix}); checking readiness`)
   for (let i=0;i<60;i++) {
-    try { if ((await fetch(base+'/images/works/lumiere-ring/main.png')).ok) return name } catch { /* starting */ }
+    // Use a referenced socket with a finite timeout while next start is booting.
+    // Do not leave a top-level undici startup request waiting with no active handle.
+    const ready = await new Promise(resolve => {
+      const probe = httpRequest(base+'/images/works/lumiere-ring/main.png', response => {
+        response.resume(); resolve(response.statusCode === 200)
+      })
+      probe.once('error', () => resolve(false))
+      probe.setTimeout(1500, () => probe.destroy(new Error('Readiness probe timed out')))
+      probe.end()
+    })
+    if (ready) return name
     await pause(500)
   }
   throw new Error('Isolated container did not become ready')
