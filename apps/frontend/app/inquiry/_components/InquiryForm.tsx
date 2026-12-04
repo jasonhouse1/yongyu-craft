@@ -16,7 +16,8 @@ export default function InquiryForm({ workId, workTitle }: Props) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [inquiryType, setInquiryType] = useState(workId ? "artwork" : "custom");
+  // 從作品頁進來時（帶 workId 或作品名稱）預設為「指定作品」，而非落回「客製化」
+  const [inquiryType, setInquiryType] = useState(workId || workTitle ? "artwork" : "custom");
   const [message, setMessage] = useState("");
   const [focusedField, setFocusedField] = useState<string | null>(null);
 

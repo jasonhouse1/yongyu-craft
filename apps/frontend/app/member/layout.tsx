@@ -64,7 +64,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
           fontFamily: 'var(--font-noto-serif-tc)',
           fontSize: '1rem', letterSpacing: '0.12em', color: '#C49A5A',
         }}>
-          YY
+          永裕工藝
         </Link>
         <div style={{ display: 'flex', gap: '2rem', alignItems: 'center' }}>
           {navLinks.map(l => (
