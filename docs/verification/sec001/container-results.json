@@ -1,0 +1,118 @@
+{
+  "image": "sec001-frontend:test",
+  "checks": [
+    {
+      "name": "Linux Sharp native runtime",
+      "status": "PASS",
+      "versions": {
+        "node": "v20.20.2",
+        "sharp": {
+          "aom": "3.13.1",
+          "archive": "3.8.2",
+          "cairo": "1.18.4",
+          "cgif": "0.5.0",
+          "exif": "0.6.25",
+          "expat": "2.7.3",
+          "ffi": "3.5.2",
+          "fontconfig": "2.17.1",
+          "freetype": "2.14.1",
+          "fribidi": "1.0.16",
+          "glib": "2.86.1",
+          "harfbuzz": "12.1.0",
+          "heif": "1.20.2",
+          "highway": "1.3.0",
+          "imagequant": "2.4.1",
+          "lcms": "2.17",
+          "mozjpeg": "0826579",
+          "pango": "1.57.0",
+          "pixman": "0.46.4",
+          "png": "1.6.50",
+          "proxy-libintl": "0.5",
+          "rsvg": "2.61.2",
+          "spng": "0.7.4",
+          "tiff": "4.7.1",
+          "vips": "8.17.3",
+          "webp": "1.6.0",
+          "xml2": "2.15.1",
+          "zlib-ng": "2.2.5",
+          "sharp": "0.34.5"
+        }
+      }
+    },
+    {
+      "name": "HTTP anonymous",
+      "status": "PASS"
+    },
+    {
+      "name": "HTTP wrong key",
+      "status": "PASS"
+    },
+    {
+      "name": "HTTP foreign origin",
+      "status": "PASS"
+    },
+    {
+      "name": "HTTP missing origin",
+      "status": "PASS"
+    },
+    {
+      "name": "HTTP missing CSRF header",
+      "status": "PASS"
+    },
+    {
+      "name": "HTTP forged PNG rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "HTTP real png, arbitrary client filename, immediate GET/HEAD",
+      "status": "PASS"
+    },
+    {
+      "name": "HTTP real jpeg, arbitrary client filename, immediate GET/HEAD",
+      "status": "PASS"
+    },
+    {
+      "name": "HTTP real webp, arbitrary client filename, immediate GET/HEAD",
+      "status": "PASS"
+    },
+    {
+      "name": "HTTP reception concurrency, disconnect, slot recovery",
+      "status": "PASS"
+    },
+    {
+      "name": "desktop and mobile actual uploader browser tests",
+      "status": "PASS"
+    },
+    {
+      "name": "40 MP pair in 1 GiB / 2 CPU container",
+      "status": "PASS",
+      "elapsedMs": 3412,
+      "containerPeakBytes": 583217152
+    },
+    {
+      "name": "production chunked request exceeds body cap",
+      "status": "PASS"
+    },
+    {
+      "name": "production slow request reaches deadline",
+      "status": "PASS",
+      "elapsedMs": 30025
+    },
+    {
+      "name": "recreated container, same Volume, POST disabled, old/new images retained",
+      "status": "PASS"
+    },
+    {
+      "name": "read-only Volume rejects write, preserves read",
+      "status": "PASS"
+    },
+    {
+      "name": "missing storage fails closed",
+      "status": "PASS"
+    },
+    {
+      "name": "actual ENOSPC tmpfs rejects upload",
+      "status": "PASS"
+    }
+  ]
+}
