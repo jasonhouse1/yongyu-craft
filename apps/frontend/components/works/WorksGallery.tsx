@@ -6,6 +6,7 @@ import { gsap, ScrollTrigger } from '@/lib/gsap'
 import Link from 'next/link'
 import type { WorkSnapshot } from '@/lib/api'
 import { categoryLabel } from '@/lib/categories'
+import { workImageFor } from '@/lib/standInImages'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -16,6 +17,7 @@ interface Props {
 function WorkCard({ work, i }: { work: WorkSnapshot; i: number }) {
   const [hovered, setHovered] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
+  const img = workImageFor(work)
 
   useGSAP(() => {
     if (!cardRef.current) return
@@ -45,10 +47,10 @@ function WorkCard({ work, i }: { work: WorkSnapshot; i: number }) {
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
         >
-          {work.coverImage ? (
+          {img ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={work.coverImage}
+              src={img}
               alt={work.titleZh}
               style={{
                 width: '100%',

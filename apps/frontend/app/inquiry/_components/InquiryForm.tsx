@@ -206,10 +206,9 @@ export default function InquiryForm({ workId, workTitle }: Props) {
 
       {/* Message */}
       <div>
-        <label htmlFor="f-message" style={labelStyle}>告訴我們您的故事 *</label>
+        <label htmlFor="f-message" style={labelStyle}>告訴我們您的故事（選填）</label>
         <textarea
           id="f-message"
-          required
           rows={5}
           value={message}
           onChange={(e) => setMessage(e.target.value)}

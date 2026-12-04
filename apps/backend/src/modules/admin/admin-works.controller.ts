@@ -32,6 +32,17 @@ const WorkSchema = z.object({
   isFeatured: z.boolean().default(false),
   status: z.enum(["draft", "published", "archived"]).default("draft"),
   coverImage: z.string().default(""),
+  // 多視角圖片（存 Work.images Json；封面另存 coverImage）
+  images: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        url: z.string().min(1),
+        altZh: z.string().optional(),
+        sortOrder: z.number().int().default(0),
+      }),
+    )
+    .optional(),
   sortOrder: z.number().int().default(0),
 });
 

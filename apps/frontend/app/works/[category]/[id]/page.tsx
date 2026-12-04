@@ -7,7 +7,9 @@ import BackButton from "@/components/ui/BackButton";
 import FavoriteButton from "@/components/ui/FavoriteButton";
 import WorkHeroImage from "@/components/ui/WorkHeroImage";
 import WorkHeroVideo from "@/components/ui/WorkHeroVideo";
+import WorkGallery from "@/components/ui/WorkGallery";
 import { heroVideoFor } from "@/lib/heroVideos";
+import { workImageFor } from "@/lib/standInImages";
 
 export default async function WorkDetailPage({
   params,
@@ -20,11 +22,20 @@ export default async function WorkDetailPage({
   const work = await getWork(id).catch(() => null);
   if (!work) notFound();
 
-  const hasImage = !!work.coverImage;
+  const cover = workImageFor(work); // 真實封面優先，否則概念暫用圖
+  const hasImage = !!cover;
   const heroVideo = heroVideoFor(work.coverImage);
   const material = work.materials[0] ?? "精選材質";
   const technique = work.techniques[0] ?? "傳統工法";
   const processCount = work.techniques.length > 0 ? `${work.techniques.length} 道` : "多道";
+
+  // 多視角圖廊：封面 + 其餘角度（去重）。無圖時 WorkGallery 自動不渲染。
+  const galleryImages = [
+    ...(cover ? [{ url: cover, altZh: work.titleZh }] : []),
+    ...work.images
+      .filter((im) => im.url && im.url !== cover && im.url !== work.coverImage)
+      .map((im) => ({ id: im.id, url: im.url, altZh: im.altZh })),
+  ];
 
   return (
     <main style={{ backgroundColor: "#080706" }}>
@@ -37,7 +48,7 @@ export default async function WorkDetailPage({
         backgroundColor: "rgba(8,7,6,0.75)", backdropFilter: "blur(12px)",
       }}>
         <Link href="/" style={{ fontFamily: "var(--font-noto-serif-tc)", fontSize: "1rem", letterSpacing: "0.12em", color: "#C49A5A" }}>
-          永裕工藝
+          YY
         </Link>
         <div style={{ display: "flex", gap: "2.5rem", alignItems: "center" }}>
           {[{ href: "/works", label: t.nav.works }, { href: "/about", label: t.nav.about }, { href: "/contact", label: t.nav.contact }].map(item => (
@@ -52,9 +63,9 @@ export default async function WorkDetailPage({
       {/* ── Section 1: Full-screen hero ── */}
       <section style={{ position: "relative", height: "100vh", overflow: "hidden", display: "flex", alignItems: "flex-end" }}>
         {heroVideo ? (
-          <WorkHeroVideo src={heroVideo} poster={hasImage ? work.coverImage : undefined} alt={work.titleZh} />
+          <WorkHeroVideo src={heroVideo} poster={hasImage ? cover : undefined} alt={work.titleZh} />
         ) : hasImage ? (
-          <WorkHeroImage src={work.coverImage} alt={work.titleZh} />
+          <WorkHeroImage src={cover} alt={work.titleZh} />
         ) : (
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, rgba(196,154,90,0.08) 0%, #0D0D0B 100%)", zIndex: 0 }} />
         )}
@@ -80,6 +91,9 @@ export default async function WorkDetailPage({
           )}
         </div>
       </section>
+
+      {/* ── Section 1.5: 多視角圖廊（有多角度照片才顯示）── */}
+      <WorkGallery images={galleryImages} title={work.titleZh} />
 
       {/* ── Section 2: Craft numbers ── */}
       <section style={{ backgroundColor: "#080706", padding: "6rem 3rem" }}>
@@ -163,7 +177,7 @@ export default async function WorkDetailPage({
         }}>
           這件作品，等待屬於它的主人
         </p>
-        <Link href={`/inquiry?work=${encodeURIComponent(work.titleZh)}`} className="btn-cta-outline">
+        <Link href={`/inquiry?workId=${work.id}&work=${encodeURIComponent(work.titleZh)}`} className="btn-cta-outline">
           開始對話
         </Link>
         <Link href="/works" style={{

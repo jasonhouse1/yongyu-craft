@@ -1,5 +1,6 @@
 import { getWorks } from "@/lib/api";
 import { categoryLabel } from "@/lib/categories";
+import { workImageFor } from "@/lib/standInImages";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
 import RingHero from "@/components/hero/RingHero";
@@ -39,9 +40,9 @@ export default async function HomePage() {
                 style={{ display: "block" }}
               >
                 <div className="works-card-thumb">
-                  {work.coverImage ? (
+                  {workImageFor(work) ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img className="works-card-img" src={work.coverImage} alt={work.titleZh} />
+                    <img className="works-card-img" src={workImageFor(work)} alt={work.titleZh} />
                   ) : (
                     <div className="works-card-fallback">
                       <span>{work.titleZh[0]}</span>

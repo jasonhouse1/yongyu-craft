@@ -126,7 +126,7 @@ export default function RingHero() {
         {/* Nav */}
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 1 }}
           style={{ position: 'absolute', top: '1.6rem', left: '2.6rem', zIndex: 30 }}>
-          <span style={{ fontFamily: 'var(--font-noto-serif-tc)', fontSize: '1rem', letterSpacing: '0.12em', color: '#C49A5A', fontWeight: 300 }}>永裕工藝</span>
+          <span style={{ fontFamily: 'var(--font-noto-serif-tc)', fontSize: '1rem', letterSpacing: '0.12em', color: '#C49A5A', fontWeight: 300 }}>YY</span>
         </motion.div>
         <motion.nav initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 1 }}
           style={{ position: 'absolute', top: '1.6rem', right: '2.6rem', zIndex: 30, display: 'flex', gap: '2.4rem' }}>
