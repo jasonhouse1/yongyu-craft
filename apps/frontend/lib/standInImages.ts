@@ -12,6 +12,7 @@ const STAND_IN_BY_TITLE: Record<string, string> = {
   流光戒指: "/images/works/liuguang-ring.png",
   星軌項鍊: "/images/works/xinggui-necklace.png",
   山嵐手環: "/images/works/shanlan-bracelet.png",
+  水滴耳環: "/images/works/shuidi-earring.png",
 };
 
 /** 作品沒有真實封面時回傳概念暫用圖路徑；沒有對應則回傳 ""（續用原佔位）。 */
