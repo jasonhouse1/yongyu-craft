@@ -9,6 +9,7 @@ import WorkHeroImage from "@/components/ui/WorkHeroImage";
 import WorkHeroVideo from "@/components/ui/WorkHeroVideo";
 import WorkGallery from "@/components/ui/WorkGallery";
 import { heroVideoFor } from "@/lib/heroVideos";
+import { workImageFor } from "@/lib/standInImages";
 
 export default async function WorkDetailPage({
   params,
@@ -21,7 +22,8 @@ export default async function WorkDetailPage({
   const work = await getWork(id).catch(() => null);
   if (!work) notFound();
 
-  const hasImage = !!work.coverImage;
+  const cover = workImageFor(work); // 真實封面優先，否則概念暫用圖
+  const hasImage = !!cover;
   const heroVideo = heroVideoFor(work.coverImage);
   const material = work.materials[0] ?? "精選材質";
   const technique = work.techniques[0] ?? "傳統工法";
@@ -29,9 +31,9 @@ export default async function WorkDetailPage({
 
   // 多視角圖廊：封面 + 其餘角度（去重）。無圖時 WorkGallery 自動不渲染。
   const galleryImages = [
-    ...(work.coverImage ? [{ url: work.coverImage, altZh: work.titleZh }] : []),
+    ...(cover ? [{ url: cover, altZh: work.titleZh }] : []),
     ...work.images
-      .filter((im) => im.url && im.url !== work.coverImage)
+      .filter((im) => im.url && im.url !== cover && im.url !== work.coverImage)
       .map((im) => ({ id: im.id, url: im.url, altZh: im.altZh })),
   ];
 
@@ -61,9 +63,9 @@ export default async function WorkDetailPage({
       {/* ── Section 1: Full-screen hero ── */}
       <section style={{ position: "relative", height: "100vh", overflow: "hidden", display: "flex", alignItems: "flex-end" }}>
         {heroVideo ? (
-          <WorkHeroVideo src={heroVideo} poster={hasImage ? work.coverImage : undefined} alt={work.titleZh} />
+          <WorkHeroVideo src={heroVideo} poster={hasImage ? cover : undefined} alt={work.titleZh} />
         ) : hasImage ? (
-          <WorkHeroImage src={work.coverImage} alt={work.titleZh} />
+          <WorkHeroImage src={cover} alt={work.titleZh} />
         ) : (
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, rgba(196,154,90,0.08) 0%, #0D0D0B 100%)", zIndex: 0 }} />
         )}
