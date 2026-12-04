@@ -38,7 +38,8 @@ export default function WorkImagesManager({ images, coverImage, onImagesChange, 
       for (const file of Array.from(files)) {
         const fd = new FormData();
         fd.append("file", file);
-        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        // x-media-upload 標頭配合 SEC-001（#33）安全上傳的來源驗證；相容舊 route（會被忽略）
+        const res = await fetch("/api/upload", { method: "POST", headers: { "x-media-upload": "1" }, body: fd });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.url) throw new Error(data.error ?? "上傳失敗");
         added.push({ id: genId(), url: data.url, sortOrder: images.length + added.length });
