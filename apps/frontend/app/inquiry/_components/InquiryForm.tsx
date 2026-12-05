@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { submitInquiry } from "@/lib/api";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
@@ -20,6 +20,12 @@ export default function InquiryForm({ workId, workTitle }: Props) {
   const [inquiryType, setInquiryType] = useState(workId || workTitle ? "artwork" : "custom");
   const [message, setMessage] = useState("");
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const successHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  // 送出成功後把焦點移到成功標題，鍵盤與螢幕報讀器使用者才知道已送出。
+  useEffect(() => {
+    if (status === "success") successHeadingRef.current?.focus();
+  }, [status]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +65,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
 
   if (status === "success") {
     return (
-      <div style={{
+      <div role="status" aria-live="polite" style={{
         padding: "6rem 3rem 10rem",
         maxWidth: "560px",
         display: "flex",
@@ -71,12 +77,13 @@ export default function InquiryForm({ workId, workTitle }: Props) {
           height: "1px",
           backgroundColor: "#C49A5A",
         }} />
-        <h2 style={{
+        <h2 ref={successHeadingRef} tabIndex={-1} style={{
           fontFamily: "var(--font-noto-serif-tc)",
           fontSize: "1.75rem",
           fontWeight: 300,
           letterSpacing: "0.1em",
           color: "#E8ECF0",
+          outline: "none",
         }}>
           感謝您的信任
         </h2>
@@ -224,7 +231,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
       </div>
 
       {status === "error" && (
-        <p role="alert" style={{ fontSize: "0.8125rem", color: "#f87171", letterSpacing: "0.03em" }}>
+        <p id="inquiry-submit-error" role="alert" style={{ fontSize: "0.8125rem", color: "#f87171", letterSpacing: "0.03em" }}>
           {t.inquiry.errorMessage}
         </p>
       )}
@@ -233,6 +240,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
         type="submit"
         disabled={status === "submitting"}
         aria-busy={status === "submitting"}
+        aria-describedby={status === "error" ? "inquiry-submit-error" : undefined}
         className="btn-cta-outline"
         style={{
           alignSelf: "flex-start",
