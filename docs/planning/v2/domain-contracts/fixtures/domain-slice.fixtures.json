@@ -125,6 +125,28 @@
       "parent_denied":      { "session": { "authenticated": true,  "verified": true,  "active": true,  "principalCustomerId": "cust_001" }, "resource": { "ownerCustomerId": "cust_001", "visibility": "private", "parent": { "ownerCustomerId": "cust_999" } }, "expect": { "allow": false, "status": 404, "reason": "parent_ownership_check_failed" } }
     },
 
+    "inventory_ops_cases": {
+      "description": "A3 深化：轉移(雙筆守恆)、調整(需原因)、沖銷(reversal)、寄存禁處分、開帳。",
+      "transfer": {
+        "inventory": { "loc_A": { "kind": "lot", "unit": "g", "openingOnHand": "8.000", "openingReserved": "0.000", "ownership": "own" }, "loc_B": { "kind": "lot", "unit": "g", "openingOnHand": "0.000", "openingReserved": "0.000", "ownership": "own" } },
+        "movements": [
+          { "id": "t_out", "seq": 1, "type": "transfer_out", "lotId": "loc_A", "qtyOrWeight": "3.000", "unit": "g", "transferId": "tr_1" },
+          { "id": "t_in",  "seq": 2, "type": "transfer_in",  "lotId": "loc_B", "qtyOrWeight": "3.000", "unit": "g", "transferId": "tr_1" }
+        ],
+        "expectedLedger": { "loc_A": { "onHand": "5.000" }, "loc_B": { "onHand": "3.000" }, "conserved": "8.000" }
+      },
+      "adjust_needs_reason": { "inventory": { "L": { "kind": "lot", "unit": "g", "openingOnHand": "2.000", "openingReserved": "0.000", "ownership": "own" } },
+        "bad": [ { "id": "a1", "seq": 1, "type": "adjust_out", "lotId": "L", "qtyOrWeight": "0.100", "unit": "g" } ],
+        "good": [ { "id": "a2", "seq": 1, "type": "adjust_out", "lotId": "L", "qtyOrWeight": "0.100", "unit": "g", "reason": "盤差", "approver": "mgr_01" } ] },
+      "custody_no_dispose": { "inventory": { "DEP": { "kind": "lot", "unit": "g", "openingOnHand": "4.000", "openingReserved": "0.000", "ownership": "customer_deposit" } },
+        "bad": [ { "id": "d1", "seq": 1, "type": "scrap", "lotId": "DEP", "qtyOrWeight": "1.000", "unit": "g", "reason": "x", "approver": "m" } ] }
+    },
+    "fulfillment_cases": {
+      "description": "工單分段履約不得超過該明細數量（A3）",
+      "orderLineQty": 2,
+      "ok": [ { "segment": 1, "fulfillQty": 1 }, { "segment": 2, "fulfillQty": 1 } ],
+      "over": [ { "segment": 1, "fulfillQty": 2 }, { "segment": 2, "fulfillQty": 1 } ]
+    },
     "event_cases": {
       "description": "事件（K07）：inbox 去重、未註冊不丟失、通知失敗不影響核心",
       "dedup": { "deliveries": [

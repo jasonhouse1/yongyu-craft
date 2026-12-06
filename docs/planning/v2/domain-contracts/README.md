@@ -85,7 +85,7 @@ WEB-GPT R2-B（AI 技術主審，非 PO 合併批准）裁定下列**限定範�
 ## 驗收（R2 後；固定 head、含反例負對照）
 
 - 命令：`node --test docs/planning/v2/domain-contracts/fixtures/*.mjs`
-- 結果：**19 tests / 19 pass / 0 fail** ＝ validator 15（含 R2 主審反例的**負對照**：無來源退料/負量/無預留領料/雙空雙有/單位不符/issue 超量/refund direction=in/0元/精度超限/幣別不符/退款超額/guest 假 flag/draft·expired·superseded 接受——**全部斷言拒絕**）+ consumer 接入範例 4。
+- 結果：**20 tests / 20 pass / 0 fail** ＝ validator 16（含 R2 主審反例的**負對照**：無來源退料/負量/無預留領料/雙空雙有/單位不符/issue 超量/refund direction=in/0元/精度超限/幣別不符/退款超額/guest 假 flag/draft·expired·superseded 接受/調整缺原因/寄存處分/工單分段超量——**全部斷言拒絕**；另含轉移雙筆守恆）+ consumer 接入範例 4。
 - JSON（fixtures + OpenAPI）可解析：PASS。
 - **界限（不冒稱）**：這**不是**真實 HTTP/DB/併發/安全驗證；循序模擬 ≠ 真併發。**NOT_RUN**：實際 DB/API/race/security、孤兒盤點（待 H + 真環境、#43 硬門）。
 - validator 以**嚴格參考函式**實算並對錯誤輸入拒絕，測試不硬編 expected。

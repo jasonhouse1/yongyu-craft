@@ -32,12 +32,12 @@ const G = 3, C = 2;
 
 // ===== 物料記帳引擎（A3）：嚴格 XOR、正量、reservationId 綁定、來源追蹤 =====
 function runLedger(opening, movements) {
-  const onHand = {}, reserved = {}, unit = {};
+  const onHand = {}, reserved = {}, unit = {}, owner = {};
   const res = {}; // reservationId -> { key, remaining, issued, returned }
   const issuedByKey = {}, returnedByKey = {};
   for (const [k, o] of Object.entries(opening)) {
     onHand[k] = toScaled(o.openingOnHand, G); reserved[k] = toScaled(o.openingReserved, G);
-    unit[k] = o.unit; issuedByKey[k] = 0n; returnedByKey[k] = 0n;
+    unit[k] = o.unit; owner[k] = o.ownership ?? "own"; issuedByKey[k] = 0n; returnedByKey[k] = 0n;
   }
   const keyOf = (m) => {
     const hasItem = m.itemId != null, hasLot = m.lotId != null;
@@ -76,6 +76,16 @@ function runLedger(opening, movements) {
         if (!r) throw new Error("release 需綁既有 reservationId");
         if (q > r.remaining) throw new Error("release 超過剩餘預留");
         reserved[key] -= q; r.remaining -= q; break;
+      }
+      case "transfer_out": case "scrap": case "adjust_out": {
+        if (owner[key] === "customer_deposit") throw new Error("客戶寄存不得處分(scrap/transfer/sale)");
+        if ((m.type === "scrap" || m.type === "adjust_out") && !m.reason) throw new Error(`${m.type} 需 reason`);
+        if (onHand[key] - reserved[key] < q) throw new Error(`${m.type} 超出 available`);
+        onHand[key] -= q; break;
+      }
+      case "transfer_in": case "adjust_in": {
+        if (m.type === "adjust_in" && !m.reason) throw new Error("adjust_in 需 reason");
+        onHand[key] += q; break;
       }
       default: throw new Error(`未知異動 type ${m.type}`);
     }
@@ -147,6 +157,11 @@ function paymentState(due, currency, payments) {
   return { received, refund, writeoff, outstanding };
 }
 
+// ===== 工單分段履約上限（A3）=====
+function fulfillmentWithinCap(orderLineQty, segments) {
+  const sum = segments.reduce((a, s) => a + s.fulfillQty, 0);
+  return sum <= orderLineQty;
+}
 // ===== 事件（K07）=====
 function dedupDeliveries(ds) { return new Set(ds.map(d => d.eventId + "|" + d.consumerId)).size; }
 
@@ -255,6 +270,20 @@ test("[NEG] 報價：draft/expired/superseded/非active/跨Quote → 皆不可�
   const sc = S.quote_accept_cases;
   for (const v of sc.versions.filter(x => x.expect !== "ACCEPTABLE"))
     assert.equal(canAccept(v, sc.quote, sc.now).ok, false, v.id);
+});
+
+test("A3 深化：轉移雙筆守恆、調整需原因、寄存禁處分、工單分段不超量", () => {
+  const O = S.inventory_ops_cases;
+  const t = runLedger(O.transfer.inventory, O.transfer.movements);
+  assert.equal(fmt(t.onHand.loc_A, G), O.transfer.expectedLedger.loc_A.onHand);
+  assert.equal(fmt(t.onHand.loc_B, G), O.transfer.expectedLedger.loc_B.onHand);
+  assert.equal(fmt(t.onHand.loc_A + t.onHand.loc_B, G), O.transfer.expectedLedger.conserved); // 守恆
+  assert.throws(() => runLedger(O.adjust_needs_reason.inventory, O.adjust_needs_reason.bad), /reason/);
+  runLedger(O.adjust_needs_reason.inventory, O.adjust_needs_reason.good); // 有原因則過
+  assert.throws(() => runLedger(O.custody_no_dispose.inventory, O.custody_no_dispose.bad), /寄存/);
+  const F = S.fulfillment_cases;
+  assert.equal(fulfillmentWithinCap(F.orderLineQty, F.ok), true);
+  assert.equal(fulfillmentWithinCap(F.orderLineQty, F.over), false); // 2+1>2 → 拒
 });
 
 // ---------------- OpenAPI slice 結構（A5）：只認實際涵蓋，不冒稱完整 ----------------
