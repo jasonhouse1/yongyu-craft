@@ -102,6 +102,10 @@ export default function WorkImagesManager({ images, coverImage, onImagesChange, 
 
   return (
     <div>
+      {/* SEC-001 公開上傳安全提示：上傳圖片會公開可讀，提醒勿放私密資料。 */}
+      <p style={{ color: "#A8A39D", fontSize: 12, marginBottom: 8 }}>
+        商品圖片上傳後可公開讀取。請勿上傳客戶照片、私密設計稿或證書。
+      </p>
       {images.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: 10, marginBottom: 12 }}>
           {images.map(thumb)}
