@@ -11,6 +11,10 @@ const BATCH_CONCURRENCY = 4; // 限制同時發出的更新請求數，避免瞬
 
 type Status = WorkRow["status"];
 type Filters = { q: string; cat: string; mat: string; state: string; photo: string };
+type RefetchResult =
+  | { status: "complete"; works: WorkRow[]; total: number }
+  | { status: "incomplete"; works: WorkRow[]; total: number }
+  | { status: "failed" };
 
 const statusNames: Record<Status, string> = { published: "已發佈", draft: "草稿", archived: "已封存" };
 const kindNames: Record<WorkRow["priceType"], string> = { fixed: "固定價格", range: "價格區間", inquiry: "詢價制" };
@@ -161,9 +165,15 @@ export default function WorksArchive({
   totalCount?: number;
 }) {
   const router = useRouter();
-  // 資料不完整（載入失敗或超過載入上限）→ 停用可能造成誤判的批次管理與完整匯出。
-  const incomplete = !!loadError || !!truncated;
   const [data, setData] = useState<WorkRow[]>(initialWorks);
+  // 資料完整度（會隨「重新取得伺服器資料」更新）：ok / truncated(超限或分頁不一致) / error(連線失敗)。
+  const [dataState, setDataState] = useState<"ok" | "truncated" | "error">(
+    loadError ? "error" : truncated ? "truncated" : "ok",
+  );
+  const [catalogTotal, setCatalogTotal] = useState<number>(totalCount ?? initialWorks.length);
+  // 資料不完整（連線失敗或超過載入上限）→ 停用可能造成誤判的批次管理與完整匯出。
+  const incomplete = dataState !== "ok";
+  const opBusy = useRef(false); // 防止批次/儲存/復原/重讀彼此重入
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [view, setView] = useState("all");
   const [mode, setMode] = useState<"list" | "grid">("list");
@@ -317,74 +327,118 @@ export default function WorksArchive({
     return res.json();
   }
 
-  // R2：以伺服器資料為準重新載入（批次失敗後呼叫），避免樂觀狀態與資料庫不一致。
-  async function refetchFromServer() {
+  // R2/A：以伺服器資料為準重新載入，回傳明確完整度（完整/不完整/失敗），不只是靜默覆寫。
+  async function refetchFromServer(): Promise<RefetchResult> {
     try {
       const all: WorkRow[] = [];
+      const seen = new Set<string>();
       let tot = 0;
+      let dupes = false;
+      let reachedEnd = false;
       for (let p = 1; p <= WORKS_MAX_PAGES; p++) {
         const res = await fetch(`${API_URL}/api/admin/works?limit=${WORKS_PAGE_SIZE}&page=${p}`, {
           headers: { "x-admin-key": getAdminKey() },
           cache: "no-store",
         });
-        if (!res.ok) return; // 取不到就維持現況，不覆寫
+        if (!res.ok) return { status: "failed" };
         const d = await res.json();
         const batch: ApiWork[] = Array.isArray(d.items) ? d.items : [];
-        all.push(...batch.map(mapApiWork));
+        for (const raw of batch) {
+          const w = mapApiWork(raw);
+          if (!w.id) continue;
+          if (seen.has(w.id)) {
+            dupes = true; // 跨頁重複 ID＝目錄在變動，分頁不可靠 → 視為不完整
+            continue;
+          }
+          seen.add(w.id);
+          all.push(w);
+        }
         tot = typeof d.total === "number" ? d.total : all.length;
-        if (batch.length < WORKS_PAGE_SIZE || all.length >= tot) break;
+        if (batch.length < WORKS_PAGE_SIZE || all.length >= tot) {
+          reachedEnd = true;
+          break;
+        }
       }
-      setData(all);
+      const complete = reachedEnd && all.length >= tot && !dupes;
+      return { status: complete ? "complete" : "incomplete", works: all, total: tot };
     } catch {
-      /* 保留現況 */
+      return { status: "failed" };
     }
   }
 
+  // 套用重讀結果：更新清單與完整度狀態；只有「完整成功」才回 true（才可宣稱已同步）。
+  function applyRefetch(r: RefetchResult): boolean {
+    if (r.status === "failed") {
+      setDataState("error"); // 無法確認 → 鎖批次/匯出並提供重試
+      return false;
+    }
+    setData(r.works);
+    setCatalogTotal(r.total);
+    setDataState(r.status === "complete" ? "ok" : "truncated");
+    return r.status === "complete";
+  }
+
   async function batchStatus(newStatus: Status) {
-    if (incomplete) return; // R4：資料不完整時不允許批次
+    if (incomplete || opBusy.current) return; // R4 / 防重入：不完整或有進行中操作時不批次
     const ids = [...selected];
     if (!ids.length) return;
-    const prevById = new Map(data.filter((w) => selected.has(w.id)).map((w) => [w.id, w.status] as const));
-    // 樂觀更新：先全部套用，再依逐筆結果校正（成功保留、失敗還原），確保與伺服器一致。
-    setData((d) => d.map((w) => (prevById.has(w.id) ? { ...w, status: newStatus } : w)));
-    setSelected(new Set());
+    opBusy.current = true;
+    try {
+      const prevById = new Map(data.filter((w) => selected.has(w.id)).map((w) => [w.id, w.status] as const));
+      setData((d) => d.map((w) => (prevById.has(w.id) ? { ...w, status: newStatus } : w)));
+      setSelected(new Set());
 
-    const results = await runLimited(ids, BATCH_CONCURRENCY, (id) =>
-      putWork(id, { status: newStatus }).then(() => undefined),
-    );
-    const okIds = new Set(ids.filter((_, i) => results[i].status === "fulfilled"));
-    const failIds = ids.filter((_, i) => results[i].status === "rejected");
+      const results = await runLimited(ids, BATCH_CONCURRENCY, (id) =>
+        putWork(id, { status: newStatus }).then(() => undefined),
+      );
+      const okCount = results.filter((r) => r.status === "fulfilled").length;
+      const failIds = ids.filter((_, i) => results[i].status === "rejected");
 
-    if (failIds.length) {
-      // 先就地還原失敗的那幾筆，再向伺服器重新取得資料為準（R2），確保一致。
-      setData((d) =>
-        d.map((w) => (failIds.includes(w.id) && prevById.has(w.id) ? { ...w, status: prevById.get(w.id)! } : w)),
-      );
-      showToast(
-        okIds.size
-          ? `已更新 ${okIds.size} 筆；${failIds.length} 筆失敗（已重新同步伺服器資料）`
-          : `批次更新失敗（${failIds.length} 筆），已重新同步伺服器資料`,
-      );
-      await refetchFromServer();
-      return;
-    }
-
-    // 全部成功 → 提供整批復原。
-    const undoList = [...okIds].map((id) => ({ id, status: prevById.get(id)! }));
-    showToast(`已將 ${okIds.size} 筆設為「${statusNames[newStatus]}」`, async () => {
-      setData((d) => {
-        const m = new Map(undoList.map((u) => [u.id, u.status] as const));
-        return d.map((w) => (m.has(w.id) ? { ...w, status: m.get(w.id)! } : w));
-      });
-      const undoRes = await runLimited(undoList, BATCH_CONCURRENCY, (u) =>
-        putWork(u.id, { status: u.status }).then(() => undefined),
-      );
-      const undoFail = undoList.filter((_, i) => undoRes[i].status === "rejected");
-      if (undoFail.length) {
-        showToast(`還原時 ${undoFail.length} 筆失敗，已重新同步伺服器資料`);
-        await refetchFromServer();
+      if (failIds.length) {
+        // 先就地還原失敗者，再向伺服器重讀為準；依重讀是否「完整成功」誠實回報。
+        setData((d) =>
+          d.map((w) => (failIds.includes(w.id) && prevById.has(w.id) ? { ...w, status: prevById.get(w.id)! } : w)),
+        );
+        const synced = applyRefetch(await refetchFromServer());
+        showToast(
+          synced
+            ? `${okCount} 筆更新成功、${failIds.length} 筆失敗；已與伺服器同步`
+            : `${okCount} 筆成功、${failIds.length} 筆失敗；無法重新同步、狀態不確定，已鎖定批次與匯出，請重新載入`,
+        );
+        return;
       }
-    });
+
+      // 全部成功 → 提供整批復原（復原同樣防重入、以重讀收尾、依結果誠實回報）。
+      const undoList = ids
+        .filter((_, i) => results[i].status === "fulfilled")
+        .map((id) => ({ id, status: prevById.get(id)! }));
+      showToast(`已將 ${okCount} 筆設為「${statusNames[newStatus]}」`, async () => {
+        if (opBusy.current) return;
+        opBusy.current = true;
+        try {
+          setData((d) => {
+            const m = new Map(undoList.map((u) => [u.id, u.status] as const));
+            return d.map((w) => (m.has(w.id) ? { ...w, status: m.get(w.id)! } : w));
+          });
+          const undoRes = await runLimited(undoList, BATCH_CONCURRENCY, (u) =>
+            putWork(u.id, { status: u.status }).then(() => undefined),
+          );
+          const undoFail = undoList.filter((_, i) => undoRes[i].status === "rejected");
+          if (undoFail.length) {
+            const synced = applyRefetch(await refetchFromServer());
+            showToast(
+              synced
+                ? `復原時 ${undoFail.length} 筆失敗；已與伺服器同步`
+                : `復原時 ${undoFail.length} 筆失敗、無法重新同步，請重新載入確認`,
+            );
+          }
+        } finally {
+          opBusy.current = false;
+        }
+      });
+    } finally {
+      opBusy.current = false;
+    }
   }
 
   function toggleSel(id: string, on: boolean) {
@@ -566,25 +620,26 @@ export default function WorksArchive({
               </div>
             </section>
 
-            {loadError && (
+            {dataState === "error" && (
               <div className="loaderr" role="alert">
                 <div>
-                  <strong>無法完整載入作品資料</strong>
-                  <span>後端連線或權限異常，下方清單可能不是最新或完整內容。請確認後端狀態後重新載入。</span>
+                  <strong>無法確認作品資料是否最新</strong>
+                  <span>後端連線或權限異常、或重新同步失敗，下方清單可能不是最新或完整內容。批次管理與匯出已暫停用，請重新載入確認。</span>
                 </div>
                 <button onClick={() => { if (typeof window !== "undefined") window.location.reload(); }}>重新載入</button>
               </div>
             )}
 
-            {truncated && !loadError && (
+            {dataState === "truncated" && (
               <div className="loaderr warn" role="alert">
                 <div>
                   <strong>作品數量超過單次載入上限</strong>
                   <span>
-                    目前目錄約 {(totalCount ?? data.length).toLocaleString("zh-TW")} 筆，僅載入前{" "}
+                    目前目錄約 {catalogTotal.toLocaleString("zh-TW")} 筆，僅載入前{" "}
                     {data.length.toLocaleString("zh-TW")} 筆（非完整目錄）。為避免誤判，批次管理與匯出已暫停用；萬筆級的伺服器端搜尋與分頁將另案處理。
                   </span>
                 </div>
+                <button onClick={() => { if (typeof window !== "undefined") window.location.reload(); }}>重新載入</button>
               </div>
             )}
 
@@ -949,31 +1004,45 @@ export default function WorksArchive({
           onClose={() => setEditing(null)}
           onSave={async (patch) => {
             const before = editing;
-            const next = { ...editing, ...patch } as WorkRow;
+            if (!before || opBusy.current) return;
+            opBusy.current = true;
+            const next = { ...before, ...patch } as WorkRow;
             setData((d) => d.map((w) => (w.id === before.id ? next : w)));
             setEditing(null);
             try {
               await putWork(before.id, patch);
+              opBusy.current = false;
               showToast("已儲存變更", async () => {
+                if (opBusy.current) return;
+                opBusy.current = true;
+                // B：只復原實際改動過的欄位（patch 的鍵），不含 priceType。
+                const restore: Record<string, unknown> = {
+                  titleZh: before.titleZh,
+                  subtitleZh: before.subtitleZh ?? "",
+                  categoryId: before.categoryId,
+                  materials: before.materials,
+                  status: before.status,
+                  isAvailable: before.isAvailable,
+                  isFeatured: before.isFeatured,
+                };
+                const undoPatch: Record<string, unknown> = {};
+                for (const k of Object.keys(patch)) if (k in restore) undoPatch[k] = restore[k];
                 setData((d) => d.map((w) => (w.id === before.id ? before : w)));
                 try {
-                  await putWork(before.id, {
-                    titleZh: before.titleZh,
-                    subtitleZh: before.subtitleZh ?? "",
-                    categoryId: before.categoryId,
-                    materials: before.materials,
-                    status: before.status,
-                    priceType: before.priceType,
-                    isAvailable: before.isAvailable,
-                    isFeatured: before.isFeatured,
-                  });
+                  await putWork(before.id, undoPatch);
+                  opBusy.current = false;
                 } catch {
-                  showToast("還原時發生錯誤，請重新整理確認");
+                  // 復原結果不確定 → 以伺服器資料為準重讀，不虛稱已還原。
+                  const synced = applyRefetch(await refetchFromServer());
+                  showToast(synced ? "已與伺服器同步" : "還原結果不確定、無法重新同步，請重新載入確認");
+                  opBusy.current = false;
                 }
               });
             } catch {
-              setData((d) => d.map((w) => (w.id === before.id ? before : w)));
-              showToast("儲存失敗，已還原");
+              // 儲存結果不確定（可能已寫入）→ 重讀為準，而非盲目還原。
+              const synced = applyRefetch(await refetchFromServer());
+              showToast(synced ? "儲存失敗，已與伺服器同步" : "儲存結果不確定、無法重新同步，請重新載入確認");
+              opBusy.current = false;
             }
           }}
         />
