@@ -1,15 +1,34 @@
 import { cookies } from "next/headers";
-import WorksTable from "./_components/WorksTable";
+import WorksArchive, { type WorkRow } from "./_components/WorksArchive";
+import "./works-archive.css";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
 export const dynamic = "force-dynamic";
 
+interface ApiWork {
+  id?: string;
+  slug?: string;
+  titleZh?: string;
+  subtitleZh?: string | null;
+  categoryId?: string;
+  materials?: unknown;
+  status?: string;
+  priceType?: string;
+  isAvailable?: boolean;
+  isFeatured?: boolean;
+  coverImage?: string;
+  updatedAt?: string;
+}
+
+const STATUSES = ["draft", "published", "archived"] as const;
+const PRICE_TYPES = ["fixed", "range", "inquiry"] as const;
+
 export default async function AdminWorksPage() {
   const cookieStore = await cookies();
   const adminKey = cookieStore.get("admin_key")?.value ?? "";
 
-  let items: unknown[] = [];
+  let items: ApiWork[] = [];
   try {
     const res = await fetch(`${API_URL}/api/admin/works?limit=100`, {
       headers: { "x-admin-key": adminKey },
@@ -17,43 +36,30 @@ export default async function AdminWorksPage() {
     });
     if (res.ok) {
       const data = await res.json();
-      items = data.items ?? [];
+      items = Array.isArray(data.items) ? (data.items as ApiWork[]) : [];
     }
   } catch {
-    // backend unreachable
+    // backend unreachable — render empty archive
   }
 
-  return (
-    <>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 24,
-        }}
-      >
-        <div>
-          <h1 className="admin-page-title">作品管理</h1>
-          <p className="admin-subtitle">共 {items.length} 筆</p>
-        </div>
-        <a
-          href="/admin/works/new"
-          style={{
-            padding: "8px 18px",
-            background: "#8c7355",
-            border: "none",
-            borderRadius: 4,
-            color: "#fff",
-            fontSize: 13,
-            textDecoration: "none",
-            whiteSpace: "nowrap",
-          }}
-        >
-          ＋ 新增作品
-        </a>
-      </div>
-      <WorksTable items={items as Parameters<typeof WorksTable>[0]["items"]} />
-    </>
-  );
+  const works: WorkRow[] = items.map((w) => ({
+    id: String(w.id ?? ""),
+    slug: String(w.slug ?? ""),
+    titleZh: String(w.titleZh ?? ""),
+    subtitleZh: w.subtitleZh ?? undefined,
+    categoryId: String(w.categoryId ?? ""),
+    materials: Array.isArray(w.materials) ? w.materials.map((m) => String(m)) : [],
+    status: (STATUSES as readonly string[]).includes(w.status ?? "")
+      ? (w.status as WorkRow["status"])
+      : "draft",
+    priceType: (PRICE_TYPES as readonly string[]).includes(w.priceType ?? "")
+      ? (w.priceType as WorkRow["priceType"])
+      : "inquiry",
+    isAvailable: Boolean(w.isAvailable),
+    isFeatured: Boolean(w.isFeatured),
+    coverImage: String(w.coverImage ?? ""),
+    updatedAt: String(w.updatedAt ?? ""),
+  }));
+
+  return <WorksArchive initialWorks={works} />;
 }
