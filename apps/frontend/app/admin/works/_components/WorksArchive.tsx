@@ -4,27 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { categoryLabel, CATEGORY_OPTIONS } from "@/lib/categories";
+import { mapApiWork, type ApiWork, type WorkRow, WORKS_PAGE_SIZE, WORKS_MAX_PAGES } from "./work-mapping";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
-
-export type WorkRow = {
-  id: string;
-  slug: string;
-  titleZh: string;
-  subtitleZh?: string;
-  categoryId: string;
-  materials: string[];
-  status: "draft" | "published" | "archived";
-  priceType: "fixed" | "range" | "inquiry";
-  isAvailable: boolean;
-  isFeatured: boolean;
-  coverImage: string;
-  updatedAt: string;
-  price?: number;
-  priceMin?: number;
-  priceMax?: number;
-  currency: string;
-};
+const BATCH_CONCURRENCY = 4; // 限制同時發出的更新請求數，避免瞬間打爆後端
 
 type Status = WorkRow["status"];
 type Filters = { q: string; cat: string; mat: string; state: string; photo: string };
@@ -143,8 +126,43 @@ function Thumb({ w }: { w: WorkRow }) {
   );
 }
 
-export default function WorksArchive({ initialWorks, loadError }: { initialWorks: WorkRow[]; loadError?: boolean }) {
+/** 併發上限的逐筆執行器，回傳與輸入同序的結果（供批次更新限流）。 */
+async function runLimited<T>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<void>,
+): Promise<PromiseSettledResult<void>[]> {
+  const results: PromiseSettledResult<void>[] = new Array(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      try {
+        await fn(items[idx]);
+        results[idx] = { status: "fulfilled", value: undefined };
+      } catch (e) {
+        results[idx] = { status: "rejected", reason: e };
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+export default function WorksArchive({
+  initialWorks,
+  loadError,
+  truncated,
+  totalCount,
+}: {
+  initialWorks: WorkRow[];
+  loadError?: boolean;
+  truncated?: boolean;
+  totalCount?: number;
+}) {
   const router = useRouter();
+  // 資料不完整（載入失敗或超過載入上限）→ 停用可能造成誤判的批次管理與完整匯出。
+  const incomplete = !!loadError || !!truncated;
   const [data, setData] = useState<WorkRow[]>(initialWorks);
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [view, setView] = useState("all");
@@ -299,7 +317,31 @@ export default function WorksArchive({ initialWorks, loadError }: { initialWorks
     return res.json();
   }
 
+  // R2：以伺服器資料為準重新載入（批次失敗後呼叫），避免樂觀狀態與資料庫不一致。
+  async function refetchFromServer() {
+    try {
+      const all: WorkRow[] = [];
+      let tot = 0;
+      for (let p = 1; p <= WORKS_MAX_PAGES; p++) {
+        const res = await fetch(`${API_URL}/api/admin/works?limit=${WORKS_PAGE_SIZE}&page=${p}`, {
+          headers: { "x-admin-key": getAdminKey() },
+          cache: "no-store",
+        });
+        if (!res.ok) return; // 取不到就維持現況，不覆寫
+        const d = await res.json();
+        const batch: ApiWork[] = Array.isArray(d.items) ? d.items : [];
+        all.push(...batch.map(mapApiWork));
+        tot = typeof d.total === "number" ? d.total : all.length;
+        if (batch.length < WORKS_PAGE_SIZE || all.length >= tot) break;
+      }
+      setData(all);
+    } catch {
+      /* 保留現況 */
+    }
+  }
+
   async function batchStatus(newStatus: Status) {
+    if (incomplete) return; // R4：資料不完整時不允許批次
     const ids = [...selected];
     if (!ids.length) return;
     const prevById = new Map(data.filter((w) => selected.has(w.id)).map((w) => [w.id, w.status] as const));
@@ -307,20 +349,23 @@ export default function WorksArchive({ initialWorks, loadError }: { initialWorks
     setData((d) => d.map((w) => (prevById.has(w.id) ? { ...w, status: newStatus } : w)));
     setSelected(new Set());
 
-    const results = await Promise.allSettled(ids.map((id) => putWork(id, { status: newStatus })));
+    const results = await runLimited(ids, BATCH_CONCURRENCY, (id) =>
+      putWork(id, { status: newStatus }).then(() => undefined),
+    );
     const okIds = new Set(ids.filter((_, i) => results[i].status === "fulfilled"));
     const failIds = ids.filter((_, i) => results[i].status === "rejected");
 
     if (failIds.length) {
-      // 僅把失敗的那幾筆還原回原狀態；成功的維持新狀態 → 畫面與資料庫一致。
+      // 先就地還原失敗的那幾筆，再向伺服器重新取得資料為準（R2），確保一致。
       setData((d) =>
         d.map((w) => (failIds.includes(w.id) && prevById.has(w.id) ? { ...w, status: prevById.get(w.id)! } : w)),
       );
       showToast(
         okIds.size
-          ? `已更新 ${okIds.size} 筆；${failIds.length} 筆失敗（已還原為原狀態）`
-          : `批次更新失敗（${failIds.length} 筆），已還原`,
+          ? `已更新 ${okIds.size} 筆；${failIds.length} 筆失敗（已重新同步伺服器資料）`
+          : `批次更新失敗（${failIds.length} 筆），已重新同步伺服器資料`,
       );
+      await refetchFromServer();
       return;
     }
 
@@ -331,14 +376,13 @@ export default function WorksArchive({ initialWorks, loadError }: { initialWorks
         const m = new Map(undoList.map((u) => [u.id, u.status] as const));
         return d.map((w) => (m.has(w.id) ? { ...w, status: m.get(w.id)! } : w));
       });
-      const undoRes = await Promise.allSettled(undoList.map((u) => putWork(u.id, { status: u.status })));
+      const undoRes = await runLimited(undoList, BATCH_CONCURRENCY, (u) =>
+        putWork(u.id, { status: u.status }).then(() => undefined),
+      );
       const undoFail = undoList.filter((_, i) => undoRes[i].status === "rejected");
       if (undoFail.length) {
-        // 還原也有失敗 → 把這幾筆恢復成「新狀態」以對齊伺服器，並提示。
-        setData((d) =>
-          d.map((w) => (undoFail.some((u) => u.id === w.id) ? { ...w, status: newStatus } : w)),
-        );
-        showToast(`還原時 ${undoFail.length} 筆失敗，請重新整理確認`);
+        showToast(`還原時 ${undoFail.length} 筆失敗，已重新同步伺服器資料`);
+        await refetchFromServer();
       }
     });
   }
@@ -361,6 +405,7 @@ export default function WorksArchive({ initialWorks, loadError }: { initialWorks
   }
 
   function exportCsv() {
+    if (incomplete) return; // R4：資料不完整時不做完整目錄匯出，避免匯出殘缺清單
     const head = ["Slug", "名稱", "分類", "材質", "狀態", "價格模式", "價格", "封面", "更新"];
     const esc = (v: unknown) => '"' + String(Array.isArray(v) ? v.join("、") : v ?? "").replace(/^[=+\-@]/, "'$&").replaceAll('"', '""') + '"';
     const body = rows.map((w) =>
@@ -510,7 +555,7 @@ export default function WorksArchive({ initialWorks, loadError }: { initialWorks
                 <p>讓每一件作品，有跡可循。以分類、材質與發佈狀態管理珠寶檔案。</p>
               </div>
               <div className="actions">
-                <button onClick={exportCsv}>
+                <button onClick={exportCsv} disabled={incomplete} title={incomplete ? "資料未完整載入，暫停用匯出" : undefined}>
                   <Icon n="download" />
                   匯出結果
                 </button>
@@ -528,6 +573,18 @@ export default function WorksArchive({ initialWorks, loadError }: { initialWorks
                   <span>後端連線或權限異常，下方清單可能不是最新或完整內容。請確認後端狀態後重新載入。</span>
                 </div>
                 <button onClick={() => { if (typeof window !== "undefined") window.location.reload(); }}>重新載入</button>
+              </div>
+            )}
+
+            {truncated && !loadError && (
+              <div className="loaderr warn" role="alert">
+                <div>
+                  <strong>作品數量超過單次載入上限</strong>
+                  <span>
+                    目前目錄約 {(totalCount ?? data.length).toLocaleString("zh-TW")} 筆，僅載入前{" "}
+                    {data.length.toLocaleString("zh-TW")} 筆（非完整目錄）。為避免誤判，批次管理與匯出已暫停用；萬筆級的伺服器端搜尋與分頁將另案處理。
+                  </span>
+                </div>
               </div>
             )}
 
@@ -709,10 +766,11 @@ export default function WorksArchive({ initialWorks, loadError }: { initialWorks
                 {selected.size > 0 && (
                   <div className="batch">
                     <strong>已選 {selected.size} 筆</strong>
-                    <button onClick={() => batchStatus("draft")}>設為草稿</button>
-                    <button onClick={() => batchStatus("published")}>設為發佈</button>
-                    <button onClick={() => batchStatus("archived")}>批次封存</button>
+                    <button onClick={() => batchStatus("draft")} disabled={incomplete}>設為草稿</button>
+                    <button onClick={() => batchStatus("published")} disabled={incomplete}>設為發佈</button>
+                    <button onClick={() => batchStatus("archived")} disabled={incomplete}>批次封存</button>
                     <button onClick={() => setSelected(new Set())}>取消選取</button>
+                    {incomplete && <span className="small muted">資料未完整載入，批次操作已暫停用</span>}
                   </div>
                 )}
 
@@ -954,7 +1012,6 @@ function QuickEditDrawer({
   const [categoryId, setCategoryId] = useState(work.categoryId);
   const [materialsText, setMaterialsText] = useState(work.materials.join("、"));
   const [status, setStatus] = useState<Status>(work.status);
-  const [priceType, setPriceType] = useState(work.priceType);
   const [isAvailable, setIsAvailable] = useState(work.isAvailable);
   const [isFeatured, setIsFeatured] = useState(work.isFeatured);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -969,10 +1026,8 @@ function QuickEditDrawer({
     return [{ id: work.categoryId, label: categoryLabel(work.categoryId) }, ...base];
   }, [work.categoryId]);
 
-  // 選了需要金額的價格模式，但該作品尚未設定金額 → 提示去完整編輯填寫。
-  const priceWarn =
-    (priceType === "fixed" && work.price == null) ||
-    (priceType === "range" && work.priceMin == null && work.priceMax == null);
+  // 價格模式需要金額卻未填 → 提示去完整編輯填寫（此處不可改價格模式）。
+  const priceWarn = priceIncomplete(work);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -990,7 +1045,6 @@ function QuickEditDrawer({
       categoryId,
       materials,
       status,
-      priceType,
       isAvailable,
       isFeatured,
     });
@@ -1047,7 +1101,7 @@ function QuickEditDrawer({
             </label>
             <label>
               價格模式
-              <select value={priceType} onChange={(e) => setPriceType(e.target.value as WorkRow["priceType"])}>
+              <select value={work.priceType} disabled aria-readonly="true">
                 {Object.entries(kindNames).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
@@ -1055,8 +1109,8 @@ function QuickEditDrawer({
                 ))}
               </select>
               <span className="fieldhint">
-                目前金額：{formatPrice(work)}
-                {priceWarn && "（此模式需在『完整編輯』填寫金額，否則前台不顯示價格）"}
+                價格模式與金額統一於「完整編輯」調整（目前：{kindNames[work.priceType]}，{formatPrice(work)}）
+                {priceWarn && "；此模式尚未設定金額，前台不會顯示價格"}
               </span>
             </label>
             <label>

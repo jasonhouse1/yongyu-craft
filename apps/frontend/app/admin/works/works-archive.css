@@ -215,6 +215,9 @@
 .yy-studio .loaderr strong{display:block;color:var(--red);font-weight:650;margin-bottom:2px}
 .yy-studio .loaderr span{font-size:12px;color:var(--muted)}
 .yy-studio .loaderr button{flex:none;border-color:var(--red);color:var(--red)}
+/* 載入不完整（超過上限）用琥珀色，與連線失敗的紅色區別 */
+.yy-studio .loaderr.warn{border-color:var(--amber)}
+.yy-studio .loaderr.warn strong{color:var(--amber)}
 /* 缺金額警示（價格規則） */
 .yy-studio .pricewarn{display:inline-block;margin-left:6px;font-size:9px;font-weight:650;color:var(--amber);background:var(--amberbg);border:1px solid var(--amber);border-radius:10px;padding:1px 6px;letter-spacing:.02em}
 /* 表單欄位說明 */
