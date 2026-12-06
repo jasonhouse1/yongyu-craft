@@ -1,5 +1,6 @@
 import { getWork } from "@/lib/api";
 import { categoryLabel } from "@/lib/categories";
+import { buildWorkMetadata } from "@/lib/workMetadata";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,45 +20,11 @@ export async function generateMetadata({
 }: {
   params: Promise<{ category: string; id: string }>;
 }): Promise<Metadata> {
-  const { id, category } = await params;
+  const { id } = await params;
+  // canonical 與分享圖規則集中在 buildWorkMetadata（純函式、可隔離測試）：
+  // 一律以查到的 work.categoryId/work.id 生成 canonical，不信任請求端 params。
   const work = await getWork(id).catch(() => null);
-  if (!work) {
-    return { title: "找不到作品" };
-  }
-
-  const title = work.subtitleZh ? `${work.titleZh}—${work.subtitleZh}` : work.titleZh;
-
-  const rawDesc = (work.descriptionZh || "").replace(/\s+/g, " ").trim();
-  const description =
-    rawDesc.length > 0
-      ? rawDesc.length > 150
-        ? `${rawDesc.slice(0, 150)}…`
-        : rawDesc
-      : `${categoryLabel(work.categoryId)}｜${work.materials.join("、") || "手工金工"}。永裕工藝手作珠寶。`;
-
-  const url = `/works/${category}/${id}`;
-  // 只用「真實上傳的封面」作分享預覽圖；沒有真圖時沿用全站預設，
-  // 避免以 AI 概念示意圖冒充實際販售珠寶的照片（集團鐵則）。
-  const hasRealCover = Boolean(work.coverImage);
-
-  return {
-    title,
-    description,
-    alternates: { canonical: url },
-    openGraph: {
-      type: "article",
-      title,
-      description,
-      url,
-      ...(hasRealCover ? { images: [{ url: work.coverImage, alt: work.titleZh }] } : {}),
-    },
-    twitter: {
-      card: hasRealCover ? "summary_large_image" : "summary",
-      title,
-      description,
-      ...(hasRealCover ? { images: [work.coverImage] } : {}),
-    },
-  };
+  return buildWorkMetadata(work);
 }
 
 export default async function WorkDetailPage({
