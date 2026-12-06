@@ -43,26 +43,25 @@ test('canonical 不受請求端 category 影響：以作品自身的 categoryId 
   assert.equal(m.alternates?.canonical, '/works/necklaces/w-9')
 })
 
-test('有核准真實封面（上傳路徑）→ 輸出分享圖、summary_large_image', () => {
-  const m = buildWorkMetadata(work({ coverImage: '/media/real-photo.webp' }))
-  assert.deepEqual(og(m).images, [{ url: '/media/real-photo.webp', alt: '流光戒指' }])
-  assert.equal(tw(m).card, 'summary_large_image')
-  assert.deepEqual(tw(m).images, ['/media/real-photo.webp'])
-})
-
-test('無封面 → 不輸出商品分享圖、退回 summary', () => {
-  const m = buildWorkMetadata(work({ coverImage: '' }))
-  assert.equal(og(m).images, undefined)
-  assert.equal(tw(m).card, 'summary')
-  assert.equal(tw(m).images, undefined)
-})
-
-test('封面其實是 AI 示意圖路徑 → 不得冒充實拍：不輸出商品圖、退回 summary', () => {
-  // /images/works/liuguang-ring.png 是已知的概念示意圖。
-  const m = buildWorkMetadata(work({ coverImage: '/images/works/liuguang-ring.png' }))
-  assert.equal(og(m).images, undefined)
-  assert.equal(tw(m).card, 'summary')
-})
+// 真實性鐵則：沒有 PO 核准攝影的 provenance 機制前，任何 coverImage 都不得輸出成分享圖。
+for (const [label, coverImage] of [
+  ['空封面', ''],
+  ['/media 上傳路徑（上傳≠已核准攝影）', '/media/real-photo.webp'],
+  ['已知 AI 示意圖相對路徑', '/images/works/liuguang-ring.png'],
+  ['示意圖的絕對 URL 形式（WEB-GPT 指出的繞過）', 'https://cdn.example.com/images/works/liuguang-ring.png'],
+  ['未知來源的絕對 URL', 'https://example.com/unknown.jpg'],
+] as const) {
+  test(`封面=${label} → 一律不輸出商品分享圖、Twitter 退回 summary`, () => {
+    const m = buildWorkMetadata(work({ coverImage }))
+    assert.equal(og(m).images, undefined, 'openGraph 不得含商品圖')
+    assert.equal(tw(m).card, 'summary')
+    assert.equal(tw(m).images, undefined, 'Twitter 不得含商品圖')
+    // 其餘 SEO 欄位仍保留。
+    assert.ok(m.title)
+    assert.ok(m.description)
+    assert.ok(m.alternates?.canonical)
+  })
+}
 
 test('標題：有副標題時以破折號串接，無副標題時只用主標', () => {
   assert.equal(buildWorkMetadata(work({ subtitleZh: '晨露' })).title, '流光戒指—晨露')

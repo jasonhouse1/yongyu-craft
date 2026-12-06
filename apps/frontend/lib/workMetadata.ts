@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { categoryLabel } from "./categories";
-import { isConceptStandIn } from "./standInImages";
 import type { WorkSnapshot } from "./api";
 
 /**
@@ -10,9 +9,11 @@ import type { WorkSnapshot } from "./api";
  * - canonical 一律用「查到的」work.categoryId/work.id（安全編碼），
  *   與站內詳情連結契約（/works/:categoryId/:id）一致；不使用請求端 params，
  *   因此錯誤 category 或以 slug 進站都指向同一個正確 canonical，不用外來 Host。
- * - 分享預覽圖只在「真實上傳封面」時輸出：coverImage 有值且不是已知 AI 示意圖。
- *   無已確認封面（空或示意圖）→ 不輸出商品圖、退回一般 summary 卡，
- *   避免以示意圖冒充實際販售珠寶（集團鐵則）。素材 provenance 另案、不新增 schema。
+ * - **預設不輸出商品分享圖**：只保留 title/description/canonical 與 summary 卡。
+ *   原因（集團鐵則）：目前沒有「PO 核准攝影」的 provenance 訊號——coverImage 可能是
+ *   AI 示意圖（含其絕對 URL 形式）、/media 上傳（上傳≠已核准攝影）或未知來源圖；
+ *   任何一種被輸出成 OG/Twitter 大圖，就等於以非實拍冒充實際販售珠寶。
+ *   在建立 PO 核准證據機制之前（不新增 schema、不建無證據白名單），一律不輸出商品圖。
  */
 export function buildWorkMetadata(work: WorkSnapshot | null): Metadata {
   if (!work) {
@@ -31,9 +32,7 @@ export function buildWorkMetadata(work: WorkSnapshot | null): Metadata {
 
   const canonical = `/works/${encodeURIComponent(work.categoryId)}/${encodeURIComponent(work.id)}`;
 
-  // coverImage 有值「且」不是已知示意圖，才視為可公開分享的真實封面。
-  const hasRealCover = Boolean(work.coverImage) && !isConceptStandIn(work.coverImage);
-
+  // 不輸出任何商品分享圖（見檔頭規則）：只給純文字 summary 卡。
   return {
     title,
     description,
@@ -43,13 +42,11 @@ export function buildWorkMetadata(work: WorkSnapshot | null): Metadata {
       title,
       description,
       url: canonical,
-      ...(hasRealCover ? { images: [{ url: work.coverImage, alt: work.titleZh }] } : {}),
     },
     twitter: {
-      card: hasRealCover ? "summary_large_image" : "summary",
+      card: "summary",
       title,
       description,
-      ...(hasRealCover ? { images: [work.coverImage] } : {}),
     },
   };
 }
