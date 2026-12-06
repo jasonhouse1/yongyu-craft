@@ -4,17 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { categoryLabel, CATEGORY_OPTIONS } from "@/lib/categories";
-import { mapApiWork, type ApiWork, type WorkRow, WORKS_PAGE_SIZE, WORKS_MAX_PAGES } from "./work-mapping";
+import { loadAllWorks, type LoadResult, type WorkRow } from "./work-mapping";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 const BATCH_CONCURRENCY = 4; // 限制同時發出的更新請求數，避免瞬間打爆後端
 
 type Status = WorkRow["status"];
 type Filters = { q: string; cat: string; mat: string; state: string; photo: string };
-type RefetchResult =
-  | { status: "complete"; works: WorkRow[]; total: number }
-  | { status: "incomplete"; works: WorkRow[]; total: number }
-  | { status: "failed" };
 
 const statusNames: Record<Status, string> = { published: "已發佈", draft: "草稿", archived: "已封存" };
 const kindNames: Record<WorkRow["priceType"], string> = { fixed: "固定價格", range: "價格區間", inquiry: "詢價制" };
@@ -327,47 +323,20 @@ export default function WorksArchive({
     return res.json();
   }
 
-  // R2/A：以伺服器資料為準重新載入，回傳明確完整度（完整/不完整/失敗），不只是靜默覆寫。
-  async function refetchFromServer(): Promise<RefetchResult> {
-    try {
-      const all: WorkRow[] = [];
-      const seen = new Set<string>();
-      let tot = 0;
-      let dupes = false;
-      let reachedEnd = false;
-      for (let p = 1; p <= WORKS_MAX_PAGES; p++) {
-        const res = await fetch(`${API_URL}/api/admin/works?limit=${WORKS_PAGE_SIZE}&page=${p}`, {
-          headers: { "x-admin-key": getAdminKey() },
-          cache: "no-store",
-        });
-        if (!res.ok) return { status: "failed" };
-        const d = await res.json();
-        const batch: ApiWork[] = Array.isArray(d.items) ? d.items : [];
-        for (const raw of batch) {
-          const w = mapApiWork(raw);
-          if (!w.id) continue;
-          if (seen.has(w.id)) {
-            dupes = true; // 跨頁重複 ID＝目錄在變動，分頁不可靠 → 視為不完整
-            continue;
-          }
-          seen.add(w.id);
-          all.push(w);
-        }
-        tot = typeof d.total === "number" ? d.total : all.length;
-        if (batch.length < WORKS_PAGE_SIZE || all.length >= tot) {
-          reachedEnd = true;
-          break;
-        }
-      }
-      const complete = reachedEnd && all.length >= tot && !dupes;
-      return { status: complete ? "complete" : "incomplete", works: all, total: tot };
-    } catch {
-      return { status: "failed" };
-    }
+  // R2/A：以伺服器資料為準重新載入，與初始載入共用同一個 fail-closed 載入器（loadAllWorks）。
+  async function refetchFromServer(): Promise<LoadResult> {
+    return loadAllWorks(async (page, limit) => {
+      const res = await fetch(`${API_URL}/api/admin/works?limit=${limit}&page=${page}`, {
+        headers: { "x-admin-key": getAdminKey() },
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    });
   }
 
   // 套用重讀結果：更新清單與完整度狀態；只有「完整成功」才回 true（才可宣稱已同步）。
-  function applyRefetch(r: RefetchResult): boolean {
+  function applyRefetch(r: LoadResult): boolean {
     if (r.status === "failed") {
       setDataState("error"); // 無法確認 → 鎖批次/匯出並提供重試
       return false;
@@ -459,7 +428,8 @@ export default function WorksArchive({
   }
 
   function exportCsv() {
-    if (incomplete) return; // R4：資料不完整時不做完整目錄匯出，避免匯出殘缺清單
+    // R4：資料不完整時不做完整目錄匯出；寫入進行中亦不匯出（避免取得尚未確認的樂觀狀態）。
+    if (incomplete || opBusy.current) return;
     const head = ["Slug", "名稱", "分類", "材質", "狀態", "價格模式", "價格", "封面", "更新"];
     const esc = (v: unknown) => '"' + String(Array.isArray(v) ? v.join("、") : v ?? "").replace(/^[=+\-@]/, "'$&").replaceAll('"', '""') + '"';
     const body = rows.map((w) =>
@@ -633,10 +603,10 @@ export default function WorksArchive({
             {dataState === "truncated" && (
               <div className="loaderr warn" role="alert">
                 <div>
-                  <strong>作品數量超過單次載入上限</strong>
+                  <strong>無法確認作品清單為完整</strong>
                   <span>
-                    目前目錄約 {catalogTotal.toLocaleString("zh-TW")} 筆，僅載入前{" "}
-                    {data.length.toLocaleString("zh-TW")} 筆（非完整目錄）。為避免誤判，批次管理與匯出已暫停用；萬筆級的伺服器端搜尋與分頁將另案處理。
+                    目前目錄約 {catalogTotal.toLocaleString("zh-TW")} 筆，已載入{" "}
+                    {data.length.toLocaleString("zh-TW")} 筆，但無法確認為完整清單（可能超過載入上限，或分頁期間資料變動）。為避免誤判，批次管理與匯出已暫停用。萬筆級的伺服器端搜尋與分頁將另案處理。
                   </span>
                 </div>
                 <button onClick={() => { if (typeof window !== "undefined") window.location.reload(); }}>重新載入</button>
