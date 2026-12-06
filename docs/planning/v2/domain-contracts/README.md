@@ -44,15 +44,17 @@
 
 > 🟢 READY＝可供跨模組依賴；🟡 DRAFT＝審查中；🔴 BLOCKED＝有硬阻擋。
 
-## ✅ 已開放 contract-first 接入（本包 R2 判定，即刻生效）
+## ⚠ PROVISIONAL 隔離接入（依 WEB-GPT R2-B 裁決；**非 C0 凍結、無任一契約 READY**）
 
-**K04 金額/計量/時間、K05 API(slice)、K03 狀態機(核心路徑)** 契約已穩定，**即日起開放其他路線以 contract-first 方式接入**（對本契約 + `fixtures/` 開發與 contract test）。
-- 接入 = **不動共享 `schema.prisma` / 不建 migration / 不碰正式 DB / 不改既有 API**，完全在護欄內。
-- 範例：[`fixtures/consumer-integration.example.mjs`](./fixtures/)（B 會員 / G 報表 / C 銷售 四個可跑接入斷言，`node --test` 4/4 PASS）。
-- **C0 凍結（定稿）與真正落地 FK/migration** 仍是 PO + 主審閘門 + H（#43 後串行）；開放接入只讓各路線先行開工、不等凍結，契約若變更走升版 + 影響清單（K05 §7）。
-- K06 原則可一併接入（預設拒絕/禁 email/遮罩/負例）；**連結合併（P04）待 PO**。K02 媒體（F1）、K07 事件名稱有硬阻擋，**暫不接入**。
+WEB-GPT R2-B（AI 技術主審，非 PO 合併批准）裁定下列**限定範圍**可作隔離/可替換開發，須標 **PROVISIONAL + 變更影響**，固定版本、可回退：
+- **K04**：Decimal 字串、幣別/單位、UTC/Taipei 的**隔離顯示與測試**可用；**付款公式/捨入/資金操作未 READY**。
+- **K05(slice)**：B/G/C 以目前版本作**可替換 mock、UI/DTO 草案、負例**；**非穩定 provider 契約**，生成 client/凍結待 A5+H-03。
+- **K03(核心)**：**流程 UI/狀態示意、純規則/測試草案**；接受/扣料/付款的可靠業務交易規格**未 READY**。
+- **K06**：預設拒絕/禁 email/欄位白名單**原則**可用；實際連結/角色/授權驗證**未 READY**。
+- **K02**：核心形狀**候選可參考**，媒體 F1/資料來源/遷移待定；**K07** 僅候選 mock。
 
-> 下列狀態表為閘門凍結用途；開放接入不等於 C0 凍結。
+接入 = **不動共享 `schema.prisma` / 不建 migration / 不碰正式 DB / 不改既有 API**，契約變更走升版 + 影響清單（K05 §7）。
+範例 [`fixtures/consumer-integration.example.mjs`](./fixtures/) 四例均標可替換 mock。**正式 C0 未通過；升 READY / 落地 FK/migration 仍待 PO + 主審 + H（#43 後串行）。** #56/#58/#59 認領由 LOCAL GPT 確認，不得冒稱各組已開工。
 
 ## R1 主審補修對照（WEB-GPT R1 → 本輪）
 
@@ -68,13 +70,25 @@
 | P1-8 完整狀態轉換表 | K03 §1-§6 actor/前置/禁止/結果/事件/補償；fixtures 全鏈 + 結構化 expect |
 | P1-9 驗收非零驗證器 | `fixtures/validate.test.mjs`（10/10 PASS）、本 §驗收矩陣 |
 
-## 驗收（P1-9）
+## R2 主審補修對照（WEB-GPT R2-A1~A7 → 本輪）
 
-- 命令：`node --test docs/planning/v2/domain-contracts/fixtures/validate.test.mjs`
-- 結果：**10 tests / 10 pass / 0 fail**（實算物料守恆、付款公式、冪等/授權/事件結構、OpenAPI 形狀）。
-- JSON 可解析：PASS。
-- **NOT_RUN**（依設計，H migration + 真環境後才跑）：實際 DB/API/競態、孤兒資料盤點、真實併發鎖。
-- 界限：validator 只證**契約自洽與 fixture 數值自洽**，不證正式實作；合成資料不進正式 runtime。
+| R2 項 | 補修 |
+|---|---|
+| A1 付款/精度 | K04 退款上限去重複（可退現金餘額、分幣別/原款）、writeoff=none 非現金、§3 排除 writeoff、顯示=儲存；`toScaled` 精度超限**拒絕**；`paymentState` 校驗 scale/正數/幣別/kind-direction/refPaymentId/退款上限；consumer G 範例排除 writeoff |
+| A2 報價/舊單 | K03 接受守衛＝sent+未過期+active+同Quote+尚無單；**已接受不可變**（撤銷走 Order 取消、不 revoke/supersede accepted）；`Order.quoteId` unique + 複合 FK；§7 舊 paid 不臆測、改 `pending_manual`；補償中間狀態納 enum |
+| A3 庫存/工單 | `runLedger` 重寫：嚴格 XOR、正量、reservationId 綁定、來源追蹤、issue≤剩餘、單位一致；無來源退料/負量/無預留領料全拒（負對照） |
+| A4 權限 | `decideAuthz` 以 session(authenticated+verified+active+principal) 推導、**不信任 flag/email**；guest 假 flag/換信箱同 email/未驗證/撤銷/父子/跨客 全拒；K06 註明 verified_email+self_confirm 不足需個案核准 |
+| A5 機讀契約 | OpenAPI 縮到**實際 4 路徑** + `x-coverage` 已/未涵蓋清單；補必填 path 參數、PaymentCreate/Payment 輸入輸出分離、`additionalProperties:false`、ReserveRequest `oneOf` XOR、reserve 回 reservationId；冪等存鍵 scope + TTL 到期金錢/庫存不可重做 |
+| A6 跨 owner | K02 FK 表補 Inquiry.customerId/goldSnapshotId/Reservation XOR/Delivery/ServiceCase/Certificate.originDocId + 歷史禁 cascade；K07 inbox 同 tx/lease fencing/sequence scope/跨聚合不保證全局/對外非 exactly-once（標 BLOCKED） |
+| A7 驗收 | 反例納負對照（對錯誤輸入斷言拒絕、不硬編 expected）；README/PR/readiness/bus 同步實際接入狀態與測試數、固定 head、NOT_RUN |
+
+## 驗收（R2 後；固定 head、含反例負對照）
+
+- 命令：`node --test docs/planning/v2/domain-contracts/fixtures/*.mjs`
+- 結果：**19 tests / 19 pass / 0 fail** ＝ validator 15（含 R2 主審反例的**負對照**：無來源退料/負量/無預留領料/雙空雙有/單位不符/issue 超量/refund direction=in/0元/精度超限/幣別不符/退款超額/guest 假 flag/draft·expired·superseded 接受——**全部斷言拒絕**）+ consumer 接入範例 4。
+- JSON（fixtures + OpenAPI）可解析：PASS。
+- **界限（不冒稱）**：這**不是**真實 HTTP/DB/併發/安全驗證；循序模擬 ≠ 真併發。**NOT_RUN**：實際 DB/API/race/security、孤兒盤點（待 H + 真環境、#43 硬門）。
+- validator 以**嚴格參考函式**實算並對錯誤輸入拒絕，測試不硬編 expected。
 
 ## 需跨 owner 共審/共凍事項（升 READY 前置）
 

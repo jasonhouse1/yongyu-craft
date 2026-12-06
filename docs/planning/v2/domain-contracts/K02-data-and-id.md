@@ -93,8 +93,16 @@ erDiagram
 | Order.acceptedQuoteVersionId | →QuoteVersion | ✅ | ✅ | RESTRICT | — |
 | Order.inquiryId（既有 scalar） | →Inquiry | ✅ | — | SET NULL | **盤孤兒後**才加約束 |
 | OrderLine.orderId | →Order | ❌ | — | CASCADE | — |
-| Payment.orderId | →Order | ❌ | — | RESTRICT | — |
+| Payment.orderId | →Order | ❌ | — | RESTRICT | 歷史單據**禁 cascade 刪除** |
 | Payment.refPaymentId | →Payment | ✅ | — | RESTRICT | — |
+| **Order.quoteId** | →Quote | ✅(legacy/manual) | **✅（一 Quote 一單）** | RESTRICT | 既有 Order 回填前可空 |
+| **(Order.quoteId,acceptedQuoteVersionId)** | 複合→QuoteVersion(quoteId,id) | — | — | RESTRICT | 保 active/accepted 版本屬同 Quote |
+| **Inquiry.customerId** | →Customer | ✅ | — | SET NULL | **人工/證據回填**，不以 email |
+| **QuoteVersion.goldSnapshotId** | →GoldPriceObservation | ✅ | — | RESTRICT | 取樣時點待 P02 |
+| **Reservation.itemId / lotId** | →Item/Lot | 各✅ | — | RESTRICT | **CHECK exactly-one(XOR)** |
+| **Delivery.orderId** | →Order | ❌ | — | RESTRICT | 歷史單據禁 cascade |
+| **ServiceCase.orderId / inventoryItemId** | →Order/Item | 各✅ | — | RESTRICT | 售後政策待 P05 |
+| **Certificate.originDocId** | →MediaAsset | ✅ | — | RESTRICT | F1 媒體方案定後落地 |
 | WorkOrder.orderLineId | →OrderLine | ❌ | `([orderLineId,fulfillmentSegment])` | RESTRICT | — |
 | Reservation.workOrderId | →WorkOrder | ❌ | — | CASCADE | — |
 | StockMovement.itemId / lotId | →Item/Lot | 各✅ | — | RESTRICT | `CHECK exactly-one` |

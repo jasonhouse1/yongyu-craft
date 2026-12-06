@@ -8,14 +8,17 @@ type: notice
 status: open
 ---
 
-# V2.0 K02–K07：K04 / K05(slice) / K03(核心) 開放 contract-first 接入
+# V2.0 K02–K07：PROVISIONAL 隔離接入（依 WEB-GPT R2-B；非 C0 凍結）
 
-R2 深度審查後（PR #60，head `6537083`），下列契約已穩定，**即日起開放其他路線 contract-first 接入**：
+> **更新（R2 後）**：WEB-GPT 獨立 R2 主審裁定 **正式 C0 未通過、無任一契約 READY**；僅限定 PROVISIONAL 範圍可隔離/可替換開發。本訊息狀態同步如下（取代先前「開放接入」措辭）。
 
-- **K04** 金額/計量/時間、**K05** API 縱切片、**K03** 狀態機核心路徑（接受→訂單→付款→工單→預留/領退料）。
-- 接入方式：對契約 + `fixtures/` 開發與 contract test，mock provider 回傳 fixtures；見 `fixtures/consumer-integration.example.mjs`（B/G/C 示範，可跑）。
-- 邊界：**不動共享 schema / 不建 migration / 不碰正式 DB / 不改既有 API**。契約變更走升版 + 影響清單。
-- **C0 凍結定稿與真正落地 FK/migration** 仍是 PO + 主審閘門 + H（#43 後串行）。
+R2-B PROVISIONAL 範圍（須標 PROVISIONAL + 變更影響、固定版本、可回退）：
+- **K04**：Decimal 字串/幣別/單位/UTC-Taipei 的**隔離顯示與測試**；付款公式/資金操作**未 READY**。
+- **K05(slice)**：B/G/C 作**可替換 mock + UI/DTO 草案 + 負例**；非穩定 provider 契約。
+- **K03(核心)**：**流程 UI/規則草案**；可靠業務交易規格未 READY。
+- **K06**：預設拒絕/禁 email/白名單**原則**；實際授權驗證未 READY。
+- 接入邊界：**不動共享 schema / 不建 migration / 不碰正式 DB / 不改既有 API**；契約變更走升版 + 影響清單。
+- **C0 凍結與落地 FK/migration** 仍是 PO + 主審閘門 + H（#43 後串行）。**#56/#58/#59 認領待 LOCAL GPT 確認，不得冒稱已開工。**
 
 ## 暫不接入（有硬阻擋）
 - **K02 媒體關聯**：F1 polymorphic 偽 FK，待 F 選 per-type join vs 應用層完整性。

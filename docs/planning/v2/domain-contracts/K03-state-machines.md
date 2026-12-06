@@ -16,11 +16,14 @@
 | from→to | actor | 前置 | 禁止 | 結果/事件 | 補償 |
 |---|---|---|---|---|---|
 | draft→sent | staff | 版本完整 | — | status=sent / `QuoteSent` | — |
-| sent→accepted | 客戶(或 staff 代記+稽核) | sent 且未過期未被取代；Quote 無已接受版本 | 重複接受、接受非 active、接受已過期/superseded/revoked | **原子交易**：建 Order+OrderLine+寫 outbox；`QuoteAccepted`+`OrderCreated` | 交易失敗整筆 rollback，不留半 Order |
+| sent→accepted | 已認證且授權之本人(或 staff 代記+稽核) | **status=sent 且 未過期 且 ＝quote.activeVersionId 且 版本.quoteId＝quote.id 且 quote 尚無 Order** | 接受 draft/accepted/superseded/revoked/expired、接受非 active、跨 Quote、Quote 已有單 | **原子交易**：建 Order+OrderLine+寫 outbox；`QuoteAccepted`+`OrderCreated` | 交易失敗整筆 rollback，不留半 Order |
 | sent→rejected | 客戶/staff | sent | — | `QuoteRejected` | — |
-| sent→expired | 系統 | validUntl 到期（**未設則不自動過期**，R3） | — | `QuoteExpired` | — |
-| sent/accepted→revoked | staff（規則待 P02） | — | 已出貨/已交付後撤銷 | `QuoteRevoked` | 若已建 Order 須走 Order 取消補償 |
-| any active→superseded | staff | 送新版 | — | 舊版 superseded、新版 active | — |
+| sent→expired | 系統 | validUntil 到期（**未設則不自動過期**，R3） | — | `QuoteExpired` | — |
+| **sent→revoked** | staff（規則待 P02） | **僅 sent（未接受）** | 撤銷 draft/已接受版本 | `QuoteRevoked` | — |
+| any 未接受 active→superseded | staff | 送新版 | **不得取代已 accepted 版本** | 舊版 superseded、新版 active | — |
+
+> **已接受不可變（去 R2 矛盾）**：`accepted` 版本**不可**轉 revoked/superseded——那會抹去已接受歷史。要反悔＝對已建立的 **Order 走取消/變更補償流程**（§2），`accepted` 版本本身與其 Order 永久留存。`revoke`/`supersede` 只作用於**尚未接受**的 active 版本。
+> **DB 級約束（非僅查詢）**：`Order.quoteId` **unique**（一 Quote 僅一初始 Order）；`activeVersionId` 以**複合 FK `(quoteId, activeVersionId) → QuoteVersion(quoteId, id)`** 保證 active 版本屬於同一 Quote。
 
 **併發/重送拒絕案例**（fixture 必含）：同 Quote 不同版本併發接受→僅一成功；同 idempotencyKey 同 payload→回同一 Order(200)；同 key 不同 payload→409；不同 key 不同版本→第二筆被「Quote 已有 Order」擋（409）。
 
@@ -115,12 +118,13 @@ any(非 delivered) → cancelled (隨 Order 取消; 補償釋放預留/領料)
 
 | 舊值 | OrderLifecycle | PaymentState | 備註 |
 |---|---|---|---|
-| pending | confirmed（保守） | unpaid | 原值存 `legacyStatus`；是否 draft 待人工核 |
-| paid | **標 `legacy_paid`（人工核）** | paid_in_full（待 Payment 回填） | **不自動推論**已開工/交付 |
+| pending | **unknown→人工核** | **unknown**（不假設 unpaid） | 原值存 `legacyStatus`；不臆測 |
+| paid | **unknown→人工核** | **unknown**（**不自動 paid_in_full**） | **不臆測**已收款/已開工/交付；需 Payment 實據才轉 |
 | cancelled | cancelled | 依實際 | — |
-| refunded | cancelled/completed（人工核） | partially_refunded/refunded（待回填） | **不推論全額退款** |
+| refunded | **unknown→人工核** | **unknown** | **不推論全額退款** |
 
-- 遷移：保留 `legacyStatus` 原值；新欄位由映射 + 人工校正；未知標 `pending_manual`，**不捏造款項或歷史**。
+- 遷移鐵則：保留 `legacyStatus` 原值；新欄位一律先標 **`pending_manual`**，由實據 + 人工校正產生；**不以舊狀態創造付款或歷史**（R2-A2）。
+- **補償中間狀態納入一致 enum**：`cancel_pending`、`release_pending` 是 OrderLifecycle/WorkOrder 的**正式狀態**（非註記），補償未完成**不得**先進終態（completed/cancelled）；補償全數成功才落終態，失敗則停在 `*_pending` + 告警 + 人工。
 
 ## 8. 併發與補償（跨模組）
 

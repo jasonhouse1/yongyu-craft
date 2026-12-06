@@ -25,10 +25,11 @@
 ## 4. 冪等與併發（P1-6）
 
 - 寫入冪等鍵 `Idempotency-Key` header **或**業務唯一鍵（如 accept 用 `acceptedQuoteVersionId`、reserve 用 `reservationId`）。
-- **scope ＝ principal(actor) + operation + resource**；伺服器存 `(scope, requestHash)`：
-  - 同 scope 同 `requestHash`（canonical request body hash）→ 回**同一結果**（200），不重複副作用。
-  - 同 scope 不同 `requestHash` → **409 CONFLICT**（同鍵不同 payload）。
-  - 冪等記錄有 **TTL**（如 24h）；逾期回收。
+- **存鍵 scope ＝ (principal, operation, resource, idempotencyKey)**；`requestHash`（canonical body hash）**另存**比對：
+  - 同存鍵同 `requestHash` → 回**同一結果**（200），不重複副作用。
+  - 同存鍵不同 `requestHash` → **409**（同鍵不同 payload）。
+  - 不同 principal / 不同 resource 的相同 idempotencyKey **互不相干**（不得跨主體命中）。
+- **TTL 24h 僅限「安全重送」**；**持久金錢/庫存操作**另有**業務級唯一鍵**（如 `Order.quoteId` unique、`Payment` 業務鍵、`reservationId`），**TTL 到期後也不得重做**（冪等窗過期 ≠ 可重複扣款/扣料）。
 - **每次重送仍重新驗權**（不因命中冪等而跳過 authz）。
 - 交易原子寫入：副作用與冪等記錄同一 tx。
 - 樂觀鎖：可變資源帶 `version`/`updatedAt`，衝突 409 要求重取。

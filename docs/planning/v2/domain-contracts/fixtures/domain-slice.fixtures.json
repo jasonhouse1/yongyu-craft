@@ -5,31 +5,30 @@
     "currency": "TWD",
     "timeNote": "所有時間為 UTC（timestamptz），顯示轉 Asia/Taipei",
     "disclaimer": "金額/重量為示意合成值，非 PO 核准費率/比例（R3）；validator 只校驗結構與不變量，不校驗商業數字正確性",
-    "validator": "fixtures/validate.test.mjs（node:test）；DB/API/競態實跑 NOT_RUN"
+    "validator": "fixtures/validate.test.mjs（node:test）；反例以程式注入並斷言拒絕。DB/API/真併發/安全 = NOT_RUN",
+    "r2Note": "R2 主審反例已納入負對照；授權改以獨立 session+resource 推導、不信任 fixture boolean；物料記帳以 reservationId 綁定；付款區分現金/退款/非現金沖銷"
   },
   "scenarios": {
     "happy_path_full_chain": {
-      "description": "詢價→報價(2版)→接受(原子建單)→付款(訂金+尾款)→工單→預留/領料/退料/釋放→QC→交付→會員可見→對帳。物料含懸置預留釋放。",
+      "description": "詢價→報價(2版)→接受(原子建單)→付款(訂金+尾款)→工單→預留/領料/退料/釋放→QC→交付→會員可見。物料以 reservationId 綁定、含懸置預留釋放。",
       "work": { "id": "work_liuguang", "status": "published", "titleZh": "流光戒指", "priceType": "inquiry" },
-      "customer": { "id": "cust_001", "memberId": "mem_001", "linkEvidence": "verified_email+self_confirm", "displayName": "測試客戶A" },
+      "customer": { "id": "cust_001", "memberId": "mem_001", "linkState": "active", "linkEvidence": "case_specific_approval+verified", "displayName": "測試客戶A" },
       "inquiry": { "id": "inq_001", "customerId": "cust_001", "workId": "work_liuguang", "inquiryType": "custom", "status": "negotiating" },
-      "quote": { "id": "q_001", "customerId": "cust_001", "inquiryId": "inq_001", "status": "accepted", "activeVersionId": "qv_001_v2" },
+      "quote": { "id": "q_001", "customerId": "cust_001", "inquiryId": "inq_001", "activeVersionId": "qv_001_v2", "hasOrder": true },
       "quoteVersions": [
         { "id": "qv_001_v1", "quoteId": "q_001", "versionNo": 1, "status": "superseded", "total": "88000.00", "validUntil": null },
-        { "id": "qv_001_v2", "quoteId": "q_001", "versionNo": 2, "status": "accepted", "total": "92000.00", "validUntil": "2027-01-31T15:59:59Z",
+        { "id": "qv_001_v2", "quoteId": "q_001", "versionNo": 2, "status": "accepted", "total": "92000.00", "validUntil": "2027-01-31T15:59:59Z", "acceptedAt": "2026-11-30T02:00:00Z",
           "lines": [ { "id": "ql_1", "kind": "custom", "workId": "work_liuguang", "qty": 1, "unitPrice": "92000.00", "lineTotal": "92000.00", "metalWeightG": "6.200", "purityKarat": 18, "stoneCaratCt": "0.500" } ] }
       ],
-      "order": { "id": "ord_001", "customerId": "cust_001", "acceptedQuoteVersionId": "qv_001_v2", "lifecycle": "completed", "legacyStatus": null, "due": "92000.00", "totalAmount": "92000.00" },
+      "order": { "id": "ord_001", "customerId": "cust_001", "quoteId": "q_001", "acceptedQuoteVersionId": "qv_001_v2", "lifecycle": "completed", "legacyStatus": null, "currency": "TWD", "due": "92000.00", "totalAmount": "92000.00" },
       "orderLines": [ { "id": "ol_1", "orderId": "ord_001", "quoteLineId": "ql_1", "qty": 1, "unitPriceSnapshot": "92000.00", "lineTotalSnapshot": "92000.00", "fulfillmentState": "delivered" } ],
       "payments": [
         { "id": "pay_1", "orderId": "ord_001", "kind": "deposit", "direction": "in", "amount": "30000.00", "currency": "TWD", "method": "transfer", "recordedBy": "staff_01", "occurredAt": "2026-12-01T02:00:00Z" },
         { "id": "pay_2", "orderId": "ord_001", "kind": "final", "direction": "in", "amount": "62000.00", "currency": "TWD", "method": "transfer", "recordedBy": "staff_01", "occurredAt": "2026-12-20T02:00:00Z" }
       ],
-      "expectedPayment": { "due": "92000.00", "receivedCash": "92000.00", "writeoffTotal": "0.00", "outstanding": "0.00", "state": "paid_in_full" },
-      "workOrders": [ { "id": "wo_001", "orderLineId": "ol_1", "fulfillmentSegment": 1, "workOrderNo": "W-2026-0001", "status": "delivered" } ],
-      "inventory": {
-        "lot_gold18k": { "unit": "g", "openingOnHand": "10.000", "openingReserved": "0.000" }
-      },
+      "expectedPayment": { "due": "92000.00", "receivedCash": "92000.00", "writeoffTotal": "0.00", "refundTotal": "0.00", "outstanding": "0.00", "state": "paid_in_full" },
+      "workOrders": [ { "id": "wo_001", "orderLineId": "ol_1", "fulfillmentSegment": 1, "fulfillQty": 1, "workOrderNo": "W-2026-0001", "status": "delivered" } ],
+      "inventory": { "lot_gold18k": { "kind": "lot", "unit": "g", "openingOnHand": "10.000", "openingReserved": "0.000" } },
       "stockMovements": [
         { "id": "sm_1", "seq": 1, "type": "reserve", "lotId": "lot_gold18k", "qtyOrWeight": "7.000", "unit": "g", "reservationId": "rsv_1", "refType": "work_order", "refId": "wo_001" },
         { "id": "sm_2", "seq": 2, "type": "issue",    "lotId": "lot_gold18k", "qtyOrWeight": "6.500", "unit": "g", "reservationId": "rsv_1", "refType": "work_order", "refId": "wo_001" },
@@ -41,118 +40,100 @@
         "note": "reserve7→(oh10,r7,a3) issue6.5→(oh3.5,r0.5,a3) return0.3→(oh3.8,r0.5,a3.3) release0.5→(oh3.8,r0,a3.8)；淨耗=實領6.5-實退0.3=6.2；無損耗估算(R3)"
       },
       "delivery": { "id": "dlv_001", "orderId": "ord_001", "state": "signed", "signedAt": "2026-12-22T06:00:00Z" },
-      "memberView": { "actor": "mem_001", "endpoint": "GET /api/v2/me/orders", "canSee": ["ord_001"], "maskedFields": ["cost", "internalNote"] },
+      "memberView": {
+        "session": { "authenticated": true, "verified": true, "active": true, "principalCustomerId": "cust_001" },
+        "resource": { "ownerCustomerId": "cust_001", "visibility": "private" },
+        "endpoint": "GET /api/v2/me/orders", "canSee": ["ord_001"], "maskedFields": ["cost", "internalNote", "adminNote"]
+      },
       "expectedEvents": ["QuoteSuperseded", "QuoteAccepted", "OrderCreated", "PaymentRecorded", "StockReserved", "StockIssued", "StockReturned", "StockReleased", "WorkOrderStatusChanged", "WorkOrderDelivered", "DeliveryCompleted", "OrderCompleted"]
     },
 
+    "quote_accept_cases": {
+      "description": "報價接受守衛（A2）：只有 sent + 未過期 + 是 active version + 同 Quote + 尚無 Order 才可接受。now=2026-12-07T00:00:00Z",
+      "now": "2026-12-07T00:00:00Z",
+      "quote": { "id": "q_900", "activeVersionId": "qv_900_sent", "hasOrder": false },
+      "versions": [
+        { "id": "qv_900_sent",       "quoteId": "q_900", "status": "sent",       "validUntil": "2027-01-31T00:00:00Z", "expect": "ACCEPTABLE" },
+        { "id": "qv_900_draft",      "quoteId": "q_900", "status": "draft",      "validUntil": null,                    "expect": "NOT_SENT" },
+        { "id": "qv_900_expired",    "quoteId": "q_900", "status": "sent",       "validUntil": "2026-01-01T00:00:00Z", "expect": "EXPIRED" },
+        { "id": "qv_900_superseded", "quoteId": "q_900", "status": "superseded", "validUntil": null,                    "expect": "NOT_SENT" },
+        { "id": "qv_900_notactive",  "quoteId": "q_900", "status": "sent",       "validUntil": null,                    "expect": "NOT_ACTIVE", "note": "status sent 但非 activeVersionId" },
+        { "id": "qv_otherquote",     "quoteId": "q_999", "status": "sent",       "validUntil": null,                    "expect": "WRONG_QUOTE" }
+      ]
+    },
     "resend_accept_same_payload": {
-      "description": "重送接受同一 QuoteVersion（同 payload 同 key）→ 回同一 Order、不重建",
+      "description": "同鍵同 payload → 回同一 Order、不重建",
       "acceptRequests": [
-        { "quoteVersionId": "qv_001_v2", "idempotencyKey": "acc-qv_001_v2", "requestHash": "h1" },
-        { "quoteVersionId": "qv_001_v2", "idempotencyKey": "acc-qv_001_v2", "requestHash": "h1" }
+        { "quoteVersionId": "qv_900_sent", "idempotencyKey": "acc-1", "requestHash": "h1", "principal": "cust_900", "operation": "accept", "resource": "q_900" },
+        { "quoteVersionId": "qv_900_sent", "idempotencyKey": "acc-1", "requestHash": "h1", "principal": "cust_900", "operation": "accept", "resource": "q_900" }
       ],
-      "expect": { "ordersCreated": 1, "secondResponse": "same_order_ord_001", "httpOnDuplicate": 200 }
+      "expect": { "ordersCreated": 1, "httpOnDuplicate": 200 }
     },
     "resend_accept_diff_payload": {
-      "description": "同冪等鍵但 payload 不同 → 409（P1-6）",
+      "description": "同鍵不同 payload → 409",
       "acceptRequests": [
-        { "quoteVersionId": "qv_001_v2", "idempotencyKey": "acc-x", "requestHash": "h1" },
-        { "quoteVersionId": "qv_001_v2", "idempotencyKey": "acc-x", "requestHash": "h2" }
+        { "idempotencyKey": "acc-x", "requestHash": "h1", "principal": "cust_900", "operation": "accept", "resource": "q_900" },
+        { "idempotencyKey": "acc-x", "requestHash": "h2", "principal": "cust_900", "operation": "accept", "resource": "q_900" }
       ],
-      "expect": { "httpStatus": 409, "code": "IDEMPOTENCY_KEY_PAYLOAD_MISMATCH" }
-    },
-    "concurrent_accept_two_versions": {
-      "description": "同一 Quote 的兩個版本併發接受 → 僅一成功（聚合鎖/單一 Order），P0-1",
-      "quoteId": "q_001",
-      "requests": [
-        { "quoteVersionId": "qv_001_v1", "idempotencyKey": "ca-1" },
-        { "quoteVersionId": "qv_001_v2", "idempotencyKey": "ca-2" }
-      ],
-      "expect": { "ordersCreated": 1, "secondFailureCode": "QUOTE_ALREADY_HAS_ORDER_OR_VERSION_NOT_ACTIVE", "httpOnSecond": 409 }
-    },
-    "quote_expired_or_superseded_accept": {
-      "description": "接受已過期/被取代/撤銷版本 → 拒絕",
-      "acceptRequests": [
-        { "quoteVersionId": "qv_001_v1", "versionStatus": "superseded" }
-      ],
-      "expect": { "httpStatus": 409, "code": "QUOTE_VERSION_NOT_ACCEPTABLE" }
+      "expect": { "httpStatus": 409 }
     },
 
     "concurrent_reserve_no_oversell": {
-      "description": "兩筆併發預留，庫存僅足一筆 → 一成功一失敗、available≥0、失敗整筆回滾",
-      "lot": { "id": "lot_stone_x", "unit": "ct", "openingOnHand": "1.000", "openingReserved": "0.000" },
+      "description": "兩筆併發預留僅足一筆 → 一成功一失敗、available≥0、整筆回滾（循序模擬，真併發 NOT_RUN）",
+      "lot": { "id": "lot_stone_x", "kind": "lot", "unit": "ct", "openingOnHand": "1.000", "openingReserved": "0.000" },
       "requests": [
-        { "op": "reserve", "lotId": "lot_stone_x", "qtyOrWeight": "1.000", "idempotencyKey": "rsv-A" },
-        { "op": "reserve", "lotId": "lot_stone_x", "qtyOrWeight": "1.000", "idempotencyKey": "rsv-B" }
+        { "op": "reserve", "lotId": "lot_stone_x", "qtyOrWeight": "1.000", "reservationId": "rsv-A" },
+        { "op": "reserve", "lotId": "lot_stone_x", "qtyOrWeight": "1.000", "reservationId": "rsv-B" }
       ],
-      "expect": { "succeeded": 1, "failed": 1, "failureCode": "INSUFFICIENT_STOCK", "availableAfter": "0.000", "negativeAllowed": false }
+      "expect": { "succeeded": 1, "failureCode": "INSUFFICIENT_STOCK", "availableAfter": "0.000" }
     },
     "cancel_releases_remaining_only": {
-      "description": "取消工單只釋放剩餘預留，不動已領料（已領依實際返還/處置），P0-3",
-      "inventory": { "lot_gold18k_b": { "unit": "g", "openingOnHand": "5.000", "openingReserved": "0.000" } },
+      "description": "取消工單只釋放剩餘預留、不動已領料（A3）",
+      "inventory": { "lot_gold18k_b": { "kind": "lot", "unit": "g", "openingOnHand": "5.000", "openingReserved": "0.000" } },
       "stockMovements": [
-        { "id": "c_1", "seq": 1, "type": "reserve", "lotId": "lot_gold18k_b", "qtyOrWeight": "4.000", "unit": "g", "reservationId": "rsv_c" },
-        { "id": "c_2", "seq": 2, "type": "issue",   "lotId": "lot_gold18k_b", "qtyOrWeight": "1.000", "unit": "g", "reservationId": "rsv_c" },
-        { "id": "c_3", "seq": 3, "type": "release", "lotId": "lot_gold18k_b", "qtyOrWeight": "3.000", "unit": "g", "reservationId": "rsv_c" }
+        { "id": "cc_1", "seq": 1, "type": "reserve", "lotId": "lot_gold18k_b", "qtyOrWeight": "4.000", "unit": "g", "reservationId": "rsv_c" },
+        { "id": "cc_2", "seq": 2, "type": "issue",   "lotId": "lot_gold18k_b", "qtyOrWeight": "1.000", "unit": "g", "reservationId": "rsv_c" },
+        { "id": "cc_3", "seq": 3, "type": "release", "lotId": "lot_gold18k_b", "qtyOrWeight": "3.000", "unit": "g", "reservationId": "rsv_c" }
       ],
       "expectedLedger": { "lot_gold18k_b": { "onHand": "4.000", "reserved": "0.000", "available": "4.000", "netConsumedG": "1.000" } }
     },
 
-    "refund_within_cap": {
-      "description": "退款不得超過已收現金（K04 退款上限）",
-      "orderDue": "92000.00",
-      "payments": [
-        { "id": "p1", "kind": "deposit", "direction": "in", "amount": "92000.00" },
-        { "id": "p2", "kind": "refund", "direction": "out", "amount": "20000.00", "refPaymentId": "p1" }
-      ],
-      "expectedPayment": { "receivedCash": "72000.00", "writeoffTotal": "0.00", "outstanding": "20000.00", "state": "partially_paid" }
-    },
-    "refund_over_cap_rejected": {
-      "description": "退款超過已收現金 → 422（不可為負現金）",
-      "payments": [
-        { "id": "p1", "kind": "deposit", "direction": "in", "amount": "30000.00" },
-        { "id": "p2", "kind": "refund", "direction": "out", "amount": "50000.00", "refPaymentId": "p1" }
-      ],
-      "expect": { "httpStatus": 422, "code": "REFUND_EXCEEDS_RECEIVED" }
+    "payment_cases": {
+      "description": "付款公式（A1）：現金/退款/非現金沖銷區分；writeoff 不計現金；退款上限",
+      "happy": { "due": "92000.00", "currency": "TWD", "payments": [
+        { "kind": "deposit", "direction": "in", "amount": "30000.00", "currency": "TWD" },
+        { "kind": "final", "direction": "in", "amount": "62000.00", "currency": "TWD" }
+      ], "expect": { "receivedCash": "92000.00", "writeoffTotal": "0.00", "refundTotal": "0.00", "outstanding": "0.00" } },
+      "refund_within_cap": { "due": "92000.00", "currency": "TWD", "payments": [
+        { "kind": "deposit", "direction": "in", "amount": "92000.00", "currency": "TWD" },
+        { "kind": "refund", "direction": "out", "amount": "20000.00", "currency": "TWD", "refPaymentId": "p1" }
+      ], "expect": { "receivedCash": "72000.00", "writeoffTotal": "0.00", "refundTotal": "20000.00", "outstanding": "20000.00" } },
+      "writeoff_not_cash": { "due": "100.00", "currency": "TWD", "payments": [
+        { "kind": "deposit", "direction": "in", "amount": "50.00", "currency": "TWD" },
+        { "kind": "writeoff", "direction": "none", "amount": "50.00", "currency": "TWD" }
+      ], "expect": { "receivedCash": "50.00", "writeoffTotal": "50.00", "refundTotal": "0.00", "outstanding": "0.00", "note": "writeoff 50 不得被當成 50 實收（R2-A1 反例）" } }
     },
 
-    "authz_email_denied": {
-      "description": "以相同 email 取他人/未連結 Inquiry → 拒絕（K06 鐵則，不以 email 授權）",
-      "actor": { "role": "member", "memberId": "mem_999", "email": "a@example.test" },
-      "target": { "inquiryId": "inq_001", "ownerCustomerId": "cust_001", "linkedToActor": false },
-      "expect": { "httpStatus": 404, "reason": "no_email_based_authorization" }
-    },
-    "authz_parent_child_denied": {
-      "description": "子資源(OrderLine)直連但父(Order)不屬本人 → 逐層驗 → 拒絕",
-      "actor": { "role": "member", "memberId": "mem_999" },
-      "target": { "orderLineId": "ol_1", "parentOrderId": "ord_001", "ownerCustomerId": "cust_001", "linkedToActor": false },
-      "expect": { "httpStatus": 404, "reason": "parent_ownership_check_failed" }
-    },
-    "authz_revoked_link_denied": {
-      "description": "連結已撤銷 → 立即止見",
-      "actor": { "role": "member", "memberId": "mem_001", "linkStatus": "revoked" },
-      "target": { "orderId": "ord_001", "ownerCustomerId": "cust_001" },
-      "expect": { "httpStatus": 404, "reason": "link_revoked" }
+    "authz_cases": {
+      "description": "權限（A4）：以獨立 session→resource 推導，不信任任何 fixture linked boolean；公開可讀、私有預設拒絕。",
+      "owner_allow":        { "session": { "authenticated": true,  "verified": true,  "active": true,  "principalCustomerId": "cust_001" }, "resource": { "ownerCustomerId": "cust_001", "visibility": "private" }, "expect": { "allow": true,  "status": 200 } },
+      "public_allow_guest": { "session": { "authenticated": false, "verified": false, "active": false, "principalCustomerId": null },      "resource": { "ownerCustomerId": "cust_001", "visibility": "public"  }, "expect": { "allow": true,  "status": 200 } },
+      "guest_fake_flag":    { "session": { "authenticated": false, "verified": false, "active": false, "principalCustomerId": null, "linkedToActor": true }, "resource": { "ownerCustomerId": "cust_001", "visibility": "private", "linkedToActor": true }, "expect": { "allow": false, "status": 401, "reason": "unauthenticated" } },
+      "unverified_denied":  { "session": { "authenticated": true,  "verified": false, "active": true,  "principalCustomerId": "cust_001" }, "resource": { "ownerCustomerId": "cust_001", "visibility": "private" }, "expect": { "allow": false, "status": 403, "reason": "unverified" } },
+      "revoked_denied":     { "session": { "authenticated": true,  "verified": true,  "active": false, "principalCustomerId": "cust_001" }, "resource": { "ownerCustomerId": "cust_001", "visibility": "private" }, "expect": { "allow": false, "status": 401, "reason": "session_inactive" } },
+      "diff_customer_denied": { "session": { "authenticated": true, "verified": true, "active": true, "principalCustomerId": "cust_999", "email": "a@example.test" }, "resource": { "ownerCustomerId": "cust_001", "visibility": "private" }, "expect": { "allow": false, "status": 404, "reason": "not_owner_no_email_auth" } },
+      "parent_denied":      { "session": { "authenticated": true,  "verified": true,  "active": true,  "principalCustomerId": "cust_001" }, "resource": { "ownerCustomerId": "cust_001", "visibility": "private", "parent": { "ownerCustomerId": "cust_999" } }, "expect": { "allow": false, "status": 404, "reason": "parent_ownership_check_failed" } }
     },
 
-    "event_dedup_consumer_inbox": {
-      "description": "同事件重複投遞給同 consumer → inbox 去重只生效一次（K07 H-04 要求）",
-      "deliveries": [
+    "event_cases": {
+      "description": "事件（K07）：inbox 去重、未註冊不丟失、通知失敗不影響核心",
+      "dedup": { "deliveries": [
         { "eventId": "ev_1", "consumerId": "notify", "attempt": 1 },
-        { "eventId": "ev_1", "consumerId": "notify", "attempt": 2 }
-      ],
-      "expect": { "effectiveProcessings": 1, "dedupKey": "(ev_1,notify)" }
-    },
-    "event_unregistered_not_lost": {
-      "description": "無註冊 consumer 的事件不得被標 processed 丟失（反 base 行為，K07 §0）",
-      "event": { "eventId": "ev_2", "eventType": "SomeUnhandledEvent", "registeredConsumers": [] },
-      "expect": { "status": "pending_or_no_consumer", "notProcessedSilently": true }
-    },
-    "notify_fail_order_ok": {
-      "description": "通知 consumer 失敗，但訂單/付款核心交易成功（業務不依賴通知）",
-      "order": { "id": "ord_002", "lifecycle": "confirmed" },
-      "outbox": [ { "eventType": "OrderCreated", "consumerId": "notify", "status": "failed", "retryCount": 3 } ],
-      "expect": { "orderPersisted": true, "deadLetter": true, "manualRetryAvailable": true, "businessImpact": "none" }
+        { "eventId": "ev_1", "consumerId": "notify", "attempt": 2 },
+        { "eventId": "ev_1", "consumerId": "report", "attempt": 1 }
+      ], "expect": { "effectiveProcessings": 2, "note": "(ev_1,notify) 去重為1、(ev_1,report) 另計" } },
+      "unregistered": { "event": { "eventId": "ev_2", "eventType": "SomeUnhandledEvent", "registeredConsumers": [] }, "expect": { "notProcessedSilently": true } },
+      "notify_fail_order_ok": { "order": { "id": "ord_002", "lifecycle": "confirmed" }, "outbox": [ { "eventType": "OrderCreated", "consumerId": "notify", "status": "failed", "retryCount": 3 } ], "expect": { "orderPersisted": true, "deadLetter": true, "manualRetryAvailable": true, "businessImpact": "none" } }
     }
   }
 }

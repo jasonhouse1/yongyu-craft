@@ -25,12 +25,13 @@
 ## 2. H-04 須落地的可靠性要求（契約，非既有能力）
 
 1. **tx-aware publish**：`publish` 接受呼叫端 tx client，事件寫入與業務變更**同一 DB 交易**（真 outbox pattern）。
-2. **consumer inbox 去重**：`ConsumerInbox(eventId, consumerId)` `@@unique`；每 consumer 各自記錄已處理，**per-consumer 進度**，失敗只重跑**該 consumer**，不重跑已成功者。
-3. **claim/lease/recovery**：worker 以 `FOR UPDATE SKIP LOCKED` 或 lease 欄位搶佔，租約逾時可回收；避免併發重複處理。
+2. **consumer inbox 去重 + 本地副作用同 tx**：`ConsumerInbox(eventId, consumerId)` `@@unique`；consumer 處理時，**inbox 標記與其本地 DB 副作用在同一交易**提交（否則「已處理但副作用未落」或反之）。per-consumer 進度，失敗只重跑**該 consumer**。
+3. **claim/lease/fencing/recovery**：worker 以 `FOR UPDATE SKIP LOCKED` 或 lease 欄位搶佔，**lease 帶 fencing token**（過期 worker 復活不得覆蓋新 worker），租約逾時回收 + 重試。
 4. **未註冊 handler 處理**：無對應 consumer 的事件**不得標 processed 丟失**；保留 pending 或進 `no_consumer` 稽核狀態。
 5. **dead/replay 稽核**：達重試上限進死信 + 告警；提供**手動重放**，重放亦經 inbox 去重。
 6. **schema version**：consumer 依 `schemaVersion` 相容處理；不相容進稽核。
-7. **外部副作用去重界限**：對外（寄信/第三方）**at-least-once + 外部冪等鍵**；若外部不支援冪等，**明示去重界限與可能重複**，不假裝 exactly-once。
+7. **順序保證界限（A6）**：aggregate sequence `scope=(aggregateType, aggregateId)`；**保證同一聚合內順序 + 缺序偵測/等待**；**跨聚合不假設全局順序**（consumer 不得依賴跨聚合時序）。
+8. **外部副作用去重界限**：對外（寄信/第三方）**at-least-once + 外部冪等鍵**；**不承諾 exactly-once**；若外部不支援冪等，**明示可能重複與去重界限**。
 
 ## 3. 核心一致性 vs 異步通知（明確分界）
 

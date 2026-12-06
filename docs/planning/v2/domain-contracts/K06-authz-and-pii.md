@@ -28,7 +28,8 @@
 
 ## 2. 逐筆所有權與父子資源
 
-- member 一切查詢綁 `memberId → Customer.memberId`，資源 `WHERE customerId=<本人>`。
+- **授權由 session 推導，不信任任何傳入 flag（A4）**：決策依 `authenticated ∧ verified ∧ active session ∧ principalCustomerId` 比對資源 owner；**不得**以請求帶的 `linkedToActor`/email/編號當依據（guest 帶假 flag、換信箱同 email 一律拒）。
+- member 一切查詢綁 `memberId → 已驗證連結的 Customer → 資源 customerId`，資源 `WHERE customerId=<本人>`。公開資產（已發布 Work/分類/Gold Pulse）guest 可讀；私有**預設拒絕**。
 - **父子資源授權**：存取 OrderLine/WorkOrder 進度/Certificate/MediaAsset 時，**逐層驗 parent 所有權**（OrderLine→Order→Customer；Certificate→InventoryItem→（對客授權）；MediaAssetRef→ref 對象→所有權）。不可只驗葉節點。
 - **預設拒絕**：授權表無明確 allow → deny；不以「存在即可見」。
 
@@ -51,7 +52,8 @@
 
 ## 4. 客戶連結/合併（人工 + 證據 + 稽核，P04）
 
-- Customer↔Member 連結＝**人工流程 + 授權證據**（如驗證信箱 + 本人確認），記 `CustomerMergeLog`/`CustomerLinkLog`（who/when/evidence）。
+- Customer↔Member 連結＝**人工核准 + 針對案件的證據流程**，記 `CustomerMergeLog`/`CustomerLinkLog`（who/when/evidence）。
+- **`verified_email + self_confirm` 不足以證明歷史詢價/訂單歸屬**（A4）：歷史單據需**個案核准**（比對聯絡紀錄/單據證據），未達證據門檻者**人工處理、不自動認領**。
 - **撤銷**：連結可撤銷（換信箱/盜用申訴）；撤銷後**立即止見**，稽核留痕。
 - **不自動回填**：未證實的歷史關聯不自動綁定。
 

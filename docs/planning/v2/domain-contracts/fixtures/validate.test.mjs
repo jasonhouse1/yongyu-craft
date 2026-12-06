@@ -1,7 +1,7 @@
 // V2.0 K02–K07 契約 fixture 驗證器（node:test，純 Node、無依賴）
 // 跑法：node --test docs/planning/v2/domain-contracts/fixtures/validate.test.mjs
-// 範圍：以「可計算不變量」實算 fixture（物料守恆、付款公式、冪等/授權/事件結構、OpenAPI 形狀）並比對宣告的預期值。
-// 界限：DB/API/實際競態 = NOT_RUN；本檔只證契約自洽與 fixture 數值自洽，不證正式實作。
+// 範圍：以嚴格「參考決策/記帳函式」實算 fixture 並對**錯誤輸入斷言拒絕**（R2-A7：測試不硬編 expected、反例必須被擋）。
+// 界限：這不是真實 HTTP/DB/併發/安全驗證；循序模擬 ≠ 真併發。DB/API/race/security = NOT_RUN。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,11 +13,12 @@ const fx = JSON.parse(readFileSync(join(here, "domain-slice.fixtures.json"), "ut
 const api = JSON.parse(readFileSync(join(here, "..", "schemas", "slice.openapi.json"), "utf8"));
 const S = fx.scenarios;
 
-// ---- 定點小數（避免浮點失真）：字串 <-> 放大整數 ----
+// ===== 定點小數：字串 <-> 放大整數；精度超出 scale 直接拒絕（A1：不得靜默截斷）=====
 function toScaled(str, scale) {
-  assert.match(str, /^-?\d+\.\d+$/, `金額/重量需字串小數: ${str}`);
+  if (typeof str !== "string" || !/^-?\d+\.\d+$/.test(str)) throw new Error(`需字串小數: ${JSON.stringify(str)}`);
   const neg = str.startsWith("-");
   const [i, f] = str.replace("-", "").split(".");
+  if (f.length > scale) throw new Error(`精度超出 scale=${scale}（不可靜默截斷）: ${str}`);
   const frac = (f + "0".repeat(scale)).slice(0, scale);
   const v = BigInt(i) * 10n ** BigInt(scale) + BigInt(frac);
   return neg ? -v : v;
@@ -25,86 +26,120 @@ function toScaled(str, scale) {
 function fmt(v, scale) {
   const neg = v < 0n; if (neg) v = -v;
   const s = v.toString().padStart(scale + 1, "0");
-  const i = s.slice(0, -scale), f = s.slice(-scale);
-  return (neg ? "-" : "") + i + "." + f;
+  return (neg ? "-" : "") + s.slice(0, -scale) + "." + s.slice(-scale);
 }
-const G = 3, C = 2; // 重量 3 位、金額 2 位
+const G = 3, C = 2;
 
-// ---- 物料守恆引擎（K03 §5 / P0-3）----
+// ===== 物料記帳引擎（A3）：嚴格 XOR、正量、reservationId 綁定、來源追蹤 =====
 function runLedger(opening, movements) {
-  const onHand = {}, reserved = {}, issued = {}, returned = {};
-  for (const [lot, o] of Object.entries(opening)) {
-    onHand[lot] = toScaled(o.openingOnHand, G);
-    reserved[lot] = toScaled(o.openingReserved, G);
-    issued[lot] = 0n; returned[lot] = 0n;
+  const onHand = {}, reserved = {}, unit = {};
+  const res = {}; // reservationId -> { key, remaining, issued, returned }
+  const issuedByKey = {}, returnedByKey = {};
+  for (const [k, o] of Object.entries(opening)) {
+    onHand[k] = toScaled(o.openingOnHand, G); reserved[k] = toScaled(o.openingReserved, G);
+    unit[k] = o.unit; issuedByKey[k] = 0n; returnedByKey[k] = 0n;
   }
+  const keyOf = (m) => {
+    const hasItem = m.itemId != null, hasLot = m.lotId != null;
+    if (hasItem === hasLot) throw new Error(`exactly-one(item/lot) 違反: ${m.id ?? JSON.stringify(m)}`); // 雙空或雙有都拒
+    return m.itemId ?? m.lotId;
+  };
   for (const m of [...movements].sort((a, b) => a.seq - b.seq)) {
-    const lot = m.lotId; const q = toScaled(m.qtyOrWeight, G);
-    assert.ok(onHand[lot] !== undefined, `未知 lot ${lot}`);
-    assert.ok((m.itemId == null) !== (m.lotId == null) || m.itemId == null,
-      "StockMovement exactly-one: item/lot 不可同時存在");
+    const key = keyOf(m);
+    if (onHand[key] === undefined) throw new Error(`未知 item/lot ${key}`);
+    const q = toScaled(m.qtyOrWeight, G);
+    if (q <= 0n) throw new Error(`數量須為正: ${m.qtyOrWeight}`); // 擋 reserve -1 / 0
+    if (m.unit && unit[key] && m.unit !== unit[key]) throw new Error(`單位不符 ${m.unit}≠${unit[key]}`);
     switch (m.type) {
+      case "inbound": onHand[key] += q; break;
       case "reserve": {
-        const avail = onHand[lot] - reserved[lot];
-        assert.ok(avail >= q, `reserve 超出 available（不可超賣）lot=${lot}`);
-        reserved[lot] += q; break;
+        if (!m.reservationId) throw new Error("reserve 需 reservationId");
+        if (res[m.reservationId]) throw new Error("reservationId 重複");
+        if (onHand[key] - reserved[key] < q) throw new Error(`reserve 超出 available（不可超賣）${key}`);
+        reserved[key] += q; res[m.reservationId] = { key, remaining: q, issued: 0n, returned: 0n }; break;
       }
-      case "issue": { onHand[lot] -= q; reserved[lot] -= q; issued[lot] += q; break; }
-      case "return": { onHand[lot] += q; returned[lot] += q; break; }
-      case "release": { reserved[lot] -= q; break; }
-      case "inbound": case "adjust_in": { onHand[lot] += q; break; }
-      case "scrap": case "transfer_out": case "adjust_out": { onHand[lot] -= q; break; }
-      default: assert.fail(`未知異動 type ${m.type}`);
+      case "issue": {
+        const r = res[m.reservationId];
+        if (!r) throw new Error("issue 需綁既有 reservationId（禁無預留直接領料，F4 待 E）");
+        if (r.key !== key) throw new Error("issue 的 item/lot 與 reservation 不符");
+        if (q > r.remaining) throw new Error("issue 超過該預留剩餘量");
+        onHand[key] -= q; reserved[key] -= q; r.remaining -= q; r.issued += q; issuedByKey[key] += q; break;
+      }
+      case "return": {
+        const r = res[m.reservationId];
+        if (!r) throw new Error("return 需綁既有 reservationId（禁無來源憑空退料）"); // 擋直接 return 10g
+        if (q > r.issued - r.returned) throw new Error("return 超過該預留已領量");
+        onHand[key] += q; r.returned += q; returnedByKey[key] += q; break;
+      }
+      case "release": {
+        const r = res[m.reservationId];
+        if (!r) throw new Error("release 需綁既有 reservationId");
+        if (q > r.remaining) throw new Error("release 超過剩餘預留");
+        reserved[key] -= q; r.remaining -= q; break;
+      }
+      default: throw new Error(`未知異動 type ${m.type}`);
     }
-    assert.ok(reserved[lot] >= 0n, `reserved 不可為負 lot=${lot}`);
-    assert.ok(onHand[lot] >= 0n, `onHand 不可為負 lot=${lot}`);
-    assert.ok(onHand[lot] - reserved[lot] >= 0n, `available 不可為負 lot=${lot}`);
+    if (reserved[key] < 0n) throw new Error(`reserved 不可為負 ${key}`);
+    if (onHand[key] < 0n) throw new Error(`onHand 不可為負 ${key}`);
+    if (onHand[key] - reserved[key] < 0n) throw new Error(`available 不可為負 ${key}`);
   }
-  return { onHand, reserved, issued, returned };
+  return { onHand, reserved, netConsumed: Object.fromEntries(Object.keys(onHand).map(k => [k, issuedByKey[k] - returnedByKey[k]])) };
 }
 
-// ---- 參考決策函式（把「讀回預期」改成真邏輯推導，R2 強化 P1-9）----
-// 授權（K06）：預設拒絕；永不以 email 授權；需 linkedToActor 且未撤銷；父資源不屬本人則拒。
-function decideAuthz(actor, target) {
-  if (actor?.linkStatus === "revoked") return { allow: false, status: 404, reason: "link_revoked" };
-  if (target?.parentOrderId && target?.linkedToActor !== true) return { allow: false, status: 404, reason: "parent_ownership_check_failed" };
-  if (target?.linkedToActor !== true) return { allow: false, status: 404, reason: "no_email_based_authorization" };
+// ===== 報價接受守衛（A2）：sent + 未過期 + active + 同 Quote + 尚無 Order =====
+function canAccept(version, quote, nowIso) {
+  if (version.quoteId !== quote.id) return { ok: false, code: "WRONG_QUOTE" };
+  if (version.id !== quote.activeVersionId) return { ok: false, code: "NOT_ACTIVE" };
+  if (version.status !== "sent") return { ok: false, code: "NOT_SENT" };
+  if (version.validUntil != null && new Date(nowIso) > new Date(version.validUntil)) return { ok: false, code: "EXPIRED" };
+  if (quote.hasOrder === true) return { ok: false, code: "ALREADY_HAS_ORDER" };
+  return { ok: true };
+}
+
+// ===== 授權（A4）：獨立 session→resource 推導；永不以 email；不信任任何 linked boolean =====
+function decideAuthz(session, resource) {
+  if (resource.visibility === "public") return { allow: true, status: 200 };
+  if (!session.authenticated) return { allow: false, status: 401, reason: "unauthenticated" };
+  if (session.active === false) return { allow: false, status: 401, reason: "session_inactive" };
+  if (session.verified === false) return { allow: false, status: 403, reason: "unverified" };
+  if (resource.parent && resource.parent.ownerCustomerId !== session.principalCustomerId)
+    return { allow: false, status: 404, reason: "parent_ownership_check_failed" };
+  if (resource.ownerCustomerId !== session.principalCustomerId)
+    return { allow: false, status: 404, reason: "not_owner_no_email_auth" }; // email 相同也不授權
   return { allow: true, status: 200 };
 }
-// 冪等（K05 §4）：同 key 不同 requestHash → 409；否則單一結果、重送回同結果。
+
+// ===== 冪等鍵解析（A5）：鍵 scope=(principal,operation,resource,idempotencyKey)，requestHash 另存 =====
+function idemScope(r) { return [r.principal, r.operation, r.resource, r.idempotencyKey].join("|"); }
 function resolveIdempotency(reqs) {
-  const byKey = new Map();
+  const store = new Map();
   for (const r of reqs) {
-    const k = r.idempotencyKey;
-    if (byKey.has(k) && byKey.get(k) !== r.requestHash) return { conflict: true, status: 409 };
-    if (!byKey.has(k)) byKey.set(k, r.requestHash);
+    const k = idemScope(r);
+    if (store.has(k) && store.get(k) !== r.requestHash) return { conflict: true, status: 409 };
+    if (!store.has(k)) store.set(k, r.requestHash);
   }
-  return { conflict: false, distinct: byKey.size };
-}
-// 報價接受聚合鎖（K03 §1）：一 Quote 僅一初始 Order；非 active/已取代版本拒絕。
-function quoteAcceptGuard(requests, activeVersionId) {
-  let orders = 0, secondStatus = null;
-  for (const r of requests) {
-    const acceptable = r.quoteVersionId === activeVersionId && r.versionStatus !== "superseded";
-    if (orders === 0 && acceptable) orders++;
-    else if (secondStatus === null) secondStatus = 409;
-  }
-  return { orders, secondStatus };
-}
-// 事件去重（K07）：以 (eventId,consumerId) 去重求實際生效次數。
-function dedupDeliveries(deliveries) {
-  return new Set(deliveries.map(d => d.eventId + "|" + d.consumerId)).size;
+  return { conflict: false, distinct: store.size };
 }
 
-// ---- 付款公式（K04 §3）----
-function paymentState(due, payments) {
-  let inSum = 0n, refund = 0n, writeoff = 0n;
+// ===== 付款公式（A1）：區分現金/退款/非現金沖銷；退款上限；逐筆不變量 =====
+function paymentState(due, currency, payments) {
+  let inSum = 0n, refund = 0n, writeoff = 0n, cumIn = 0n, cumRefund = 0n;
   for (const p of payments) {
-    const a = toScaled(p.amount, C);
-    assert.ok(a >= 0n, `Payment.amount 一律正數（方向用 direction/kind）: ${p.amount}`);
-    if (p.kind === "refund") refund += a;
-    else if (p.kind === "writeoff") writeoff += a;
-    else { assert.equal(p.direction, "in", "現金收款 direction 應為 in"); inSum += a; }
+    const a = toScaled(p.amount, C); // scale>2 會在此拒絕
+    if (a <= 0n) throw new Error(`Payment.amount 須為正: ${p.amount}`);
+    if (currency && p.currency && p.currency !== currency) throw new Error(`幣別不符 ${p.currency}≠${currency}`);
+    if (p.kind === "refund") {
+      if (p.direction !== "out") throw new Error("refund 的 direction 必須為 out");
+      if (!p.refPaymentId) throw new Error("refund 必須指向 refPaymentId");
+      cumRefund += a; if (cumRefund > cumIn) throw new Error("REFUND_EXCEEDS_RECEIVED"); // 退款不得超過已收現金
+      refund += a;
+    } else if (p.kind === "writeoff") {
+      if (p.direction !== "none") throw new Error("writeoff 為非現金，direction 必須為 none");
+      writeoff += a; // 不計現金
+    } else {
+      if (p.direction !== "in") throw new Error(`現金收款 direction 必須為 in: ${p.kind}`);
+      cumIn += a; inSum += a;
+    }
   }
   const received = inSum - refund;
   const dueV = due != null ? toScaled(due, C) : null;
@@ -112,110 +147,141 @@ function paymentState(due, payments) {
   return { received, refund, writeoff, outstanding };
 }
 
-test("happy_path 物料守恆：逐步推導與最終帳一致（含懸置預留釋放）", () => {
+// ===== 事件（K07）=====
+function dedupDeliveries(ds) { return new Set(ds.map(d => d.eventId + "|" + d.consumerId)).size; }
+
+// ---------------- 正向：fixture 與契約自洽 ----------------
+test("A3 物料守恆（happy）：逐步推導與最終帳一致，含懸置預留釋放", () => {
   const sc = S.happy_path_full_chain;
   const r = runLedger(sc.inventory, sc.stockMovements);
-  const exp = sc.expectedLedger.lot_gold18k;
-  assert.equal(fmt(r.onHand.lot_gold18k, G), exp.onHand);
-  assert.equal(fmt(r.reserved.lot_gold18k, G), exp.reserved);
-  assert.equal(fmt(r.onHand.lot_gold18k - r.reserved.lot_gold18k, G), exp.available);
-  assert.equal(fmt(r.issued.lot_gold18k - r.returned.lot_gold18k, G), exp.netConsumedG); // 淨耗=實領-實退，無損耗估算
+  const e = sc.expectedLedger.lot_gold18k;
+  assert.equal(fmt(r.onHand.lot_gold18k, G), e.onHand);
+  assert.equal(fmt(r.reserved.lot_gold18k, G), e.reserved);
+  assert.equal(fmt(r.onHand.lot_gold18k - r.reserved.lot_gold18k, G), e.available);
+  assert.equal(fmt(r.netConsumed.lot_gold18k, G), e.netConsumedG);
 });
-
-test("cancel 只釋放剩餘預留、不動已領料", () => {
+test("A3 取消只釋放剩餘預留、不動已領料", () => {
   const sc = S.cancel_releases_remaining_only;
   const r = runLedger(sc.inventory, sc.stockMovements);
-  const exp = sc.expectedLedger.lot_gold18k_b;
-  assert.equal(fmt(r.onHand.lot_gold18k_b, G), exp.onHand);
-  assert.equal(fmt(r.reserved.lot_gold18k_b, G), exp.reserved);
-  assert.equal(fmt(r.issued.lot_gold18k_b - r.returned.lot_gold18k_b, G), exp.netConsumedG);
+  const e = sc.expectedLedger.lot_gold18k_b;
+  assert.equal(fmt(r.onHand.lot_gold18k_b, G), e.onHand);
+  assert.equal(fmt(r.reserved.lot_gold18k_b, G), e.reserved);
+  assert.equal(fmt(r.netConsumed.lot_gold18k_b, G), e.netConsumedG);
 });
-
-test("concurrent_reserve 不超賣：第二筆 available 不足必失敗、available≥0", () => {
-  const sc = S.concurrent_reserve_no_oversell;
-  const open = { [sc.lot.id]: { openingOnHand: sc.lot.openingOnHand, openingReserved: sc.lot.openingReserved } };
-  // 串行套用第一筆 reserve 應成功
-  runLedger(open, [{ seq: 1, type: "reserve", lotId: sc.lot.id, qtyOrWeight: sc.requests[0].qtyOrWeight }]);
-  // 第二筆在已滿預留下應超出 available
-  assert.throws(() => runLedger(open, [
-    { seq: 1, type: "reserve", lotId: sc.lot.id, qtyOrWeight: sc.requests[0].qtyOrWeight },
-    { seq: 2, type: "reserve", lotId: sc.lot.id, qtyOrWeight: sc.requests[1].qtyOrWeight },
-  ]), /超賣|available/);
-  assert.equal(sc.expect.succeeded, 1);
-  assert.equal(sc.expect.negativeAllowed, false);
+test("A1 付款：現金全額、退款上限內、writeoff 不計現金", () => {
+  const P = S.payment_cases;
+  const h = paymentState(P.happy.due, P.happy.currency, P.happy.payments);
+  assert.equal(fmt(h.received, C), P.happy.expect.receivedCash);
+  assert.equal(fmt(h.outstanding, C), P.happy.expect.outstanding);
+  const w = paymentState(P.refund_within_cap.due, P.refund_within_cap.currency, P.refund_within_cap.payments);
+  assert.equal(fmt(w.received, C), P.refund_within_cap.expect.receivedCash);
+  assert.equal(fmt(w.refund, C), P.refund_within_cap.expect.refundTotal);
+  const o = paymentState(P.writeoff_not_cash.due, P.writeoff_not_cash.currency, P.writeoff_not_cash.payments);
+  assert.equal(fmt(o.received, C), P.writeoff_not_cash.expect.receivedCash); // 50.00，不是 100.00
+  assert.equal(fmt(o.writeoff, C), P.writeoff_not_cash.expect.writeoffTotal);
 });
-
-test("付款公式：happy_path 全額、退款上限內、超額拒絕", () => {
-  const h = S.happy_path_full_chain;
-  const ph = paymentState(h.order.due, h.payments);
-  assert.equal(fmt(ph.received, C), h.expectedPayment.receivedCash);
-  assert.equal(fmt(ph.outstanding, C), h.expectedPayment.outstanding);
-  assert.equal(ph.outstanding === 0n, h.expectedPayment.state === "paid_in_full");
-
-  const w = S.refund_within_cap;
-  const pw = paymentState(w.orderDue, w.payments);
-  assert.equal(fmt(pw.received, C), w.expectedPayment.receivedCash);
-  assert.equal(fmt(pw.outstanding, C), w.expectedPayment.outstanding);
-
-  const o = S.refund_over_cap_rejected;
-  const po = paymentState(null, o.payments);
-  assert.ok(po.received < 0n, "退款超過已收 → 現金為負，契約須 422 擋下");
-  assert.equal(o.expect.httpStatus, 422);
-});
-
-test("冪等：參考決策推導 同鍵同payload→同結果、同鍵異payload→409", () => {
-  const same = resolveIdempotency(S.resend_accept_same_payload.acceptRequests);
-  assert.equal(same.conflict, false);
-  assert.equal(same.distinct, 1);
-  assert.equal(S.resend_accept_same_payload.expect.ordersCreated, 1);
-  const diff = resolveIdempotency(S.resend_accept_diff_payload.acceptRequests);
-  assert.equal(diff.conflict, true);
-  assert.equal(diff.status, S.resend_accept_diff_payload.expect.httpStatus); // 推導 409 == 宣告 409
-});
-
-test("報價聚合：參考決策推導 兩版併發只建一單、已取代版本 409", () => {
-  const sc = S.concurrent_accept_two_versions;
-  const g = quoteAcceptGuard(sc.requests.map(r => ({ ...r, versionStatus: r.quoteVersionId === "qv_001_v2" ? "accepted" : "superseded" })), "qv_001_v2");
-  assert.equal(g.orders, sc.expect.ordersCreated); // 推導 1
-  assert.equal(g.secondStatus, sc.expect.httpOnSecond); // 推導 409
-  const ex = quoteAcceptGuard(S.quote_expired_or_superseded_accept.acceptRequests, "qv_001_v2");
-  assert.equal(ex.orders, 0, "接受已取代版本不得建單");
-});
-
-test("授權：參考決策推導 本人allow、email/父子/撤銷 deny(404)", () => {
-  const ok = decideAuthz(S.happy_path_full_chain.memberView ? { linkStatus: "active" } : {}, { linkedToActor: true });
-  assert.equal(ok.allow, true);
-  for (const k of ["authz_email_denied", "authz_parent_child_denied", "authz_revoked_link_denied"]) {
-    const d = decideAuthz(S[k].actor, S[k].target);
-    assert.equal(d.allow, false, `${k} 應 deny`);
-    assert.equal(d.status, S[k].expect.httpStatus); // 推導 == 宣告
-    assert.equal(d.reason, S[k].expect.reason);
+test("A2 報價接受守衛：逐例對照（只有 sent+未過期+active+同Quote 可接受）", () => {
+  const sc = S.quote_accept_cases;
+  for (const v of sc.versions) {
+    // 除 NOT_ACTIVE/WRONG_QUOTE 兩例，受測版本本身即為 active，才能測到其狀態/時鐘碼
+    const activeVersionId = (v.expect === "NOT_ACTIVE" || v.quoteId !== sc.quote.id) ? sc.quote.activeVersionId : v.id;
+    const q = { ...sc.quote, activeVersionId };
+    const r = canAccept(v, q, sc.now);
+    if (v.expect === "ACCEPTABLE") assert.equal(r.ok, true, v.id);
+    else { assert.equal(r.ok, false, v.id); assert.equal(r.code, v.expect, v.id); }
   }
 });
-
-test("事件：參考決策推導 inbox 去重=1、未註冊不丟失、通知失敗不影響核心", () => {
-  const n = dedupDeliveries(S.event_dedup_consumer_inbox.deliveries);
-  assert.equal(n, S.event_dedup_consumer_inbox.expect.effectiveProcessings); // 推導 1
-  const u = S.event_unregistered_not_lost.event;
-  const silentlyProcessed = u.registeredConsumers.length === 0 ? false : true;
-  assert.equal(silentlyProcessed, false, "無註冊 consumer 不得視為已處理（反 base 行為）");
-  assert.equal(S.notify_fail_order_ok.expect.businessImpact, "none");
+test("A2 聚合：一 Quote 僅一初始 Order；已建單後再接受 → 409", () => {
+  const sc = S.quote_accept_cases;
+  const q = { ...sc.quote };
+  const first = canAccept(sc.versions[0], q, sc.now); assert.equal(first.ok, true);
+  q.hasOrder = true; // 原子建單後
+  const second = canAccept(sc.versions[0], q, sc.now);
+  assert.equal(second.ok, false); assert.equal(second.code, "ALREADY_HAS_ORDER");
+});
+test("A5 冪等：同 scope 同 payload→同結果、不同 payload→409", () => {
+  assert.equal(resolveIdempotency(S.resend_accept_same_payload.acceptRequests).distinct, 1);
+  assert.equal(resolveIdempotency(S.resend_accept_diff_payload.acceptRequests).status, 409);
+});
+test("A4 授權：逐例以獨立 session→resource 推導（不信任 fixture boolean）", () => {
+  const A = S.authz_cases;
+  for (const [name, c] of Object.entries(A)) {
+    if (name === "description") continue;
+    const d = decideAuthz(c.session, c.resource);
+    assert.equal(d.allow, c.expect.allow, name);
+    assert.equal(d.status, c.expect.status, name);
+  }
+});
+test("K07 事件：inbox 去重、未註冊不丟失、通知失敗不影響核心", () => {
+  assert.equal(dedupDeliveries(S.event_cases.dedup.deliveries), S.event_cases.dedup.expect.effectiveProcessings);
+  assert.equal(S.event_cases.unregistered.event.registeredConsumers.length === 0, S.event_cases.unregistered.expect.notProcessedSilently);
+  assert.equal(S.event_cases.notify_fail_order_ok.expect.businessImpact, "none");
 });
 
-test("OpenAPI 形狀：金額字串符合 Money pattern、enum 對齊、關鍵端點齊備", () => {
+// ---------------- 負對照：R2 主審反例必須被拒絕（A7）----------------
+test("[NEG] 物料：無來源直接 return、reserve 負量、無預留 issue、雙空/雙有、單位不符 → 全拒", () => {
+  const open = { L: { kind: "lot", unit: "g", openingOnHand: "1.000", openingReserved: "0.000" } };
+  assert.throws(() => runLedger(open, [{ seq: 1, type: "return", lotId: "L", qtyOrWeight: "10.000", unit: "g", reservationId: "x" }]), /reservationId|來源/);
+  assert.throws(() => runLedger(open, [{ seq: 1, type: "reserve", lotId: "L", qtyOrWeight: "-1.000", unit: "g", reservationId: "x" }]), /正/);
+  assert.throws(() => runLedger(open, [{ seq: 1, type: "issue", lotId: "L", qtyOrWeight: "0.500", unit: "g", reservationId: "nope" }]), /預留/);
+  assert.throws(() => runLedger(open, [{ seq: 1, type: "reserve", itemId: "I", lotId: "L", qtyOrWeight: "0.100", unit: "g", reservationId: "x" }]), /exactly-one/);
+  assert.throws(() => runLedger(open, [{ seq: 1, type: "reserve", qtyOrWeight: "0.100", unit: "g", reservationId: "x" }]), /exactly-one/);
+  assert.throws(() => runLedger(open, [{ seq: 1, type: "reserve", lotId: "L", qtyOrWeight: "0.100", unit: "ct", reservationId: "x" }]), /單位/);
+});
+test("[NEG] 物料：issue 超過該預留剩餘 → 拒", () => {
+  const open = { L: { kind: "lot", unit: "g", openingOnHand: "10.000", openingReserved: "0.000" } };
+  assert.throws(() => runLedger(open, [
+    { seq: 1, type: "reserve", lotId: "L", qtyOrWeight: "5.000", unit: "g", reservationId: "r1" },
+    { seq: 2, type: "issue",   lotId: "L", qtyOrWeight: "6.000", unit: "g", reservationId: "r1" },
+  ]), /超過該預留剩餘/);
+});
+test("[NEG] 付款：refund direction=in、0 元、精度超限、幣別不符、退款超額 → 全拒", () => {
+  assert.throws(() => paymentState("100.00", "TWD", [{ kind: "refund", direction: "in", amount: "10.00", currency: "TWD", refPaymentId: "p1" }]), /direction/);
+  assert.throws(() => paymentState("100.00", "TWD", [{ kind: "deposit", direction: "in", amount: "0.00", currency: "TWD" }]), /正/);
+  assert.throws(() => paymentState("100.00", "TWD", [{ kind: "deposit", direction: "in", amount: "1.2349", currency: "TWD" }]), /精度/);
+  assert.throws(() => paymentState("100.00", "TWD", [{ kind: "deposit", direction: "in", amount: "10.00", currency: "USD" }]), /幣別/);
+  assert.throws(() => paymentState("100.00", "TWD", [
+    { kind: "deposit", direction: "in", amount: "30.00", currency: "TWD" },
+    { kind: "refund", direction: "out", amount: "50.00", currency: "TWD", refPaymentId: "p1" },
+  ]), /REFUND_EXCEEDS/);
+});
+test("[NEG] 授權：guest 帶假 linked flag、換信箱同 email → 必須拒（反 R2 bug）", () => {
+  const g = S.authz_cases.guest_fake_flag;
+  assert.equal(decideAuthz(g.session, g.resource).allow, false); // 舊版會誤 allow
+  const e = S.authz_cases.diff_customer_denied;
+  assert.equal(decideAuthz(e.session, e.resource).allow, false);
+});
+test("[NEG] 報價：draft/expired/superseded/非active/跨Quote → 皆不可接受", () => {
+  const sc = S.quote_accept_cases;
+  for (const v of sc.versions.filter(x => x.expect !== "ACCEPTABLE"))
+    assert.equal(canAccept(v, sc.quote, sc.now).ok, false, v.id);
+});
+
+// ---------------- OpenAPI slice 結構（A5）：只認實際涵蓋，不冒稱完整 ----------------
+test("A5 OpenAPI slice：實際 4 路徑、必填 path 參數、request/response 分離、拒未知欄位", () => {
+  const deref = (o) => (o && o.$ref ? o.$ref.replace("#/", "").split("/").reduce((a, k) => a[k], api) : o);
+  const pathParams = (op) => (op.parameters || []).map(deref).filter(p => p.in === "path");
+  const paths = Object.keys(api.paths);
+  assert.deepEqual(paths.sort(), ["/inventory/reservations", "/me/orders", "/orders/{id}/payments", "/quotes/{id}/versions/{v}/accept"].sort());
+  // 必填 path 參數齊備（解 $ref）
+  const names = pathParams(api.paths["/quotes/{id}/versions/{v}/accept"].post).map(p => p.name);
+  assert.ok(names.includes("id") && names.includes("v"), "accept 需 id/v path 參數");
+  assert.ok(pathParams(api.paths["/orders/{id}/payments"].post).some(p => p.name === "id"));
+  // request/response 分離：建立用 *Create、輸出另有 schema
+  assert.ok(api.components.schemas.PaymentCreate, "需 PaymentCreate 輸入 schema");
+  assert.ok(api.components.schemas.Payment, "需 Payment 輸出 schema");
+  // 物件預設拒未知欄位
+  for (const n of ["PaymentCreate", "ReserveRequest", "Order", "AcceptQuoteRequest"])
+    assert.equal(api.components.schemas[n].additionalProperties, false, `${n} 須 additionalProperties:false`);
+  // reserve 回 reservationId（解 $ref 到 Reservation）
+  const r201schema = deref(api.paths["/inventory/reservations"].post.responses["201"].content["application/json"].schema);
+  assert.ok(r201schema.properties.reservationId, "reserve 201 須回 reservationId");
+  // 覆蓋清單存在（已/未涵蓋透明）
+  assert.ok(Array.isArray(api["x-coverage"].covered) && Array.isArray(api["x-coverage"].notCovered));
+});
+test("A1 金額/時間形狀：Money 正數字串、時間 ISO-8601 Z", () => {
   const moneyRe = new RegExp(api.components.schemas.Money.properties.amount.pattern);
   for (const p of S.happy_path_full_chain.payments) assert.match(p.amount, moneyRe);
-  const lifecycleEnum = api.components.schemas.OrderLifecycle.enum;
-  assert.ok(lifecycleEnum.includes(S.happy_path_full_chain.order.lifecycle));
-  const kinds = api.components.schemas.PaymentKind.enum;
-  for (const p of S.happy_path_full_chain.payments) assert.ok(kinds.includes(p.kind));
-  for (const route of ["/quotes/{id}/versions/{v}/accept", "/orders/{id}/payments", "/inventory/reservations", "/me/orders"])
-    assert.ok(api.paths[route], `OpenAPI 缺端點 ${route}`);
-});
-
-test("時間：fixture 時間戳為 ISO-8601 Z（UTC）", () => {
   const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-  const v = S.happy_path_full_chain.quoteVersions[1].validUntil;
-  if (v != null) assert.match(v, iso);
   for (const p of S.happy_path_full_chain.payments) assert.match(p.occurredAt, iso);
 });

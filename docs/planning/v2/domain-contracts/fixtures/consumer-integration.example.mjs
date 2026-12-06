@@ -26,7 +26,7 @@ const mockProvider = {
 // 範例 1（B 會員路線）：GET /me/orders 回應需符合 OpenAPI 形狀 + 遮罩內部欄位
 test("[B] 會員摘要接入：回應符合 OpenAPI 形狀且不洩內部欄位", () => {
   const res = mockProvider.getMyOrders("mem_001");
-  const required = api.paths["/me/orders"].get.responses["200"].content["application/json"].schema.required;
+  const required = api.components.schemas.MeOrdersPage.required; // 回應為 $ref MeOrdersPage
   for (const k of required) assert.ok(k in res, `缺必要欄位 ${k}`);
   const moneyRe = new RegExp(api.components.schemas.Money.properties.amount.pattern);
   assert.match(res.items[0].total.amount, moneyRe, "金額須 Decimal 字串");
@@ -42,14 +42,22 @@ test("[B] 非本人 memberId → 空集合（預設拒絕/逐筆所有權）", (
   assert.equal(res.items.length, 0);
 });
 
-// 範例 3（G 報表路線）：營收以 K04 公式重算，區分應收 vs 實收，不誤報
-test("[G] 報表接入：實收由 Payment 重算（in−refund），非下單總額", () => {
-  const sc = fx.scenarios.happy_path_full_chain;
+// 範例 3（G 報表路線）：實收 = Σ(現金 in) − Σ(refund)，**writeoff 不計現金**（R2-A1 反例）
+test("[G] 報表接入：實收由 Payment 重算，writeoff 與退款不得算成現金", () => {
   const toCents = (s) => { const [i, f] = s.split("."); return BigInt(i) * 100n + BigInt((f + "00").slice(0, 2)); };
-  let received = 0n;
-  for (const p of sc.payments) received += (p.kind === "refund" ? -1n : 1n) * toCents(p.amount);
-  assert.equal(received, toCents(sc.expectedPayment.receivedCash)); // 實收 = 92000.00
-  assert.notEqual(sc.order.due, null); // 應收存在且與實收分開計
+  const received = (payments) => {
+    let v = 0n;
+    for (const p of payments) {
+      if (p.kind === "writeoff") continue;            // 非現金：排除
+      v += (p.kind === "refund" ? -1n : 1n) * toCents(p.amount);
+    }
+    return v;
+  };
+  const h = fx.scenarios.happy_path_full_chain;
+  assert.equal(received(h.payments), toCents(h.expectedPayment.receivedCash)); // 92000.00
+  const w = fx.scenarios.payment_cases.writeoff_not_cash;
+  assert.equal(received(w.payments), toCents(w.expect.receivedCash)); // 50.00，非 100.00
+  assert.notEqual(h.order.due, null); // 應收與實收分開計，不混淆
 });
 
 // 範例 4（C 銷售路線）：接受報價的冪等/聚合約束是消費端必須尊重的契約

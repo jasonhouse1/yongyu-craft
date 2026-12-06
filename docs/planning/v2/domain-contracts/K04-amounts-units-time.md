@@ -12,25 +12,28 @@
 
 ## 2. Payment 模型（P0-4，去歧義）
 
-- **amount 一律正數**；方向由 `direction`(in/out) + `kind` 決定，**不用負數**：
+- **amount 一律正數 + 恰 2 位小數**（精度超限**拒絕**，不靜默截斷）；方向由 `direction` + `kind` 決定，**不用負數**：
   | kind | direction | 現金流 | 說明 |
   |---|---|---|---|
-  | deposit | in | 是 | 訂金 |
-  | installment | in | 是 | 期中款 |
-  | final | in | 是 | 尾款 |
-  | refund | out | 是 | 退款（指向 `refPaymentId` 原款） |
-  | writeoff | — | **否（非現金）** | 呆帳/折讓沖銷，不計實收現金 |
+  | deposit | **in** | 是 | 訂金 |
+  | installment | **in** | 是 | 期中款 |
+  | final | **in** | 是 | 尾款 |
+  | refund | **out** | 是（現金退出） | 退款，**必帶** `refPaymentId` 指向原款 |
+  | writeoff | **none** | **否（非現金）** | 呆帳/折讓沖銷，**不計實收現金、不冒充現金沖銷** |
+- 逐筆不變量（交易內驗證，validator 已覆蓋反例）：正數、scale≤2、`kind`↔`direction` 一致、同一訂單**幣別一致**、refund 必有 `refPaymentId`、**refund direction 不得為 in**、0 元拒絕。
 - **已記錄流水不可改寫**；更正走新增 writeoff/refund 指向原 `refPaymentId`。
-- **退款上限**：Σ(refund for order) ≤ Σ(已收 in 的現金) − 既有 refund；超過→422。
+- **退款上限（A1 去重複歧義）**：對每訂單，令 `可退現金餘額 = Σ(已收現金 in) − Σ(既有 refund)`；**本次 refund ≤ 可退現金餘額**（且**分幣別、關聯原款/訂單**），逐筆累計驗證，超過→**422**。不得同時再減一次「既有 refund」造成重複扣。
 
 ## 3. 應收/實收/未收/溢付公式（PaymentState 衍生）
 
 設訂單應收 `due`（由 OrderLine 快照加總）：
-- `received_cash = Σ(amount where direction=in) − Σ(amount where kind=refund)`
-- `writeoff_total = Σ(amount where kind=writeoff)`
+- `received_cash = Σ(kind∈{deposit,installment,final}) − Σ(kind=refund)` ← **writeoff 不在內**（非現金）
+- `writeoff_total = Σ(kind=writeoff)`
 - `outstanding = due − received_cash − writeoff_total`
-- 狀態：`outstanding > 0`→ unpaid/partially_paid；`outstanding == 0`→ paid_in_full；`outstanding < 0`→ **overpaid（人工沖銷）**；有 refund 進行中→ refunding/partially_refunded。
-- 一切由 Payment 列即時重算，**不存單一 enum**（K03 §3）。G 報表沿用同公式，應收≠下單總額、下單≠實收（避免誤報營收）。
+- 狀態：`outstanding > 0`→ unpaid/partially_paid；`outstanding == 0`→ paid_in_full（**不代表全額實付現金**，可能含 writeoff）；`outstanding < 0`→ **overpaid（人工沖銷）**；有 refund 進行中→ refunding/partially_refunded。
+- **writeoff 50 絕不可算成實收 50**（R2-A1 反例）；現金、非現金調整、真退款三者分開呈現。
+- 一切由 Payment 列即時重算，**不存單一 enum**（K03 §3）。G 報表沿用同公式，應收≠下單總額、下單≠實收、實收≠含沖銷（避免誤報營收）。
+- **顯示＝儲存一致**：對客「應付/已收」顯示值必須等於入帳儲存值，不得 100.49 顯示 100 卻仍收 100.49；若採整元報價，須明定**計算/入帳規則**（例：報價即以整元入帳），未決前**不硬寫捨入**（R3，不替 PO 決定）。
 
 ## 4. 計量（珠寶）— 雙單位並存（P1-7）
 
