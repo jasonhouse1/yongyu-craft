@@ -20,6 +20,10 @@ export type WorkRow = {
   isFeatured: boolean;
   coverImage: string;
   updatedAt: string;
+  price?: number;
+  priceMin?: number;
+  priceMax?: number;
+  currency: string;
 };
 
 type Status = WorkRow["status"];
@@ -28,6 +32,29 @@ type Filters = { q: string; cat: string; mat: string; state: string; photo: stri
 const statusNames: Record<Status, string> = { published: "已發佈", draft: "草稿", archived: "已封存" };
 const kindNames: Record<WorkRow["priceType"], string> = { fixed: "固定價格", range: "價格區間", inquiry: "詢價制" };
 const EMPTY: Filters = { q: "", cat: "", mat: "", state: "", photo: "" };
+
+function money(n: number, currency: string): string {
+  const cur = currency || "TWD";
+  const prefix = cur === "TWD" ? "NT$" : `${cur} `;
+  return `${prefix}${Math.round(n).toLocaleString("zh-TW")}`;
+}
+/** 依價格模式格式化顯示金額；缺金額回「未設定」提示（供價格規則檢核）。 */
+function formatPrice(w: WorkRow): string {
+  if (w.priceType === "fixed") return w.price != null ? money(w.price, w.currency) : "未設定";
+  if (w.priceType === "range") {
+    if (w.priceMin != null && w.priceMax != null) return `${money(w.priceMin, w.currency)}–${money(w.priceMax, w.currency)}`;
+    if (w.priceMin != null) return `${money(w.priceMin, w.currency)} 起`;
+    if (w.priceMax != null) return `至 ${money(w.priceMax, w.currency)}`;
+    return "未設定";
+  }
+  return "—";
+}
+/** 價格模式需要金額卻未填（固定缺 price、區間上下限皆缺）→ 前台不會顯示價格。 */
+function priceIncomplete(w: WorkRow): boolean {
+  if (w.priceType === "fixed") return w.price == null;
+  if (w.priceType === "range") return w.priceMin == null && w.priceMax == null;
+  return false;
+}
 
 /* ── 圖示 ── */
 const ICONS: Record<string, string> = {
@@ -116,7 +143,7 @@ function Thumb({ w }: { w: WorkRow }) {
   );
 }
 
-export default function WorksArchive({ initialWorks }: { initialWorks: WorkRow[] }) {
+export default function WorksArchive({ initialWorks, loadError }: { initialWorks: WorkRow[]; loadError?: boolean }) {
   const router = useRouter();
   const [data, setData] = useState<WorkRow[]>(initialWorks);
   const [filters, setFilters] = useState<Filters>(EMPTY);
@@ -133,6 +160,7 @@ export default function WorksArchive({ initialWorks }: { initialWorks: WorkRow[]
   const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const savedPersistReady = useRef(false);
 
   useEffect(() => {
     const saved = typeof localStorage !== "undefined" && localStorage.getItem("yy-studio-theme");
@@ -141,6 +169,36 @@ export default function WorksArchive({ initialWorks }: { initialWorks: WorkRow[]
   useEffect(() => {
     if (typeof localStorage !== "undefined") localStorage.setItem("yy-studio-theme", dark ? "dark" : "light");
   }, [dark]);
+
+  // 常用檢視：載入時從 localStorage 還原，變動時寫回（跳過掛載首次，避免清空既有）。
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("yy-studio-saved-views");
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter(
+            (s): s is { name: string; filters: Filters } =>
+              !!s && typeof (s as { name?: unknown }).name === "string" && !!(s as { filters?: unknown }).filters,
+          );
+          if (valid.length) setSaved(valid);
+        }
+      }
+    } catch {
+      /* 忽略損毀的檢視資料 */
+    }
+  }, []);
+  useEffect(() => {
+    if (!savedPersistReady.current) {
+      savedPersistReady.current = true;
+      return;
+    }
+    try {
+      localStorage.setItem("yy-studio-saved-views", JSON.stringify(saved));
+    } catch {
+      /* 忽略寫入失敗 */
+    }
+  }, [saved]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -244,23 +302,45 @@ export default function WorksArchive({ initialWorks }: { initialWorks: WorkRow[]
   async function batchStatus(newStatus: Status) {
     const ids = [...selected];
     if (!ids.length) return;
-    const prev = data.filter((w) => selected.has(w.id)).map((w) => ({ id: w.id, status: w.status }));
-    setData((d) => d.map((w) => (selected.has(w.id) ? { ...w, status: newStatus } : w)));
+    const prevById = new Map(data.filter((w) => selected.has(w.id)).map((w) => [w.id, w.status] as const));
+    // 樂觀更新：先全部套用，再依逐筆結果校正（成功保留、失敗還原），確保與伺服器一致。
+    setData((d) => d.map((w) => (prevById.has(w.id) ? { ...w, status: newStatus } : w)));
     setSelected(new Set());
-    try {
-      await Promise.all(ids.map((id) => putWork(id, { status: newStatus })));
-      showToast(`已將 ${ids.length} 筆設為「${statusNames[newStatus]}」`, async () => {
-        setData((d) => d.map((w) => prev.find((p) => p.id === w.id) ? { ...w, status: prev.find((p) => p.id === w.id)!.status } : w));
-        try {
-          await Promise.all(prev.map((p) => putWork(p.id, { status: p.status })));
-        } catch {
-          showToast("還原時發生錯誤，請重新整理確認");
-        }
-      });
-    } catch {
-      setData((d) => d.map((w) => prev.find((p) => p.id === w.id) ? { ...w, status: prev.find((p) => p.id === w.id)!.status } : w));
-      showToast("批次更新失敗，已還原");
+
+    const results = await Promise.allSettled(ids.map((id) => putWork(id, { status: newStatus })));
+    const okIds = new Set(ids.filter((_, i) => results[i].status === "fulfilled"));
+    const failIds = ids.filter((_, i) => results[i].status === "rejected");
+
+    if (failIds.length) {
+      // 僅把失敗的那幾筆還原回原狀態；成功的維持新狀態 → 畫面與資料庫一致。
+      setData((d) =>
+        d.map((w) => (failIds.includes(w.id) && prevById.has(w.id) ? { ...w, status: prevById.get(w.id)! } : w)),
+      );
+      showToast(
+        okIds.size
+          ? `已更新 ${okIds.size} 筆；${failIds.length} 筆失敗（已還原為原狀態）`
+          : `批次更新失敗（${failIds.length} 筆），已還原`,
+      );
+      return;
     }
+
+    // 全部成功 → 提供整批復原。
+    const undoList = [...okIds].map((id) => ({ id, status: prevById.get(id)! }));
+    showToast(`已將 ${okIds.size} 筆設為「${statusNames[newStatus]}」`, async () => {
+      setData((d) => {
+        const m = new Map(undoList.map((u) => [u.id, u.status] as const));
+        return d.map((w) => (m.has(w.id) ? { ...w, status: m.get(w.id)! } : w));
+      });
+      const undoRes = await Promise.allSettled(undoList.map((u) => putWork(u.id, { status: u.status })));
+      const undoFail = undoList.filter((_, i) => undoRes[i].status === "rejected");
+      if (undoFail.length) {
+        // 還原也有失敗 → 把這幾筆恢復成「新狀態」以對齊伺服器，並提示。
+        setData((d) =>
+          d.map((w) => (undoFail.some((u) => u.id === w.id) ? { ...w, status: newStatus } : w)),
+        );
+        showToast(`還原時 ${undoFail.length} 筆失敗，請重新整理確認`);
+      }
+    });
   }
 
   function toggleSel(id: string, on: boolean) {
@@ -281,15 +361,20 @@ export default function WorksArchive({ initialWorks }: { initialWorks: WorkRow[]
   }
 
   function exportCsv() {
-    const keys: (keyof WorkRow)[] = ["slug", "titleZh", "categoryId", "materials", "status", "priceType", "coverImage", "updatedAt"];
-    const head = ["Slug", "名稱", "分類", "材質", "狀態", "價格模式", "封面", "更新"];
+    const head = ["Slug", "名稱", "分類", "材質", "狀態", "價格模式", "價格", "封面", "更新"];
     const esc = (v: unknown) => '"' + String(Array.isArray(v) ? v.join("、") : v ?? "").replace(/^[=+\-@]/, "'$&").replaceAll('"', '""') + '"';
     const body = rows.map((w) =>
-      keys
-        .map((k) =>
-          k === "categoryId" ? esc(categoryLabel(w.categoryId)) : k === "coverImage" ? esc(w.coverImage ? "已上傳" : "待補") : esc(w[k]),
-        )
-        .join(","),
+      [
+        esc(w.slug),
+        esc(w.titleZh),
+        esc(categoryLabel(w.categoryId)),
+        esc(w.materials),
+        esc(statusNames[w.status]),
+        esc(kindNames[w.priceType]),
+        esc(formatPrice(w)),
+        esc(w.coverImage ? "已上傳" : "待補"),
+        esc(w.updatedAt),
+      ].join(","),
     );
     const csv = "﻿" + [head.join(","), ...body].join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -436,6 +521,16 @@ export default function WorksArchive({ initialWorks }: { initialWorks: WorkRow[]
               </div>
             </section>
 
+            {loadError && (
+              <div className="loaderr" role="alert">
+                <div>
+                  <strong>無法完整載入作品資料</strong>
+                  <span>後端連線或權限異常，下方清單可能不是最新或完整內容。請確認後端狀態後重新載入。</span>
+                </div>
+                <button onClick={() => { if (typeof window !== "undefined") window.location.reload(); }}>重新載入</button>
+              </div>
+            )}
+
             <div className="summary">
               {summaryCards.map(([v, label, n, hint, ic]) => (
                 <button key={v} className={view === v ? "active" : ""} onClick={() => applyView(v)} aria-pressed={view === v}>
@@ -481,13 +576,26 @@ export default function WorksArchive({ initialWorks }: { initialWorks: WorkRow[]
                 <div className="eyebrow">常用檢視</div>
                 <div>
                   {saved.length === 0 ? (
-                    <p className="small muted" style={{ padding: "4px 7px 8px", lineHeight: 1.7 }}>可將常用篩選條件儲存為檢視。</p>
+                    <p className="small muted" style={{ padding: "4px 7px 8px", lineHeight: 1.7 }}>可將常用篩選條件儲存為檢視（記住於此瀏覽器）。</p>
                   ) : (
                     saved.map((s, i) => (
-                      <button key={i} className="treeitem" onClick={() => applyView(`saved:${i}`)}>
-                        <Icon n="bookmark" />
-                        {s.name}
-                      </button>
+                      <div key={i} className="savedrow">
+                        <button className={`treeitem${view === `saved:${i}` ? " active" : ""}`} style={{ flex: 1 }} onClick={() => applyView(`saved:${i}`)}>
+                          <Icon n="bookmark" />
+                          {s.name}
+                        </button>
+                        <button
+                          className="iconbtn ghost delview"
+                          aria-label={`刪除檢視「${s.name}」`}
+                          title="刪除此檢視"
+                          onClick={() => {
+                            setSaved((sv) => sv.filter((_, j) => j !== i));
+                            if (view.startsWith("saved:")) applyView("all");
+                          }}
+                        >
+                          <Icon n="x" />
+                        </button>
+                      </div>
                     ))
                   )}
                 </div>
@@ -504,7 +612,7 @@ export default function WorksArchive({ initialWorks }: { initialWorks: WorkRow[]
                         if (!name) return;
                         setSaved((s) => [...s, { name, filters: { ...filters } }]);
                         setView(`saved:${saved.length}`);
-                        showToast("已儲存檢視（保留在本次瀏覽）");
+                        showToast("已儲存檢視（記住於此瀏覽器）");
                       }}
                     >
                       <Icon n="bookmark" />
@@ -673,7 +781,17 @@ export default function WorksArchive({ initialWorks }: { initialWorks: WorkRow[]
                             <td>
                               <span className={`status ${w.status}`}>{statusNames[w.status]}</span>
                             </td>
-                            <td>{kindNames[w.priceType]}</td>
+                            <td>
+                              {kindNames[w.priceType]}
+                              <span className="code">
+                                {formatPrice(w)}
+                                {priceIncomplete(w) && (
+                                  <span className="pricewarn" title="此價格模式尚未在完整編輯填寫金額，前台不會顯示價格">
+                                    未設金額
+                                  </span>
+                                )}
+                              </span>
+                            </td>
                             <td>
                               <span className={`media ${w.coverImage ? "ok" : "missing"}`}>{w.coverImage ? "已上傳" : "待補封面"}</span>
                             </td>
@@ -851,6 +969,11 @@ function QuickEditDrawer({
     return [{ id: work.categoryId, label: categoryLabel(work.categoryId) }, ...base];
   }, [work.categoryId]);
 
+  // 選了需要金額的價格模式，但該作品尚未設定金額 → 提示去完整編輯填寫。
+  const priceWarn =
+    (priceType === "fixed" && work.price == null) ||
+    (priceType === "range" && work.priceMin == null && work.priceMax == null);
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!titleZh.trim()) {
@@ -931,6 +1054,10 @@ function QuickEditDrawer({
                   </option>
                 ))}
               </select>
+              <span className="fieldhint">
+                目前金額：{formatPrice(work)}
+                {priceWarn && "（此模式需在『完整編輯』填寫金額，否則前台不顯示價格）"}
+              </span>
             </label>
             <label>
               發佈狀態
