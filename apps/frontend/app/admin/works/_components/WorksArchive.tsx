@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { categoryLabel, CATEGORY_OPTIONS } from "@/lib/categories";
-import { loadAllWorks, type LoadResult, type WorkRow } from "./work-mapping";
+import { loadAllWorks, buildUndoPatch, loadResultToState, type LoadResult, type WorkRow } from "./work-mapping";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 const BATCH_CONCURRENCY = 4; // 限制同時發出的更新請求數，避免瞬間打爆後端
@@ -337,13 +337,11 @@ export default function WorksArchive({
 
   // 套用重讀結果：更新清單與完整度狀態；只有「完整成功」才回 true（才可宣稱已同步）。
   function applyRefetch(r: LoadResult): boolean {
-    if (r.status === "failed") {
-      setDataState("error"); // 無法確認 → 鎖批次/匯出並提供重試
-      return false;
+    if (r.status !== "failed") {
+      setData(r.works);
+      setCatalogTotal(r.total);
     }
-    setData(r.works);
-    setCatalogTotal(r.total);
-    setDataState(r.status === "complete" ? "ok" : "truncated");
+    setDataState(loadResultToState(r)); // failed→error 鎖批次/匯出、incomplete→truncated、complete→ok
     return r.status === "complete";
   }
 
@@ -985,18 +983,8 @@ export default function WorksArchive({
               showToast("已儲存變更", async () => {
                 if (opBusy.current) return;
                 opBusy.current = true;
-                // B：只復原實際改動過的欄位（patch 的鍵），不含 priceType。
-                const restore: Record<string, unknown> = {
-                  titleZh: before.titleZh,
-                  subtitleZh: before.subtitleZh ?? "",
-                  categoryId: before.categoryId,
-                  materials: before.materials,
-                  status: before.status,
-                  isAvailable: before.isAvailable,
-                  isFeatured: before.isFeatured,
-                };
-                const undoPatch: Record<string, unknown> = {};
-                for (const k of Object.keys(patch)) if (k in restore) undoPatch[k] = restore[k];
+                // B：只復原實際改動過的欄位（patch 的鍵），buildUndoPatch 永不含 priceType。
+                const undoPatch = buildUndoPatch(before, Object.keys(patch));
                 setData((d) => d.map((w) => (w.id === before.id ? before : w)));
                 try {
                   await putWork(before.id, undoPatch);

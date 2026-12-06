@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadAllWorks } from '../app/admin/works/_components/work-mapping'
+import {
+  loadAllWorks,
+  buildUndoPatch,
+  loadResultToState,
+  type WorkRow,
+} from '../app/admin/works/_components/work-mapping'
 
 // 產生一頁的 item（只有 id 影響完整性驗證，其餘欄位交給 mapApiWork 補預設）。
 function items(startId: number, count: number): unknown[] {
@@ -112,11 +117,69 @@ test('跨頁重複 ID → incomplete', async () => {
   assert.equal(r.status === 'incomplete' && r.reason, 'duplicate-id')
 })
 
-test('item 缺 id → incomplete', async () => {
+test('item 缺 id → incomplete invalid-id', async () => {
   const bad = [...items(1, 2), { slug: 'no-id' }]
   const r = await loadAllWorks(pager([{ items: bad, total: 3 }]))
   assert.equal(r.status, 'incomplete')
-  assert.equal(r.status === 'incomplete' && r.reason, 'missing-id')
+  assert.equal(r.status === 'incomplete' && r.reason, 'invalid-id')
+})
+
+test('items:[null]（畸形）→ incomplete bad-item，不崩潰', async () => {
+  const r = await loadAllWorks(pager([{ items: [null], total: 1 }]))
+  assert.equal(r.status, 'incomplete')
+  assert.equal(r.status === 'incomplete' && r.reason, 'bad-item')
+})
+
+test('id 為物件 {} → incomplete invalid-id（不被 String 放行）', async () => {
+  const r = await loadAllWorks(pager([{ items: [{ id: {} }], total: 1 }]))
+  assert.equal(r.status, 'incomplete')
+  assert.equal(r.status === 'incomplete' && r.reason, 'invalid-id')
+})
+
+test('id 為空白字串 → incomplete invalid-id', async () => {
+  const r = await loadAllWorks(pager([{ items: [{ id: '   ' }], total: 1 }]))
+  assert.equal(r.status, 'incomplete')
+  assert.equal(r.status === 'incomplete' && r.reason, 'invalid-id')
+})
+
+test('單頁筆數超過 100 → incomplete oversized-page', async () => {
+  const r = await loadAllWorks(pager([{ items: items(1, 101), total: 101 }]))
+  assert.equal(r.status, 'incomplete')
+  assert.equal(r.status === 'incomplete' && r.reason, 'oversized-page')
+})
+
+// ── 操作級純函式：undo payload 不含 priceType / 完整度→狀態 ──
+const sampleBefore: WorkRow = {
+  id: '1',
+  slug: 'w-1',
+  titleZh: '原標題',
+  subtitleZh: '原副標',
+  categoryId: 'ring',
+  materials: ['18K 黃金'],
+  status: 'draft',
+  priceType: 'fixed',
+  isAvailable: true,
+  isFeatured: false,
+  coverImage: '',
+  updatedAt: '2026-01-01',
+  currency: 'TWD',
+}
+
+test('buildUndoPatch 只還原實際改動欄位，且永不含 priceType（R3）', () => {
+  const undo = buildUndoPatch(sampleBefore, ['titleZh', 'status', 'priceType'])
+  assert.deepEqual(undo, { titleZh: '原標題', status: 'draft' })
+  assert.equal('priceType' in undo, false)
+})
+
+test('buildUndoPatch 即使傳入 priceType 也剔除（undo 不改價格模式）', () => {
+  const undo = buildUndoPatch(sampleBefore, ['priceType'])
+  assert.deepEqual(undo, {})
+})
+
+test('loadResultToState：GET 失敗→error（鎖批次/匯出）、不完整→truncated、完整→ok', () => {
+  assert.equal(loadResultToState({ status: 'failed', reason: 'fetch-error' }), 'error')
+  assert.equal(loadResultToState({ status: 'incomplete', works: [], total: 9, reason: 'over-limit' }), 'truncated')
+  assert.equal(loadResultToState({ status: 'complete', works: [], total: 0 }), 'ok')
 })
 
 test('缺口：未滿頁但筆數與 total 不符 → incomplete count-mismatch', async () => {

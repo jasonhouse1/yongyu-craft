@@ -90,9 +90,26 @@ export async function loadAllWorks(
     if (total === null) total = t;
     else if (t !== total) return { status: "incomplete", works: all, total, reason: "total-changed" };
 
+    // 單頁不得超過請求上限，否則回應畸形。
+    if (items.length > WORKS_PAGE_SIZE) {
+      return { status: "incomplete", works: all, total, reason: "oversized-page" };
+    }
+
     for (const raw of items) {
-      const w = mapApiWork(raw as ApiWork);
-      if (!w.id) return { status: "incomplete", works: all, total, reason: "missing-id" };
+      // 映射前 fail-closed：row 必須是非 null 物件、id 必須是非空白字串。
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return { status: "incomplete", works: all, total, reason: "bad-item" };
+      }
+      const idRaw = (raw as { id?: unknown }).id;
+      if (typeof idRaw !== "string" || idRaw.trim() === "") {
+        return { status: "incomplete", works: all, total, reason: "invalid-id" };
+      }
+      let w: WorkRow;
+      try {
+        w = mapApiWork(raw as ApiWork);
+      } catch {
+        return { status: "incomplete", works: all, total, reason: "map-error" };
+      }
       if (seen.has(w.id)) return { status: "incomplete", works: all, total, reason: "duplicate-id" };
       seen.add(w.id);
       all.push(w);
@@ -139,4 +156,42 @@ export function mapApiWork(w: ApiWork): WorkRow {
     coverImage: String(w.coverImage ?? ""),
     updatedAt: String(w.updatedAt ?? ""),
   };
+}
+
+/** 快速編輯可改的欄位（刻意不含 priceType——價格模式與金額統一由完整編輯處理，R3）。 */
+export const QUICK_EDIT_FIELDS = [
+  "titleZh",
+  "subtitleZh",
+  "categoryId",
+  "materials",
+  "status",
+  "isAvailable",
+  "isFeatured",
+] as const;
+
+/**
+ * 依「實際改動的欄位鍵」組出復原 payload，只還原這些欄位的原值。
+ * priceType 不在可還原集合內 → 永遠不會被還原（符合 R3）。
+ */
+export function buildUndoPatch(before: WorkRow, changedKeys: string[]): Record<string, unknown> {
+  const restorable: Record<string, unknown> = {
+    titleZh: before.titleZh,
+    subtitleZh: before.subtitleZh ?? "",
+    categoryId: before.categoryId,
+    materials: before.materials,
+    status: before.status,
+    isAvailable: before.isAvailable,
+    isFeatured: before.isFeatured,
+  };
+  const out: Record<string, unknown> = {};
+  for (const k of changedKeys) {
+    if (Object.prototype.hasOwnProperty.call(restorable, k)) out[k] = restorable[k];
+  }
+  return out;
+}
+
+/** 由載入結果決定資料完整度狀態：failed→error（鎖批次/匯出）、incomplete→truncated、complete→ok。 */
+export function loadResultToState(r: LoadResult): "ok" | "truncated" | "error" {
+  if (r.status === "failed") return "error";
+  return r.status === "complete" ? "ok" : "truncated";
 }
