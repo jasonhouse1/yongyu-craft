@@ -3,8 +3,9 @@
 > **Issue**：#57（W0-02 商業領域契約 K02–K07）。**上位追蹤**：#54。**設計規格**：#55。
 > **Owner（候選）**：本地 Claude Code（待 LOCAL GPT 確認唯一認領）。
 > **性質**：僅文件 + 合成 fixtures 的**契約草案**。**不改**共享 `schema.prisma`、歷史 migration、現有 API 實作。
-> **狀態**：草案送 WEB-GPT 主審；**C0 凍結前不得據此改共享 schema/API**。
+> **狀態**：R1 補修後送 WEB-GPT **第二輪主審**；**C0 凍結前不得據此改共享 schema/API**。
 > **base SHA**：`da01ba2`（origin/main）。**日期**：2026-12-07。
+> **審查輪次**：R1（WEB-GPT CHANGES NEEDED，5×P0 + 4×P1）已逐項補修，見 §R1 對照。
 
 ## 這是什麼
 
@@ -23,8 +24,10 @@
 | [`K04-amounts-units-time.md`](./K04-amounts-units-time.md) | K04 | Decimal 精度/幣別/捨入、重量純度單位、UTC↔Taipei、序號規則 |
 | [`K05-api-dto-contract.md`](./K05-api-dto-contract.md) | K05 | API 版本化、request/response/error、分頁、idempotency、public/member/admin DTO |
 | [`K06-authz-and-pii.md`](./K06-authz-and-pii.md) | K06 | 角色×操作×資源矩陣、逐筆所有權、欄位遮罩、無 email 授權、保留政策 |
-| [`K07-events.md`](./K07-events.md) | K07 | 沿用 OutboxEvent 的事件 envelope、候選事件、去重/順序/重試/補償 |
-| [`fixtures/`](./fixtures/) | — | 可重現合成測試資料（正常/負面/重送/併發案例） |
+| [`K07-events.md`](./K07-events.md) | K07 | base outbox 限制（實證行號）、H-04 須落地的可靠事件要求、同交易 vs 異步、補償 |
+| [`schemas/slice.openapi.json`](./schemas/slice.openapi.json) | K05 | 縱切片**機讀契約**（OpenAPI 3.1）：route/method/actor/request/response/error/狀態/型別 |
+| [`fixtures/domain-slice.fixtures.json`](./fixtures/) | — | 可重現合成測試資料（全鏈正常 + 負面/重送/併發/退款/授權/事件案例，含明確物料帳預期值） |
+| [`fixtures/validate.test.mjs`](./fixtures/) | — | **非零驗證器**（node:test，純 Node）：實算物料守恆/付款公式、校驗冪等/授權/事件/OpenAPI 形狀 |
 
 ## K02–K07 就緒狀態（C0 檢核）
 
@@ -37,7 +40,40 @@
 | **K06 權限/個資** | 🟡 DRAFT | Member↔Customer 關聯/合併、保留/刪除政策待 PO（P04）；admin_key 退役依 H-02/#15/#37 |
 | **K07 事件** | 🟡 DRAFT | 事件名稱待與 D/E owner 共凍；沿用 OutboxEvent 不另造 broker |
 
-> 🟢 READY＝可供跨模組依賴；🟡 DRAFT＝審查中；🔴 BLOCKED＝有硬阻擋。目前全為 DRAFT，待 WEB-GPT 主審 + LOCAL GPT 協調 D/E/F owner 後逐項升 READY。
+> 🟢 READY＝可供跨模組依賴；🟡 DRAFT＝審查中；🔴 BLOCKED＝有硬阻擋。R1 補修後仍全為 DRAFT——**升 READY 的最後一步是 owner 共凍**（非再補文件），待 WEB-GPT R2 + LOCAL GPT 協調下列共審。
+
+## R1 主審補修對照（WEB-GPT R1 → 本輪）
+
+| R1 項 | 補修位置 |
+|---|---|
+| P0-1 報價接受冪等/聚合鎖/工單來源冪等 | K03 §1（聚合鎖/CAS/單一 Order/不可變/revision）、§4（`(orderLineId,fulfillmentSegment)` 1:N）；fixtures `concurrent_accept_two_versions`/`resend_accept_*` |
+| P0-2 K06 email 授權 legacy 缺口 | K06 §0（`member-profile.controller.ts:148-162` 實證 + 退場策略）、§1-§3 細分角色/父子授權、§7 負例 |
+| P0-3 物料守恆 | K02 §3 exactly-one、K03 §5 不變量與公式；fixtures 明確物料帳 + validator 實算（含 0.5g 懸置預留釋放） |
+| P0-4 付款與 legacy | K04 §2 正數+kind+direction、§3 應收/實收公式、退款上限；K03 §7 舊 OrderStatus 不推論 |
+| P0-5 事件非既有能力 | K07 §0 base 限制（實證行號）、§2 H-04 要求、§3 同交易 vs 異步；fixtures `event_*` |
+| P1-6 K05 機讀契約 | `schemas/slice.openapi.json`（OpenAPI 3.1）、K05 §1/§4 冪等 scope+hash+TTL+重送驗權 |
+| P1-7 ERD/字典/fixture 對齊 | K02 §2 基數修正/§5 FK-onDelete 表/MediaAssetRef 多引用、K04 §4 g/ct 雙單位、§5 UTC 序列化 |
+| P1-8 完整狀態轉換表 | K03 §1-§6 actor/前置/禁止/結果/事件/補償；fixtures 全鏈 + 結構化 expect |
+| P1-9 驗收非零驗證器 | `fixtures/validate.test.mjs`（10/10 PASS）、本 §驗收矩陣 |
+
+## 驗收（P1-9）
+
+- 命令：`node --test docs/planning/v2/domain-contracts/fixtures/validate.test.mjs`
+- 結果：**10 tests / 10 pass / 0 fail**（實算物料守恆、付款公式、冪等/授權/事件結構、OpenAPI 形狀）。
+- JSON 可解析：PASS。
+- **NOT_RUN**（依設計，H migration + 真環境後才跑）：實際 DB/API/競態、孤兒資料盤點、真實併發鎖。
+- 界限：validator 只證**契約自洽與 fixture 數值自洽**，不證正式實作；合成資料不進正式 runtime。
+
+## 需跨 owner 共審/共凍事項（升 READY 前置）
+
+| 事項 | 需求 owner |
+|---|---|
+| Work/Product、images Json/WorkImage 權威來源 | F + PO |
+| 事件名稱/payload 形狀凍結 | C + D + E |
+| 工單履約分段鍵、庫存異動類型與單位 | D + E |
+| 舊 OrderStatus → 新 lifecycle/payment 遷移方案 | H（#43 修復為硬門）+ C |
+| legacy `GET /inquiries` 退場、admin_key 退役 | H + C + B（#37/#15） |
+| 可靠 outbox（tx-aware/inbox/lease） | H-04（不改 #16） |
 
 ## PO 待決清單（不阻擋不相關工作；未決項以可配置欄位或封存操作，不偷設默認值）
 

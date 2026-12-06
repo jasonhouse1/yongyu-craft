@@ -1,115 +1,127 @@
 # K02 — 資料與 ID（ERD / 資料字典 / 候選模型）
 
-> 重用既有模型，**禁止另造重複 Order/Work/Member**。候選新模型僅為契約設計，**本包不改 schema.prisma**。
+> 重用既有模型，**禁止另造重複 Order/Work/Member**。候選新模型僅契約設計，**本包不改 schema.prisma**。
 > 落地 FK/migration 由 H（單一整合責任人）在 #43 修復後串行執行。
+> **R1 補修**：ERD 基數修正、exactly-one 約束、MediaAsset 多引用、Quote 聚合、完整 FK/onDelete 表、單位/序列化規則。未決項一律標 `[PROPOSAL]`，不擅自定權威來源。
 
 ## 1. 身分與營運分離（鐵則）
 
 - `Member`＝**登入身分**（既有）。`Customer`＝**營運客戶**（候選新模型）。兩者分離。
-- 匿名 `Inquiry` 先掛 `Customer`（可無 Member）；會員驗證後以明確授權連結 `Customer.memberId`。
-- **不得以 email 相同自動授權**（K06）；合併為人工流程（候選 `CustomerMergeLog`）。
+- 關聯基數：`Member 1 — 0..1 Customer`（`Customer.memberId` unique, nullable）。
+  - **[PROPOSAL]** 預設一位 Member 至多連一個 Customer；一人多客戶（代採買/公司戶）**暫不支援**，需 PO（P04）另決議並改為 `Member 1 — 0..N`。
+- 匿名 `Inquiry` 先掛 `Customer`（可無 Member）；會員驗證後**經人工/明確授權證據**連結 `Customer.memberId`。
+- **不得以 email 相同自動授權或自動回填**（K06）；合併為人工流程（`CustomerMergeLog` 稽核）。
 
-## 2. 核心 ERD（候選；mermaid）
+## 2. 核心 ERD（候選；基數已依 R1 修正）
 
 ```mermaid
 erDiagram
-  Member ||--o| Customer : "verified link (memberId nullable)"
-  Customer ||--o{ Inquiry : has
-  Customer ||--o{ Quote : for
-  Inquiry ||--o{ Quote : "converts to"
-  Quote ||--o{ QuoteVersion : versions
-  QuoteVersion ||--o{ QuoteLine : lines
-  QuoteVersion ||--o| Order : "accepted creates"
-  Order ||--o{ OrderLine : lines
-  Order ||--o{ Payment : payments
-  OrderLine ||--o{ WorkOrder : "fulfilled by"
-  WorkOrder ||--o{ StockMovement : "issues/returns (via E)"
-  InventoryItem ||--o{ StockMovement : moves
-  MaterialLot ||--o{ StockMovement : moves
-  Work ||--o| InventoryItem : "optional public mapping"
-  Order ||--o{ ServiceCase : "after-sales"
-  InventoryItem ||--o| Certificate : has
-  MediaAsset }o--o{ Work : "referenced by (via F)"
+  Member      ||--o| Customer       : "0..1 (memberId unique, nullable)"
+  Customer    ||--o{ Inquiry        : "0..N (Inquiry.customerId nullable)"
+  Customer    ||--o{ Quote          : "0..N"
+  Inquiry     ||--o| Quote          : "0..1 (Quote.inquiryId nullable; 手動報價可無來源)"
+  Quote       ||--o{ QuoteVersion   : "1..N (單一 activeVersionId)"
+  QuoteVersion||--o{ QuoteLine      : "1..N"
+  QuoteVersion||--o| Order          : "accepted → 0..1 (Order.acceptedQuoteVersionId unique)"
+  Order       ||--o{ OrderLine      : "1..N"
+  Order       ||--o{ Payment        : "0..N"
+  Order       ||--o{ Delivery       : "0..N"
+  OrderLine   ||--o{ WorkOrder      : "1..N (允許分段/多工單)"
+  WorkOrder   ||--o{ Reservation    : "0..N"
+  Reservation ||--o{ StockMovement  : "0..N (release/issue 參照 reservationId)"
+  InventoryItem||--o{ StockMovement : "item 類異動"
+  MaterialLot ||--o{ StockMovement  : "lot 類異動"
+  Work        ||--o{ InventoryItem  : "0..N (一作品可多實體件)"
+  InventoryItem||--o| Certificate   : "0..1"
+  Order       ||--o{ ServiceCase    : "售後 0..N"
+  InventoryItem||--o{ ServiceCase   : "原序號 0..N"
+  MediaAsset  ||--o{ MediaAssetRef  : "1..N"
+  MediaAssetRef }o--|| Work         : "多引用 join（亦可指 WorkOrder/Certificate…）"
 ```
 
-> 關聯皆為**候選**；實際基數/nullable/owner 見下表。E（庫存）是 `StockMovement` 唯一寫入者，D（工坊）是 `WorkOrder` 唯一寫入者，C（銷售）是 `Quote/Order/Payment` 唯一寫入者。
+> 關聯皆**候選 [PROPOSAL]**。唯一寫入者：C 寫 `Quote/Order/Payment`、D 寫 `WorkOrder/Reservation 請求`、E 寫 `StockMovement/InventoryItem/MaterialLot`、F 寫 `Work/MediaAsset`。
 
-## 3. 候選新模型 — 資料字典（摘要）
+## 3. StockMovement 的 exactly-one 約束（P0-3）
 
-> 金額一律 `Decimal(14,2)` + `currency`（見 K04）。時間 UTC 儲存。所有狀態見 K03。owner＝唯一寫入路線。
+- `StockMovement` **必須恰好參照 item 或 lot 之一**（不可都空、不可都有）：
+  - 成品/半成品序號件 → `itemId`（`lotId` null）。
+  - 散裝金屬/料批 → `lotId`（`itemId` null）。
+  - DB 落地以 `CHECK ((itemId IS NOT NULL) <> (lotId IS NOT NULL))`（H 落地）。契約層以此為不變量，fixture validator 強制。
+- 不變量：見 K03 §物料守恆；每筆異動帶 `qtyOrWeight`、`unit`、`reservationId?`（reserve/issue/release/return 串鏈）、`refType/refId`（work_order/order）。
 
-### C 路線（owner: C 銷售核心）
+## 4. 候選新模型 — 資料字典（金額見 K04；狀態見 K03）
 
-**Customer**（營運客戶）— owner C
-| 欄位 | 型別 | 說明 |
-|---|---|---|
-| id | uuid PK | |
-| memberId | String? **FK→Member**(nullable, unique) | 會員驗證後連結；匿名客戶為 null |
-| displayName | String | |
-| primaryEmail / primaryPhone | String? | **非授權依據**，僅聯絡 |
-| contactPreference | String? | |
-| note | String? | 內部，公開/會員 DTO 遮罩 |
-| createdAt/updatedAt | DateTime | |
-索引：`@@index([memberId])`、`@@index([primaryEmail])`（查詢用，非 unique、非授權）
+### C 路線（owner C）
+- **Customer**：id(uuid PK)、`memberId`(String? unique FK→Member)、displayName、primaryEmail?/primaryPhone?（**非授權依據**，僅聯絡）、contactPreference?、internalNote?（遮罩）、createdAt/updatedAt。索引 `@@index([primaryEmail])`（查詢非 unique、非授權）。
+- **Quote**：id、`customerId`(FK→Customer)、`inquiryId`(String? FK→Inquiry，手動報價可空)、`activeVersionId`(String? FK→QuoteVersion，單一 active)、status（見 K03）、currency、createdBy(adminId)、createdAt/updatedAt。
+- **QuoteVersion**：id、`quoteId`(FK→Quote)、`versionNo`(Int, `@@unique([quoteId,versionNo])`)、status（draft/sent/accepted/rejected/expired/superseded/revoked）、termsSnapshot(Json)、validUntil(DateTime? **不預設**)、goldSnapshotId(String? FK→GoldPriceObservation)、subtotal/discount/tax/total(Decimal, 欄位依 PO)、sentAt?/acceptedAt?/revokedAt?。**已 sent/accepted 版本不可改**，改價→新 version。
+- **QuoteLine**：id、`quoteVersionId`(FK)、`workId`(String? 參照公開作品，非 FK 約束)、kind(fixed/custom)、description、qty、unitPrice、lineTotal、materialRef?、weightG?(Decimal)、purity?。
+- **Order**（**擴充既有,不另造**）：既有 id/inquiryId/currency/createdAt 保留；新增 `customerId`(FK)、`acceptedQuoteVersionId`(String unique FK→QuoteVersion，冪等來源)；`status` 改**訂單生命週期**（K03）、付款狀態移出；`totalAmount` 由明細重算。既有 `OrderStatus` 原值保留於 `legacyStatus`（遷移見 §7）。
+- **OrderLine**：id、`orderId`(FK)、`quoteLineId`(String? FK)、`workId`?、description、qty、unitPriceSnapshot、lineTotalSnapshot、fulfillmentState（K03）。
+- **Payment**（紀錄，非金流）：id、`orderId`(FK)、kind(deposit/installment/final/refund/writeoff)、`direction`(in/out，見 K04)、amount(Decimal **正數**)、currency、method?、referenceNo?、`refPaymentId`(String? 退款/沖銷指向原款)、recordedBy(adminId)、occurredAt(DateTime)、createdAt。**已記錄流水不可改寫**（更正走沖銷）。
 
-**Quote / QuoteVersion / QuoteLine** — owner C
-- `Quote`：id、customerId FK、inquiryId FK?(來源詢價)、status（見 K03）、createdBy(admin)、currency。
-- `QuoteVersion`：id、quoteId FK、versionNo(Int, `@@unique([quoteId,versionNo])`)、status（draft/sent/accepted/rejected/expired/superseded）、termsSnapshot(Json, 條款快照)、validUntil(DateTime?, **不預設有效期 R3**)、goldSnapshotId FK?(引用 K12 觀測)、subtotal/discount/tax/total(Decimal, 欄位依 PO)、sentAt/acceptedAt。
-- `QuoteLine`：id、quoteVersionId FK、workId?(scalar 參照公開作品)、kind(fixed/custom)、description、qty、unitPrice、lineTotal、materialRef?、weight?/purity?（見 K04）。
-- 鐵則：已 `sent`/`accepted` 版本**不可靜默覆寫**；改價開新 version。
+### D 路線（owner D）
+- **WorkOrder**：id、`orderLineId`(FK)、`fulfillmentSegment`(Int，來源冪等鍵 `@@unique([orderLineId, fulfillmentSegment])`)、workOrderNo(顯示序號，另 unique)、assignee?、status（K03）、dueAt?、designSpec(Json)、waitReason?。**允許一 OrderLine 對多 WorkOrder（1:N）**；同 `(orderLineId, fulfillmentSegment)` 重送不重建。
+- **WorkOrderChange**：id、workOrderId(FK)、type、impact(Json)、涉金額→交回 C 核准（不改 Order 價）。
+- **ServiceCase**：id、`orderId`(String? FK)、`inventoryItemId`(String? FK，原序號)、type(repair/resize/maintenance)、status、policy 待 PO（P05，不假定免費）。
 
-**Order / OrderLine** — owner C（**重用既有 Order,不另造**）
-- `Order`（擴充既有）：既有 id/inquiryId/currency/createdAt 保留；`status` 改為**訂單生命週期**（K03），付款狀態移出；新增 customerId FK、acceptedQuoteVersionId FK(unique, 冪等來源)、totalAmount 由明細重算。
-- `OrderLine`（新）：id、orderId FK、quoteLineId FK?、workId?、description、qty、unitPriceSnapshot、lineTotalSnapshot、fulfillmentState（見 K03）。
-- 鐵則：接受指定 QuoteVersion →**交易內**建唯一 Order（`acceptedQuoteVersionId` unique 防重送多建）。
+### E 路線（owner E；唯一寫 StockMovement）
+- **InventoryItem**：id、kind(finished/semi/loose_stone/raw)、`serialNo`(unique?)、ownershipType(own/consignment/customer_deposit/outsourced)、location、status、`workId`(String? 公開作品映射，**0..N：一作品多件**)、cost(Decimal，政策待 PO P03)。
+- **MaterialLot**：id、material、purity、weightG(Decimal)、lotNo、supplier?、unitCost?、receivedAt。
+- **Reservation**：id、`workOrderId`(FK)、`itemId?`/`lotId?`(exactly-one)、qtyOrWeight(Decimal)、unit、status(active/partially_issued/released/closed)、createdAt。
+- **StockMovement**（異動帳）：id、`itemId?`/`lotId?`(**exactly-one**)、type(inbound/transfer/reserve/release/issue/return/scrap/recycle/adjust)、qtyOrWeight(Decimal)、unit、`reservationId`(String? FK→Reservation)、refType/refId、reason?、operator、occurredAt、`@@unique(操作冪等鍵)`。
+- **Certificate**：id、`inventoryItemId`(FK)、authority、certNo、`originDocId`(String? FK→MediaAsset)。
 
-**Payment**（付款/退款**紀錄**，非金流）— owner C
-| 欄位 | 型別 | 說明 |
-|---|---|---|
-| id | uuid PK | |
-| orderId | FK→Order | |
-| kind | enum(deposit/installment/final/refund/writeoff) | |
-| amount | Decimal(14,2) | 退款為負或由 kind 區分 |
-| method | String? | 參考編號 referenceNo? |
-| recordedBy | admin | **人工確認**；不假設線上扣款 |
-| occurredAt | DateTime | |
-鐵則：訂金不得誤作全額付清；實收/應收/未收由 Payment 加總重算（K03/G）。
+### F 路線（owner F）
+- **MediaAsset**：id、url、kind、ownership(public/private)、altZh?/altEn?、exifStripped(Bool)、createdAt。
+- **MediaAssetRef**（**多引用 join，P1-7**）：id、`mediaAssetId`(FK→MediaAsset)、`refType`(work/work_order/certificate/service_case)、`refId`(String)、sortOrder、`@@unique([mediaAssetId, refType, refId])`。→ 一媒體可被多對象引用；取代單一 refType/refId。
 
-### D 路線（owner: D 工坊售後）
-- `WorkOrder`：id、orderLineId FK、workOrderNo(unique)、assignee、status（見 K03）、dueAt、designSpec(Json)、waitReason?。只能引用合法 OrderLine；同一 OrderLine 重送不重建（冪等鍵 `@@unique([orderLineId, workOrderNo])` 或來源鍵）。
-- `WorkOrderChange`：變更單；涉及金額**交回 C 重新核准**，不直接改 Order。
-- `ServiceCase`（售後）：id、orderId FK?、inventoryItemId FK?(原序號)、type(repair/resize/maintenance)、status、policy 待 PO（P05，不假定免費）。
+## 5. 完整 FK / unique / index / onDelete 表（供 H 落地，本包不改）
 
-### E 路線（owner: E 實體庫存；唯一寫 StockMovement）
-- `InventoryItem`：id、kind(finished/loose_stone/raw/semi/consignment)、serialNo(unique?)、ownershipType(own/consignment/customer_deposit/outsourced)、location、status、workId?(公開作品可選映射)、cost(Decimal, 政策待 PO P03)。
-- `MaterialLot`：id、material、purity、weight（K04 單位）、lotNo、supplier、unitCost、receivedAt。
-- `StockMovement`（**異動帳,不可改餘額代替**）：id、itemId?/lotId?、type(inbound/transfer/reserve/release/issue/return/scrap/recycle/adjust)、qty/weight、refType/refId(工單/訂單參照)、reason、operator、occurredAt、`@@unique(操作冪等鍵)`。
-- `Certificate`：id、inventoryItemId FK、authority、certNo、originDoc(MediaAsset 參照)。
-- 鐵則：併發不超賣、失敗整筆回滾、重送不重扣、客戶寄存不得誤售（K03 併發契約）。
+| 子 | 關係 | nullable | unique | onDelete | 落地前置 |
+|---|---|---|---|---|---|
+| Customer.memberId | →Member | ✅ | ✅ | SET NULL | — |
+| Quote.customerId | →Customer | ❌ | — | RESTRICT | — |
+| Quote.inquiryId | →Inquiry | ✅ | — | SET NULL | 盤點既有 Inquiry |
+| Quote.activeVersionId | →QuoteVersion | ✅ | — | SET NULL | — |
+| QuoteVersion.quoteId | →Quote | ❌ | `([quoteId,versionNo])` | CASCADE | — |
+| QuoteLine.quoteVersionId | →QuoteVersion | ❌ | — | CASCADE | — |
+| Order.customerId | →Customer | ❌ | — | RESTRICT | 既有 Order 回填 |
+| Order.acceptedQuoteVersionId | →QuoteVersion | ✅ | ✅ | RESTRICT | — |
+| Order.inquiryId（既有 scalar） | →Inquiry | ✅ | — | SET NULL | **盤孤兒後**才加約束 |
+| OrderLine.orderId | →Order | ❌ | — | CASCADE | — |
+| Payment.orderId | →Order | ❌ | — | RESTRICT | — |
+| Payment.refPaymentId | →Payment | ✅ | — | RESTRICT | — |
+| WorkOrder.orderLineId | →OrderLine | ❌ | `([orderLineId,fulfillmentSegment])` | RESTRICT | — |
+| Reservation.workOrderId | →WorkOrder | ❌ | — | CASCADE | — |
+| StockMovement.itemId / lotId | →Item/Lot | 各✅ | — | RESTRICT | `CHECK exactly-one` |
+| StockMovement.reservationId | →Reservation | ✅ | — | RESTRICT | — |
+| Certificate.inventoryItemId | →InventoryItem | ❌ | — | RESTRICT | — |
+| InventoryItem.workId | →Work | ✅ | — | SET NULL | — |
+| MediaAssetRef.mediaAssetId | →MediaAsset | ❌ | `([mediaAssetId,refType,refId])` | CASCADE | — |
+| **既有** Work.categoryId | →Category | ❌(現無約束) | — | RESTRICT | **盤孤兒/補值後** |
+| **既有** WorkImage.workId | →Work | ❌(現無約束) | — | CASCADE | 與 images Json 去重後 |
+| **既有** Favorite.memberId/workId | →Member/Work | ❌ | `([memberId,workId])` | CASCADE | 既有保留 |
 
-### F 路線（owner: F 商品內容）
-- `MediaAsset`：id、url、kind、ownership(public/private)、altZh/En、exifStripped(bool)、refType/refId。取代裸 URL 散落；公開/私有隔離。
-- `Work`/`Category`/`WorkImage`/`images Json` 權威來源見 §4。
+## 6. 權威來源決議（待 F + PO 共凍；一律 `[PROPOSAL]`）
 
-## 4. 權威來源決議（待 F + PO 共凍）
-
-| 主題 | 現況 | 候選決議 | 待決 |
+| 主題 | 現況 | [PROPOSAL] | 待決 owner |
 |---|---|---|---|
-| 公開作品 | `Work`（富欄位）+ legacy `Product` | **Work 為公開展示權威**；Product 退役或轉內部參照 | F + PO（P 待補） |
-| 作品圖 | `Work.images Json` + `WorkImage` 表 | 以 `MediaAsset` + `WorkImage` 為權威，`images Json` 遷移後唯讀/退役 | F 路線 |
-| 分類 | `Work.categoryId` scalar | 盤點孤兒後建 FK→`Category` | H migration |
-| 實體 SKU | 無 | `InventoryItem`（≠ Work；Work 是展示、Item 是實體） | E 路線 |
+| 公開作品 | Work + legacy Product | Work 為公開展示權威；Product 退役或轉內部 | F + PO |
+| 作品圖 | Work.images Json + WorkImage | MediaAsset + MediaAssetRef 為權威；images Json 遷移後唯讀/退役 | F |
+| 分類 | Work.categoryId scalar | 盤孤兒後建 FK→Category | H migration |
+| 實體件 | 無 | InventoryItem（≠Work；一作品 0..N 件） | E |
 
-## 5. FK / unique / index 增量設計（供 H 落地，本包不改）
+## 7. Legacy 映射與相容（不丟歷史）
 
-- 新 FK（孤兒盤點通過後）：`Customer.memberId→Member`、`Quote.customerId→Customer`、`Order.customerId→Customer`、`Order.acceptedQuoteVersionId→QuoteVersion`(unique)、`OrderLine.orderId→Order`、`Payment.orderId→Order`、`WorkOrder.orderLineId→OrderLine`、`StockMovement.itemId→InventoryItem`/`lotId→MaterialLot`、`Certificate.inventoryItemId→InventoryItem`、`Favorite`（既有保留）。
-- 既有 scalar → FK 遷移：`Work.categoryId→Category`、`WorkImage.workId→Work`、`Inquiry.workId→Work?`、`Order.inquiryId→Inquiry?`（**先盤點孤兒，映射或補值後**才加約束；提供前進修復而非 restore 覆蓋）。
-- 冪等 unique：`Order.acceptedQuoteVersionId`、`StockMovement` 操作鍵、`WorkOrder` 來源鍵。
+- 既有 `Order.status`（pending/paid/cancelled/refunded）→ 保留於 `Order.legacyStatus`，新 lifecycle/payment 狀態由映射 + 人工校正產生（對照表見 K03 §7）。
+- 既有 `Inquiry` 作 C-02 來源，補 `customerId`（**人工/證據回填,不以 email 自動授權**）。
+- `Product`/`Work` 去重遷移由 F + H 定；本包只標權威來源。
 
-## 6. Legacy 映射與相容（不丟歷史）
+## 8. 計量單位與時間序列化（P1-7）
 
-- 既有 `Order.status` 四值 → 映射到新四條狀態（見 K03 §對照表）；資料遷移保留原值於 audit。
-- 既有 `Inquiry` 直接作為 C-02 來源，補 `customerId` 連結（回填 by 人工/規則，不以 email 自動授權）。
-- `Product` 與 `Work` 去重：遷移計畫由 F + H 定，本包只標權威來源。
+- **重量雙單位並存，不統一**：金屬以 `weightG`（公克，`Decimal(10,3)`）；寶石以 `caratCt`（克拉，`Decimal(8,3)`）+ 保留 `originalStoneWeight`。換算 1ct=0.2g 僅顯示，**不改寫原始值**。fixture 依此分欄（修正 R1 指出的 g/ct 衝突）。
+- 金額 `Decimal`，JSON 以**字串**序列化（避免浮點失真，見 K04）；TWD 顯示捨入只在呈現層，應付值與顯示值以「應付＝未捨入儲存值」為準，不因顯示捨入產生差額。
+- 時間：DB 用 `timestamptz`（UTC 儲存）；API 序列化為 ISO-8601 `Z`；**不依賴 Prisma DateTime 自動時區安全**，顯示層明確轉 Asia/Taipei。
 
-> 以上模型/欄位皆候選；**C0 凍結前不得據此改 schema.prisma 或建 migration**。孤兒資料盤點需 H 的隔離真 DB（#43 修復為硬門）。
+> 所有模型/欄位為 `[PROPOSAL]`；**C0 凍結前不得據此改 schema.prisma 或建 migration**。孤兒盤點需 H 隔離真 DB（#43 修復為硬門）。

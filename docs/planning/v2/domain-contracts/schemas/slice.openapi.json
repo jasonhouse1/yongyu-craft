@@ -1,0 +1,154 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "YONGYU V2 — 商業領域縱切片契約（K05）",
+    "version": "0.2.0-draft",
+    "description": "詢價→報價→接受→Order→Payment→WorkOrder→Reserve/Issue/Release→會員摘要。契約草案，C0 凍結前不落地。金額一律字串 Decimal；時間 ISO-8601 Z。"
+  },
+  "servers": [{ "url": "/api/v2" }],
+  "components": {
+    "securitySchemes": {
+      "memberJwt": { "type": "http", "scheme": "bearer" },
+      "staffAuth": { "type": "apiKey", "in": "header", "name": "x-admin-key", "description": "過渡期；H-02 規劃退役為個人帳號" }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key", "in": "header", "required": false,
+        "schema": { "type": "string" },
+        "description": "scope=principal+operation+resource；同鍵同 requestHash 回同結果，不同 payload→409；TTL 24h；每次重送仍驗權。"
+      },
+      "Page": { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+      "PageSize": { "name": "pageSize", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object", "required": ["error", "code"],
+        "properties": {
+          "error": { "type": "string" },
+          "code": { "type": "string" },
+          "details": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "Money": {
+        "type": "object", "required": ["amount", "currency"],
+        "properties": {
+          "amount": { "type": "string", "pattern": "^-?[0-9]+\\.[0-9]{2}$", "description": "Decimal 字串，不用 number" },
+          "currency": { "type": "string", "default": "TWD" }
+        }
+      },
+      "QuoteVersionStatus": { "type": "string", "enum": ["draft", "sent", "accepted", "rejected", "expired", "superseded", "revoked"] },
+      "OrderLifecycle": { "type": "string", "enum": ["draft", "confirmed", "in_fulfillment", "completed", "cancelled", "changed"] },
+      "PaymentKind": { "type": "string", "enum": ["deposit", "installment", "final", "refund", "writeoff"] },
+      "WorkOrderStatus": { "type": "string", "enum": ["created", "design", "design_approved", "in_production", "on_hold", "qc", "qc_passed", "qc_failed", "rework", "delivered", "cancelled"] },
+      "AcceptQuoteRequest": {
+        "type": "object", "required": ["quoteVersionId"],
+        "properties": { "quoteVersionId": { "type": "string" } }
+      },
+      "Order": {
+        "type": "object",
+        "required": ["id", "customerId", "acceptedQuoteVersionId", "lifecycle", "total"],
+        "properties": {
+          "id": { "type": "string" },
+          "customerId": { "type": "string" },
+          "acceptedQuoteVersionId": { "type": "string" },
+          "lifecycle": { "$ref": "#/components/schemas/OrderLifecycle" },
+          "total": { "$ref": "#/components/schemas/Money" },
+          "lines": { "type": "array", "items": { "$ref": "#/components/schemas/OrderLine" } }
+        }
+      },
+      "OrderLine": {
+        "type": "object", "required": ["id", "qty", "unitPrice", "lineTotal", "fulfillmentState"],
+        "properties": {
+          "id": { "type": "string" }, "workId": { "type": ["string", "null"] },
+          "qty": { "type": "integer", "minimum": 1 },
+          "unitPrice": { "$ref": "#/components/schemas/Money" },
+          "lineTotal": { "$ref": "#/components/schemas/Money" },
+          "fulfillmentState": { "type": "string" }
+        }
+      },
+      "Payment": {
+        "type": "object", "required": ["id", "orderId", "kind", "direction", "amount", "occurredAt"],
+        "properties": {
+          "id": { "type": "string" }, "orderId": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/PaymentKind" },
+          "direction": { "type": "string", "enum": ["in", "out"] },
+          "amount": { "type": "string", "pattern": "^[0-9]+\\.[0-9]{2}$", "description": "正數；方向由 direction/kind 決定" },
+          "currency": { "type": "string", "default": "TWD" },
+          "refPaymentId": { "type": ["string", "null"] },
+          "occurredAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ReserveRequest": {
+        "type": "object", "required": ["workOrderId", "unit", "qtyOrWeight"],
+        "properties": {
+          "workOrderId": { "type": "string" },
+          "itemId": { "type": ["string", "null"] },
+          "lotId": { "type": ["string", "null"] },
+          "unit": { "type": "string", "enum": ["g", "ct", "pcs"] },
+          "qtyOrWeight": { "type": "string" }
+        },
+        "description": "itemId / lotId exactly-one"
+      }
+    }
+  },
+  "paths": {
+    "/quotes/{id}/versions/{v}/accept": {
+      "post": {
+        "summary": "接受指定報價版本→原子建立唯一 Order（actor: member 本人 或 staff_sales 代記）",
+        "security": [{ "memberJwt": [] }, { "staffAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AcceptQuoteRequest" } } } },
+        "responses": {
+          "201": { "description": "建立新 Order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } },
+          "200": { "description": "冪等命中：回同一 Order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } },
+          "403": { "description": "非本人/越權", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "版本不可接受(superseded/expired)、該 Quote 已有 Order、或同鍵不同 payload", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/orders/{id}/payments": {
+      "post": {
+        "summary": "記錄一筆付款/退款（actor: staff_sales，人工確認）",
+        "security": [{ "staffAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Payment" } } } },
+        "responses": {
+          "201": { "description": "已記錄", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Payment" } } } },
+          "422": { "description": "退款超過上限/商業規則", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/inventory/reservations": {
+      "post": {
+        "summary": "預留庫存（actor: staff_workshop/staff_inventory）",
+        "security": [{ "staffAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReserveRequest" } } } },
+        "responses": {
+          "201": { "description": "已預留" },
+          "409": { "description": "INSUFFICIENT_STOCK（available 不足，整筆失敗）", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/me/orders": {
+      "get": {
+        "summary": "會員本人訂單摘要（actor: member；逐筆所有權，禁 email 授權）",
+        "security": [{ "memberJwt": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PageSize" }],
+        "responses": {
+          "200": {
+            "description": "本人訂單（遮罩內部成本/備註）",
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["items", "page", "pageSize", "total"],
+              "properties": {
+                "items": { "type": "array", "items": { "$ref": "#/components/schemas/Order" } },
+                "page": { "type": "integer" }, "pageSize": { "type": "integer" }, "total": { "type": "integer" }
+              }
+            } } }
+          },
+          "401": { "description": "未認證", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    }
+  }
+}

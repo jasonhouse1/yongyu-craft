@@ -1,44 +1,60 @@
 # K05 — API / DTO 契約慣例
 
-> 既有 `/api/*` 保持相容；本契約定**慣例**，實際 route registry 與既有端點盤點由 H-03 協調。UI 不直接存取 DB。
+> **R1 補修**：第一條縱切片提供**機讀契約**（OpenAPI 3.1 / JSON Schema）、冪等鍵 scope + request hash + TTL、分頁上限/穩定排序/錯誤 envelope 相容既有 `{code,message}`。
+> 既有 `/api/*` 保持相容；route registry 與既有端點盤點由 H-03 協調。UI 不直接存取 DB。
 
-## 1. 版本化與路徑
+## 1. 機讀契約（縱切片）
 
-- 新業務 API 掛 `/api/v2/...`；既有 `/api/*`（inquiries、works、admin/works、upload…）**保持相容不破壞**。
-- 資源命名複數名詞：`/api/v2/customers`、`/quotes`、`/quotes/:id/versions`、`/orders`、`/orders/:id/payments`、`/work-orders`、`/inventory/items`、`/inventory/movements`、`/media-assets`。
-- 讀寫分離：UI → API → service → DB；前端不碰 DB。
+- **檔案**：[`schemas/slice.openapi.json`](./schemas/slice.openapi.json)（OpenAPI 3.1）。涵蓋第一條縱切片：
+  詢價 → 報價 → 接受 → Order → Payment → WorkOrder → Reserve/Issue/Release → 會員摘要。
+- 每端點含：route/method/actor、request/response schema、error、HTTP 狀態、欄位型別/nullable/enum。
+- validator（`validate.test.mjs`）對 fixtures 以此 schema 校驗形狀（非零測試）。
 
-## 2. Request / Response / Error
+## 2. 版本化與路徑
 
-- 成功：`200/201`；body 為 DTO（見 §4）。
-- 錯誤統一 envelope：`{ error: string, code: string, details?: object }`（沿用既有媒體 415 的 `{error,code}` 風格）。
-- HTTP 狀態：400 驗證、401 未認證、403 越權、404 不存在/無權見、409 衝突（冪等/版本/狀態不允許）、422 商業規則、429 限流。
-- 分頁：`?page=&pageSize=`（或 cursor）；回 `{ items, page, pageSize, total }`；排序 `?sort=field:asc`；過濾白名單欄位。
+- 新業務 API 掛 `/api/v2/...`；既有 `/api/*`（inquiries/works/admin/works/upload）**保持相容**。
+- 複數名詞資源：`/api/v2/customers`、`/quotes`、`/quotes/:id/versions`、`/quotes/:id/versions/:v/accept`、`/orders`、`/orders/:id/payments`、`/work-orders`、`/inventory/reservations`、`/inventory/movements`、`/me/orders`（會員摘要）。
+- 讀寫分離：UI → API → service → DB。
 
-## 3. 冪等與併發
+## 3. 錯誤 envelope（相容既有）
 
-- 寫入冪等鍵：`Idempotency-Key` header **或** 業務唯一鍵（如 `acceptedQuoteVersionId`）；重送回**同一結果**、不重複副作用（K03）。
-- 樂觀鎖：可變資源帶 `version`（或 `updatedAt`）；衝突回 `409`，要求重取。
-- 冪等 scope：同一 key 綁資源+操作，避免跨資源誤判。
+- 統一：`{ "error": string, "code": string, "details"?: object }`——**相容既有媒體 415 的 `{error,code}`**。
+- 既有端點回 `{code,message}` 者：v2 gateway 層補 `error=message`、保留 `code`，不破壞既有消費端（相容轉接，非改既有實作）。
+- HTTP：400 驗證、401 未認證、403 越權、404 不存在/無權見、409 衝突（冪等/版本/狀態）、422 商業規則、429 限流。
 
-## 4. DTO 分層（public / member / admin）
+## 4. 冪等與併發（P1-6）
+
+- 寫入冪等鍵 `Idempotency-Key` header **或**業務唯一鍵（如 accept 用 `acceptedQuoteVersionId`、reserve 用 `reservationId`）。
+- **scope ＝ principal(actor) + operation + resource**；伺服器存 `(scope, requestHash)`：
+  - 同 scope 同 `requestHash`（canonical request body hash）→ 回**同一結果**（200），不重複副作用。
+  - 同 scope 不同 `requestHash` → **409 CONFLICT**（同鍵不同 payload）。
+  - 冪等記錄有 **TTL**（如 24h）；逾期回收。
+- **每次重送仍重新驗權**（不因命中冪等而跳過 authz）。
+- 交易原子寫入：副作用與冪等記錄同一 tx。
+- 樂觀鎖：可變資源帶 `version`/`updatedAt`，衝突 409 要求重取。
+
+## 5. 分頁 / 排序
+
+- 分頁：`?page=&pageSize=`，`pageSize` **上限 100**（預設 20）；回 `{ items, page, pageSize, total }`。
+- **穩定排序**：預設 `sort=createdAt:desc,id:desc`（含 tie-breaker `id`，避免分頁漂移）；排序欄位白名單。
+- 過濾：白名單欄位，型別校驗。
+
+## 6. DTO 分層（public / member / admin）
 
 | 層級 | 可見 | 禁見 |
 |---|---|---|
-| **public** | 已發布 Work、公開媒體、分類、Gold Pulse 參考 | 任何客資、成本、內部備註、草稿、庫存細節 |
-| **member** | **自己**經授權的 Quote/Order/進度/證書 | 他人資料、內部成本/工作備註、admin 欄位 |
-| **admin** | 營運所需（依角色矩陣 K06） | 超出角色的欄位仍遮罩 |
+| public | 已發布 Work、公開媒體、分類、Gold Pulse 參考 | 任何客資/成本/內部備註/草稿/庫存細節 |
+| member | **本人**經授權 Quote/Order/進度/證書/付款摘要 | 他人、內部成本/備註、admin 欄位 |
+| admin/staff | 依 K06 角色 | 超出角色欄位仍遮罩 |
 
-- 同一資源三套 DTO（或欄位白名單投影）；**內部成本、備註、客資不得出現在 public/無權限回應**。
-- 逐筆所有權：member 查詢一律以 `customerId/memberId` 綁定，**不以 email/編號**直接取（K06）。
+- 同資源三套 DTO（或欄位白名單投影）；內部成本/備註/客資不得出現在 public/無權限回應。
+- 逐筆所有權：member 查詢綁 customerId/memberId，**不以 email/編號**（K06）。
 
-## 5. Fixtures 與 contract tests
+## 7. Fixtures 與 contract tests
 
-- 每端點附 request/response 範例 + 合成 fixture（`fixtures/`）。
-- B/G 等消費端先寫 **contract tests**（對 DTO 形狀/權限），用 fixture + mock provider 開發，不等真 API；**mock 不進正式 runtime**。
-- 契約變更：升版 + 影響清單 + 通知消費端共同測試，**禁止默默改 DTO**。
+- 消費端（B/G）先寫 contract tests（對 schema 形狀/權限），用 fixture + mock provider，不等真 API；**mock 不進正式 runtime**。
+- 契約變更：升版 + 影響清單 + 通知消費端共同測試，禁止默默改 DTO。
 
-## 6. 相容與既有端點（待 H-03 盤點）
+## 8. 相容盤點（待 H-03）
 
-- 既有：`GET /api/works`、`GET /api/works/:id`、`POST /api/inquiries`、`admin/works` CRUD、`upload`（x-media-upload / admin_key）。
-- 盤點完整 route 樹後，於 H-03 的 API registry 登錄 v2 端點與既有端點相容矩陣；本包只提契約慣例，不改既有實作。
+既有：`GET /api/works`、`/api/works/:id`、`POST /api/inquiries`、`admin/works` CRUD、`upload`、會員 `GET /inquiries`（**K06 §0 待退場**）。完整 route 樹盤點後於 H-03 API registry 登錄 v2 與既有相容矩陣；本包只提慣例 + 縱切片機讀 schema，不改既有實作。
