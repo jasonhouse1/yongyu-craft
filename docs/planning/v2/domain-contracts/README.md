@@ -19,6 +19,7 @@
 | 檔案 | 契約 | 內容 |
 |---|---|---|
 | [`00-inventory-and-architecture-review.md`](./00-inventory-and-architecture-review.md) | — | 實際 11 models 盤點、偽 FK/雙圖源/狀態混用等硬缺口、缺失模型、PR 所有權圖 |
+| [`R2-review-and-readiness.md`](./R2-review-and-readiness.md) | — | **R2 深度審查**：對抗性自檢 F1–F5、逐契約重檢、**READY/BLOCKED 判定矩陣**、接入安全邊界 |
 | [`K02-data-and-id.md`](./K02-data-and-id.md) | K02 | ERD、資料字典、候選新模型、FK/unique/index、legacy mapping、權威來源決議 |
 | [`K03-state-machines.md`](./K03-state-machines.md) | K03 | 訂單/付款/履約/工單/庫存狀態機、前置/actor/允許拒絕/補償/事件 |
 | [`K04-amounts-units-time.md`](./K04-amounts-units-time.md) | K04 | Decimal 精度/幣別/捨入、重量純度單位、UTC↔Taipei、序號規則 |

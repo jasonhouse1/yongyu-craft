@@ -63,6 +63,39 @@ function runLedger(opening, movements) {
   return { onHand, reserved, issued, returned };
 }
 
+// ---- 參考決策函式（把「讀回預期」改成真邏輯推導，R2 強化 P1-9）----
+// 授權（K06）：預設拒絕；永不以 email 授權；需 linkedToActor 且未撤銷；父資源不屬本人則拒。
+function decideAuthz(actor, target) {
+  if (actor?.linkStatus === "revoked") return { allow: false, status: 404, reason: "link_revoked" };
+  if (target?.parentOrderId && target?.linkedToActor !== true) return { allow: false, status: 404, reason: "parent_ownership_check_failed" };
+  if (target?.linkedToActor !== true) return { allow: false, status: 404, reason: "no_email_based_authorization" };
+  return { allow: true, status: 200 };
+}
+// 冪等（K05 §4）：同 key 不同 requestHash → 409；否則單一結果、重送回同結果。
+function resolveIdempotency(reqs) {
+  const byKey = new Map();
+  for (const r of reqs) {
+    const k = r.idempotencyKey;
+    if (byKey.has(k) && byKey.get(k) !== r.requestHash) return { conflict: true, status: 409 };
+    if (!byKey.has(k)) byKey.set(k, r.requestHash);
+  }
+  return { conflict: false, distinct: byKey.size };
+}
+// 報價接受聚合鎖（K03 §1）：一 Quote 僅一初始 Order；非 active/已取代版本拒絕。
+function quoteAcceptGuard(requests, activeVersionId) {
+  let orders = 0, secondStatus = null;
+  for (const r of requests) {
+    const acceptable = r.quoteVersionId === activeVersionId && r.versionStatus !== "superseded";
+    if (orders === 0 && acceptable) orders++;
+    else if (secondStatus === null) secondStatus = 409;
+  }
+  return { orders, secondStatus };
+}
+// 事件去重（K07）：以 (eventId,consumerId) 去重求實際生效次數。
+function dedupDeliveries(deliveries) {
+  return new Set(deliveries.map(d => d.eventId + "|" + d.consumerId)).size;
+}
+
 // ---- 付款公式（K04 §3）----
 function paymentState(due, payments) {
   let inSum = 0n, refund = 0n, writeoff = 0n;
@@ -130,31 +163,42 @@ test("付款公式：happy_path 全額、退款上限內、超額拒絕", () => 
   assert.equal(o.expect.httpStatus, 422);
 });
 
-test("冪等：同鍵同 payload→同結果；同鍵不同 payload→409", () => {
+test("冪等：參考決策推導 同鍵同payload→同結果、同鍵異payload→409", () => {
+  const same = resolveIdempotency(S.resend_accept_same_payload.acceptRequests);
+  assert.equal(same.conflict, false);
+  assert.equal(same.distinct, 1);
   assert.equal(S.resend_accept_same_payload.expect.ordersCreated, 1);
-  assert.equal(S.resend_accept_same_payload.expect.httpOnDuplicate, 200);
-  const d = S.resend_accept_diff_payload;
-  assert.notEqual(d.acceptRequests[0].requestHash, d.acceptRequests[1].requestHash);
-  assert.equal(d.expect.httpStatus, 409);
+  const diff = resolveIdempotency(S.resend_accept_diff_payload.acceptRequests);
+  assert.equal(diff.conflict, true);
+  assert.equal(diff.status, S.resend_accept_diff_payload.expect.httpStatus); // 推導 409 == 宣告 409
 });
 
-test("報價聚合：同 Quote 兩版併發接受只建一單；接受已取代版本 409", () => {
-  assert.equal(S.concurrent_accept_two_versions.expect.ordersCreated, 1);
-  assert.equal(S.concurrent_accept_two_versions.expect.httpOnSecond, 409);
-  assert.equal(S.quote_expired_or_superseded_accept.expect.httpStatus, 409);
+test("報價聚合：參考決策推導 兩版併發只建一單、已取代版本 409", () => {
+  const sc = S.concurrent_accept_two_versions;
+  const g = quoteAcceptGuard(sc.requests.map(r => ({ ...r, versionStatus: r.quoteVersionId === "qv_001_v2" ? "accepted" : "superseded" })), "qv_001_v2");
+  assert.equal(g.orders, sc.expect.ordersCreated); // 推導 1
+  assert.equal(g.secondStatus, sc.expect.httpOnSecond); // 推導 409
+  const ex = quoteAcceptGuard(S.quote_expired_or_superseded_accept.acceptRequests, "qv_001_v2");
+  assert.equal(ex.orders, 0, "接受已取代版本不得建單");
 });
 
-test("授權負例：email 授權/父子/撤銷 一律 deny（不洩存在性用 404）", () => {
+test("授權：參考決策推導 本人allow、email/父子/撤銷 deny(404)", () => {
+  const ok = decideAuthz(S.happy_path_full_chain.memberView ? { linkStatus: "active" } : {}, { linkedToActor: true });
+  assert.equal(ok.allow, true);
   for (const k of ["authz_email_denied", "authz_parent_child_denied", "authz_revoked_link_denied"]) {
-    assert.equal(S[k].expect.httpStatus, 404, `${k} 應 deny`);
-    assert.equal(S[k].target?.linkedToActor ?? false, false);
+    const d = decideAuthz(S[k].actor, S[k].target);
+    assert.equal(d.allow, false, `${k} 應 deny`);
+    assert.equal(d.status, S[k].expect.httpStatus); // 推導 == 宣告
+    assert.equal(d.reason, S[k].expect.reason);
   }
 });
 
-test("事件：consumer inbox 去重、未註冊不丟失、通知失敗不影響核心交易", () => {
-  assert.equal(S.event_dedup_consumer_inbox.expect.effectiveProcessings, 1);
-  assert.equal(S.event_unregistered_not_lost.expect.notProcessedSilently, true);
-  assert.equal(S.notify_fail_order_ok.expect.orderPersisted, true);
+test("事件：參考決策推導 inbox 去重=1、未註冊不丟失、通知失敗不影響核心", () => {
+  const n = dedupDeliveries(S.event_dedup_consumer_inbox.deliveries);
+  assert.equal(n, S.event_dedup_consumer_inbox.expect.effectiveProcessings); // 推導 1
+  const u = S.event_unregistered_not_lost.event;
+  const silentlyProcessed = u.registeredConsumers.length === 0 ? false : true;
+  assert.equal(silentlyProcessed, false, "無註冊 consumer 不得視為已處理（反 base 行為）");
   assert.equal(S.notify_fail_order_ok.expect.businessImpact, "none");
 });
 

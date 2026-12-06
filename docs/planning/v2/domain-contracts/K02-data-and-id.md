@@ -40,6 +40,8 @@ erDiagram
 ```
 
 > 關聯皆**候選 [PROPOSAL]**。唯一寫入者：C 寫 `Quote/Order/Payment`、D 寫 `WorkOrder/Reservation 請求`、E 寫 `StockMovement/InventoryItem/MaterialLot`、F 寫 `Work/MediaAsset`。
+>
+> **R2 自檢 F2**：`Quote.activeVersionId → QuoteVersion` 與 `QuoteVersion.quoteId → Quote` 互為循環參照 → H 落地需 **deferred constraint 或分兩步插入**（先建 Quote 無 active、建 version、再回填 activeVersionId），否則插入順序死結。
 
 ## 3. StockMovement 的 exactly-one 約束（P0-3）
 
@@ -74,7 +76,8 @@ erDiagram
 
 ### F 路線（owner F）
 - **MediaAsset**：id、url、kind、ownership(public/private)、altZh?/altEn?、exifStripped(Bool)、createdAt。
-- **MediaAssetRef**（**多引用 join，P1-7**）：id、`mediaAssetId`(FK→MediaAsset)、`refType`(work/work_order/certificate/service_case)、`refId`(String)、sortOrder、`@@unique([mediaAssetId, refType, refId])`。→ 一媒體可被多對象引用；取代單一 refType/refId。
+- **MediaAssetRef**（**多引用 join，P1-7**）：id、`mediaAssetId`(FK→MediaAsset)、`refType`(work/work_order/certificate/service_case)、`refId`(String)、sortOrder、`@@unique([mediaAssetId, refType, refId])`。→ 一媒體可被多對象引用。
+  - **⚠ R2 自檢 F1（未決，BLOCKS K02 READY）**：`refType/refId` 是 **polymorphic 參照，DB 無法建真 FK** → 與本包批評的「scalar 偽 FK」同類缺陷，refId 可指向不存在對象。二選一待 F 裁定：(a) **per-type join 表**（`WorkMedia`/`CertificateMedia`/`WorkOrderMedia`，各有真 FK + onDelete，推薦，整合性最強）；(b) 保留 polymorphic 但以**應用層完整性 + 定期稽核**補，明示無 DB 保證。**在 F 選定前 K02 媒體關聯維持 BLOCKED。**
 
 ## 5. 完整 FK / unique / index / onDelete 表（供 H 落地，本包不改）
 
@@ -83,10 +86,10 @@ erDiagram
 | Customer.memberId | →Member | ✅ | ✅ | SET NULL | — |
 | Quote.customerId | →Customer | ❌ | — | RESTRICT | — |
 | Quote.inquiryId | →Inquiry | ✅ | — | SET NULL | 盤點既有 Inquiry |
-| Quote.activeVersionId | →QuoteVersion | ✅ | — | SET NULL | — |
+| Quote.activeVersionId | →QuoteVersion | ✅ | — | SET NULL | **F2：與 QuoteVersion.quoteId 互為循環 FK** |
 | QuoteVersion.quoteId | →Quote | ❌ | `([quoteId,versionNo])` | CASCADE | — |
 | QuoteLine.quoteVersionId | →QuoteVersion | ❌ | — | CASCADE | — |
-| Order.customerId | →Customer | ❌ | — | RESTRICT | 既有 Order 回填 |
+| Order.customerId | →Customer | **F3：初期✅** | — | RESTRICT | 既有 Order **回填完成前不可 NOT NULL**；兩階段 migration（先 nullable→回填→收緊） |
 | Order.acceptedQuoteVersionId | →QuoteVersion | ✅ | ✅ | RESTRICT | — |
 | Order.inquiryId（既有 scalar） | →Inquiry | ✅ | — | SET NULL | **盤孤兒後**才加約束 |
 | OrderLine.orderId | →Order | ❌ | — | CASCADE | — |

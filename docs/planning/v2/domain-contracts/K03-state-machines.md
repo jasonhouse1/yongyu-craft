@@ -98,6 +98,7 @@ any(非 delivered) → cancelled (隨 Order 取消; 補償釋放預留/領料)
 4. **工單完成 → release 剩餘 0.500g** → on_hand 3.800, reserved 0.000, available 3.800。
 → fixture 必須含步驟 4 的 release，並斷言最終 `reserved=0`、`on_hand=3.800`、工單材料帳＝實領 6.5 − 實退 0.3 = **淨耗 6.200g**（不估損耗、不自動收費，R3）。
 
+- **R2 自檢 F4（直接領料）**：上述 issue 皆「against reservation」。若允許**無預留直接領料**（如小額耗材），須定獨立規則：`issue` 無 `reservationId` 時只扣 `on_hand`、不動 `reserved`（需 `available ≥ q`）；validator 目前只覆蓋 against-reservation 路徑，直接領料待 E owner 確認是否納入 C0。
 - 鐵則：併發不超賣（available≥0）、失敗整筆回滾、同冪等鍵重送不重扣、客戶寄存(ownership=customer_deposit)不得售、不可直接改餘額（必走異動＋沖銷稽核）。
 - 事件：`StockReserved`/`StockReleased`/`StockIssued`/`StockReturned`/`StockAdjusted`。
 - 跨批次/轉移/沖銷：transfer 產生一出一進兩筆、adjust 需原因+雙核（P03），皆以上述公式校驗。
