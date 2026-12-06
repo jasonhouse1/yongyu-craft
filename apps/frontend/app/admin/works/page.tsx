@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
-import WorksTable from "./_components/WorksTable";
+import WorksArchive from "./_components/WorksArchive";
+import { loadAllWorks, type WorkRow } from "./_components/work-mapping";
+import "./works-archive.css";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -9,51 +11,27 @@ export default async function AdminWorksPage() {
   const cookieStore = await cookies();
   const adminKey = cookieStore.get("admin_key")?.value ?? "";
 
-  let items: unknown[] = [];
-  try {
-    const res = await fetch(`${API_URL}/api/admin/works?limit=100`, {
+  // 初始載入與 client 重新同步共用同一個 fail-closed 載入器（loadAllWorks）。
+  const result = await loadAllWorks(async (page, limit) => {
+    const res = await fetch(`${API_URL}/api/admin/works?limit=${limit}&page=${page}`, {
       headers: { "x-admin-key": adminKey },
       cache: "no-store",
     });
-    if (res.ok) {
-      const data = await res.json();
-      items = data.items ?? [];
-    }
-  } catch {
-    // backend unreachable
-  }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  });
+
+  const works: WorkRow[] = result.status === "failed" ? [] : result.works;
+  const loadError = result.status === "failed";
+  const truncated = result.status === "incomplete";
+  const totalCount = result.status === "failed" ? 0 : result.total;
 
   return (
-    <>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 24,
-        }}
-      >
-        <div>
-          <h1 className="admin-page-title">作品管理</h1>
-          <p className="admin-subtitle">共 {items.length} 筆</p>
-        </div>
-        <a
-          href="/admin/works/new"
-          style={{
-            padding: "8px 18px",
-            background: "#8c7355",
-            border: "none",
-            borderRadius: 4,
-            color: "#fff",
-            fontSize: 13,
-            textDecoration: "none",
-            whiteSpace: "nowrap",
-          }}
-        >
-          ＋ 新增作品
-        </a>
-      </div>
-      <WorksTable items={items as Parameters<typeof WorksTable>[0]["items"]} />
-    </>
+    <WorksArchive
+      initialWorks={works}
+      loadError={loadError}
+      truncated={truncated}
+      totalCount={totalCount}
+    />
   );
 }
