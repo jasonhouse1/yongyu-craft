@@ -1,0 +1,69 @@
+{
+  "_meta": {
+    "purpose": "V2.0 商業領域契約 K02-K07 合成測試資料（純假資料，不進正式 runtime）",
+    "baseSha": "da01ba2",
+    "currency": "TWD",
+    "timeNote": "所有時間為 UTC；顯示轉 Asia/Taipei",
+    "disclaimer": "金額為示意合成值，非 PO 核准費率/比例（R3）"
+  },
+  "scenarios": {
+    "happy_path": {
+      "work": { "id": "work_liuguang", "status": "published", "titleZh": "流光戒指", "priceType": "inquiry" },
+      "customer": { "id": "cust_001", "memberId": null, "displayName": "測試客戶A", "primaryEmail": "a@example.test" },
+      "inquiry": { "id": "inq_001", "customerId": "cust_001", "workId": "work_liuguang", "inquiryType": "custom", "status": "negotiating" },
+      "quote": { "id": "q_001", "customerId": "cust_001", "inquiryId": "inq_001", "status": "open" },
+      "quoteVersions": [
+        { "id": "qv_001_v1", "quoteId": "q_001", "versionNo": 1, "status": "superseded", "total": "88000.00", "validUntil": null },
+        { "id": "qv_001_v2", "quoteId": "q_001", "versionNo": 2, "status": "accepted", "total": "92000.00", "validUntil": null,
+          "lines": [ { "id": "ql_1", "kind": "custom", "workId": "work_liuguang", "qty": 1, "unitPrice": "92000.00", "lineTotal": "92000.00", "weight": "6.200", "weightUnit": "g", "purity": "18K" } ] }
+      ],
+      "order": { "id": "ord_001", "customerId": "cust_001", "acceptedQuoteVersionId": "qv_001_v2", "lifecycle": "in_fulfillment", "totalAmount": "92000.00" },
+      "orderLines": [ { "id": "ol_1", "orderId": "ord_001", "quoteLineId": "ql_1", "qty": 1, "unitPriceSnapshot": "92000.00", "fulfillmentState": "in_production" } ],
+      "payments": [ { "id": "pay_1", "orderId": "ord_001", "kind": "deposit", "amount": "30000.00", "method": "transfer", "recordedBy": "staff_01" } ],
+      "paymentStateDerived": "partially_paid",
+      "workOrder": { "id": "wo_001", "orderLineId": "ol_1", "workOrderNo": "W-2026-0001", "status": "in_production" },
+      "stockMovements": [
+        { "id": "sm_1", "type": "reserve", "lotId": "lot_gold18k", "weight": "7.000", "refType": "work_order", "refId": "wo_001" },
+        { "id": "sm_2", "type": "issue", "lotId": "lot_gold18k", "weight": "6.500", "refType": "work_order", "refId": "wo_001" },
+        { "id": "sm_3", "type": "return", "lotId": "lot_gold18k", "weight": "0.300", "refType": "work_order", "refId": "wo_001" }
+      ],
+      "expectedEvents": ["QuoteAccepted", "OrderCreated", "PaymentRecorded", "StockReserved", "StockIssued", "StockReturned", "WorkOrderStatusChanged"]
+    },
+    "resend_accept": {
+      "description": "重送接受同一 QuoteVersion 應回同一 Order、不重建",
+      "acceptRequests": [
+        { "quoteVersionId": "qv_001_v2", "idempotencyKey": "acc-qv_001_v2" },
+        { "quoteVersionId": "qv_001_v2", "idempotencyKey": "acc-qv_001_v2" }
+      ],
+      "expect": { "ordersCreated": 1, "secondResponse": "same_order_ord_001", "httpOnDuplicate": 200 }
+    },
+    "concurrent_reserve": {
+      "description": "兩筆併發預留，庫存不足以同時滿足 → 一成功一失敗、不超賣、失敗整筆回滾",
+      "lot": { "id": "lot_stone_x", "available": "1.000", "unit": "ct" },
+      "requests": [
+        { "op": "reserve", "lotId": "lot_stone_x", "qty": "1.000", "idempotencyKey": "rsv-A" },
+        { "op": "reserve", "lotId": "lot_stone_x", "qty": "1.000", "idempotencyKey": "rsv-B" }
+      ],
+      "expect": { "succeeded": 1, "failed": 1, "failureCode": "INSUFFICIENT_STOCK", "availableAfter": "0.000", "negativeAllowed": false }
+    },
+    "email_auth_denied": {
+      "description": "以相同 email 嘗試取他人 Inquiry → 拒絕（K06 鐵則）",
+      "actor": { "role": "guest", "email": "a@example.test" },
+      "target": { "inquiryId": "inq_001", "ownerCustomerId": "cust_001" },
+      "expect": { "httpStatus": 404, "reason": "no_email_based_authorization" }
+    },
+    "quote_expired_accept": {
+      "description": "接受已過期或被取代版本 → 拒絕",
+      "acceptRequests": [
+        { "quoteVersionId": "qv_001_v1", "versionStatus": "superseded" }
+      ],
+      "expect": { "httpStatus": 409, "code": "QUOTE_VERSION_NOT_ACCEPTABLE" }
+    },
+    "notify_fail_order_ok": {
+      "description": "通知 consumer 失敗，但訂單/付款交易仍成功（業務不依賴通知）",
+      "order": { "id": "ord_002", "lifecycle": "confirmed" },
+      "outbox": [ { "eventType": "OrderCreated", "status": "failed", "retryCount": 5 } ],
+      "expect": { "orderPersisted": true, "deadLetter": true, "manualRetryAvailable": true, "businessImpact": "none" }
+    }
+  }
+}
