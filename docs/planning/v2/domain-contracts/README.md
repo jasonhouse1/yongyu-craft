@@ -28,7 +28,8 @@
 | [`K07-events.md`](./K07-events.md) | K07 | base outbox 限制（實證行號）、H-04 須落地的可靠事件要求、同交易 vs 異步、補償 |
 | [`schemas/slice.openapi.json`](./schemas/slice.openapi.json) | K05 | 縱切片**機讀契約**（OpenAPI 3.1）：route/method/actor/request/response/error/狀態/型別 |
 | [`fixtures/domain-slice.fixtures.json`](./fixtures/) | — | 可重現合成測試資料（全鏈正常 + 負面/重送/併發/退款/授權/事件案例，含明確物料帳預期值） |
-| [`fixtures/validate.test.mjs`](./fixtures/) | — | **非零驗證器**（node:test，純 Node）：實算物料守恆/付款公式、校驗冪等/授權/事件/OpenAPI 形狀 |
+| [`fixtures/validate.test.mjs`](./fixtures/) | — | **非零驗證器**（node:test，純 Node）：實算物料守恆/付款、參考決策推導冪等/授權/事件、校驗 OpenAPI |
+| [`fixtures/consumer-integration.example.mjs`](./fixtures/) | — | **消費端接入範例**：B/G/C 路線對契約+fixtures 的 contract test 示範（可跑） |
 
 ## K02–K07 就緒狀態（C0 檢核）
 
@@ -41,7 +42,17 @@
 | **K06 權限/個資** | 🟡 DRAFT | Member↔Customer 關聯/合併、保留/刪除政策待 PO（P04）；admin_key 退役依 H-02/#15/#37 |
 | **K07 事件** | 🟡 DRAFT | 事件名稱待與 D/E owner 共凍；沿用 OutboxEvent 不另造 broker |
 
-> 🟢 READY＝可供跨模組依賴；🟡 DRAFT＝審查中；🔴 BLOCKED＝有硬阻擋。R1 補修後仍全為 DRAFT——**升 READY 的最後一步是 owner 共凍**（非再補文件），待 WEB-GPT R2 + LOCAL GPT 協調下列共審。
+> 🟢 READY＝可供跨模組依賴；🟡 DRAFT＝審查中；🔴 BLOCKED＝有硬阻擋。
+
+## ✅ 已開放 contract-first 接入（本包 R2 判定，即刻生效）
+
+**K04 金額/計量/時間、K05 API(slice)、K03 狀態機(核心路徑)** 契約已穩定，**即日起開放其他路線以 contract-first 方式接入**（對本契約 + `fixtures/` 開發與 contract test）。
+- 接入 = **不動共享 `schema.prisma` / 不建 migration / 不碰正式 DB / 不改既有 API**，完全在護欄內。
+- 範例：[`fixtures/consumer-integration.example.mjs`](./fixtures/)（B 會員 / G 報表 / C 銷售 四個可跑接入斷言，`node --test` 4/4 PASS）。
+- **C0 凍結（定稿）與真正落地 FK/migration** 仍是 PO + 主審閘門 + H（#43 後串行）；開放接入只讓各路線先行開工、不等凍結，契約若變更走升版 + 影響清單（K05 §7）。
+- K06 原則可一併接入（預設拒絕/禁 email/遮罩/負例）；**連結合併（P04）待 PO**。K02 媒體（F1）、K07 事件名稱有硬阻擋，**暫不接入**。
+
+> 下列狀態表為閘門凍結用途；開放接入不等於 C0 凍結。
 
 ## R1 主審補修對照（WEB-GPT R1 → 本輪）
 
