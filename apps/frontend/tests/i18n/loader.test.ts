@@ -20,5 +20,7 @@ test("loader：public translator 可用；未公開語系、私有載入 fail cl
   await assert.rejects(getPublicTranslator("en"), /非公開/);
   await assert.rejects(getPublicTranslator("ja-JP"), /非公開/);
   assert.throws(() => getPrivateTranslator(), /BLOCKED/);
-  assert.deepEqual(await getPageSeoLocales(["nav.works", "inquiry.submit"]), ["zh-TW"]);
+  assert.deepEqual(await getPageSeoLocales("about"), ["zh-TW"]);
+  assert.deepEqual(await getPageSeoLocales("contact"), ["zh-TW"]);
+  await assert.rejects(getPageSeoLocales("nope" as never), /未登錄/);
 });

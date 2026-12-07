@@ -7,7 +7,9 @@
  *   基線一改 → sourceHash 不符 → 譯文視為過期而拒絕。
  * - baseline 紀錄＝「原站既有內容」，只限 defaultLocale 的 public scope；不能自行簽發（只認受信任紀錄）。
  * - 先同步取「純 JSON 快照」（拒絕 accessor／非一般物件／空字串），再對快照雜湊、以同一快照凍結並回傳（無 TOCTOU）。
- * - 通過驗證的 pack 帶執行時品牌（模組私有 WeakSet）；同形的手造物件不會被 access／translator 接受。
+ * - **本模組只是純驗證（validatePack），不是安全邊界**：任何人都能用自建 TrustContext 跑出「驗證通過」的資料，
+ *   但那份資料不帶任何信任品牌。信任品牌只由 authority.ts 的 createAuthority 實例發出，
+ *   正式 authority 只存在於 server/loader.ts 內部、以固定本地來源建立（#64 R2-01）。
  * - 遠端簽章／CAS／DB 屬 H（未授權），此處為本地版本。
  */
 import type { LocaleRegistry } from "./registry";
@@ -56,7 +58,7 @@ export interface TrustContext {
   readonly registry: LocaleRegistry;
   readonly reviewers: ReviewerRegistry;
   readonly publications: readonly PublicationRecord[];
-  /** 非基線語系必填：同 scope/namespace、已驗證的基線 pack */
+  /** 非基線語系必填：同 scope/namespace、已驗證的基線 pack（由 authority 確認是自己發出的） */
   readonly source?: VerifiedPack;
 }
 
@@ -68,12 +70,6 @@ export interface VerifiedPack {
 
 export class PackRejectedError extends Error {
   readonly code = "PACK_REJECTED";
-}
-
-const verified = new WeakSet<object>();
-/** 只有 verifyPack 產生的物件為 true（同形偽造物件為 false） */
-export function isVerifiedPack(x: unknown): x is VerifiedPack {
-  return typeof x === "object" && x !== null && verified.has(x);
 }
 
 /** 依 key 排序的 canonical JSON（雜湊穩定、與 key 寫入順序無關） */
@@ -140,12 +136,12 @@ const deepFreeze = <T>(o: T): T => {
 };
 
 /**
- * 驗證並凍結語言包；任何不符一律拒絕（fail closed）。
+ * 純驗證並凍結語言包；任何不符一律拒絕（fail closed）。回傳值不帶信任品牌（見檔頭）。
  * 可用＝manifest 合法＋published＋內容雜湊相符＋存在完整綁定的受信任發布紀錄
  *        （human：可信人類審核人；baseline：限 defaultLocale 的 public）
  *        ＋非基線語系：sourceHash＝目前基線、key 皆存在於基線、參數集合與型別一致。
  */
-export async function verifyPack(manifestInput: PackManifest, messagesInput: unknown, ctx: TrustContext): Promise<VerifiedPack> {
+export async function validatePack(manifestInput: PackManifest, messagesInput: unknown, ctx: TrustContext): Promise<VerifiedPack> {
   // 1) 同步快照（await 之前完成，呼叫端之後再改原物件不影響）
   const manifest = snapshotManifest(manifestInput);
   const messages = snapshotMessages(messagesInput);
@@ -171,7 +167,7 @@ export async function verifyPack(manifestInput: PackManifest, messagesInput: unk
   let source: VerifiedPack | undefined;
   if (!isBase) {
     source = ctx.source;
-    if (!isVerifiedPack(source)) throw new PackRejectedError("非基線語系須附已驗證的基線 pack");
+    if (!source || typeof source !== "object" || !source.manifest) throw new PackRejectedError("非基線語系須附已驗證的基線 pack");
     if (source.manifest.locale !== registry.defaultLocale || source.manifest.scope !== manifest.scope || source.manifest.namespace !== manifest.namespace)
       throw new PackRejectedError("基線 pack 的 locale/scope/namespace 不符");
   }
@@ -199,7 +195,5 @@ export async function verifyPack(manifestInput: PackManifest, messagesInput: unk
       if (!same) throw new PackRejectedError(`參數集合／型別與基線不符：${k}`);
     }
   }
-  const out = deepFreeze({ manifest: { ...manifest }, messages, approval: { ...record } });
-  verified.add(out);
-  return out;
+  return deepFreeze({ manifest: { ...manifest }, messages, approval: { ...record } });
 }

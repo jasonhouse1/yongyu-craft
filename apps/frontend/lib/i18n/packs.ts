@@ -32,10 +32,19 @@ export const PUBLICATION_RECORDS: readonly PublicationRecord[] = Object.freeze([
 export const REVIEWERS: ReviewerRegistry = Object.freeze({});
 
 /**
- * 中央敏感 key 清單（交易／法律／安全／錯誤）：非基線語系不得以回退頂替，缺自己的譯文時 resolve 直接拒絕、頁面不得發布。
- * 硬編碼文字抽離後再逐批補入（S3）。
+ * 中央敏感 key（交易／法律／安全／錯誤）：非基線語系不得以回退頂替，缺自己的譯文時 resolve 直接拒絕、頁面不得發布。
+ * 清單為模組私有的凍結陣列，只經 isSensitiveKey 查詢（#64 R2-01：不 export 可變 Set）。硬編碼文字抽離後逐批補入（S3）。
  */
-export const SENSITIVE_KEYS: ReadonlySet<string> = new Set([
+const SENSITIVE_KEY_LIST: readonly string[] = Object.freeze([
   "inquiry.submit", "inquiry.submitting", "inquiry.successTitle", "inquiry.successMessage", "inquiry.errorMessage",
   "inquiry.email", "inquiry.phone", "inquiry.budgetRange", "works.inquiryLabel", "works.pricePrefix", "works.inquiryBtn",
 ]);
+
+export function isSensitiveKey(key: string): boolean {
+  return SENSITIVE_KEY_LIST.includes(key);
+}
+
+/** 唯讀副本（文件／測試用；改副本不影響判定） */
+export function sensitiveKeyList(): string[] {
+  return [...SENSITIVE_KEY_LIST];
+}

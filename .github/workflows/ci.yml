@@ -112,6 +112,11 @@ jobs:
       - name: Typecheck
         run: cd apps/frontend && pnpm typecheck
 
+      # K13 i18n 守門（#63/#64，PO 2026-12-07 限定授權）：基線雜湊一致性、信任邊界、server-only、未審語系不公開
+      - name: i18n tests
+        working-directory: apps/frontend
+        run: node --conditions=react-server --import tsx --test tests/i18n/*.test.ts
+
   frontend-lint:
     runs-on: ubuntu-latest
     steps:

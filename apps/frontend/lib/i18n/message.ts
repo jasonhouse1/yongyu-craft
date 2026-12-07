@@ -35,6 +35,7 @@ export type Ast =
 
 const cache = new Map<string, Ast>();
 
+/** 回傳深凍結的 AST（含快取中的同一物件），呼叫端無法改動已解析的語意 */
 export function parseMessage(template: string): Ast {
   if (typeof template !== "string") throw new MessageFormatError("模板須為字串");
   const hit = cache.get(template);
@@ -73,7 +74,7 @@ function parseUncached(t: string): Ast {
       ws();
     }
     if (!Object.hasOwn(branches, "other")) throw new MessageFormatError("複數分支須含 other");
-    return { kind: "plural", param: name, branches: Object.freeze(branches) };
+    return Object.freeze({ kind: "plural" as const, param: name, branches: Object.freeze(branches) });
   }
   const parts: ({ text: string } | { param: string })[] = [];
   let i = 0;
@@ -90,7 +91,7 @@ function parseUncached(t: string): Ast {
     parts.push({ param: name });
     i = close + 1;
   }
-  return { kind: "simple", parts: Object.freeze(parts) };
+  return Object.freeze({ kind: "simple" as const, parts: Object.freeze(parts.map((p) => Object.freeze(p))) });
 }
 
 /** 模板宣告的參數：name → "plural"（須非負整數）| "value"（字串或數字） */

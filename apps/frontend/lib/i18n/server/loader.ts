@@ -9,10 +9,14 @@ import "server-only";
 import zhSite from "../../../messages/zh.json";
 import enSite from "../../../messages/en.json";
 import { LOCALE_REGISTRY, isPublicLocale } from "../registry";
-import { verifyPack, type VerifiedPack } from "../manifest";
+import type { VerifiedPack } from "../manifest";
 import { PACK_MANIFESTS, PUBLICATION_RECORDS, REVIEWERS } from "../packs";
-import { createTranslator, seoLocalesForPage, type MessageKey } from "../translator";
 import { PRIVATE_SCOPE_BLOCKED } from "../access";
+import { createAuthority } from "../authority";
+import { PAGE_KEYS, type PageId } from "../pages";
+
+/** 正式 authority：固定本地來源，模組私有、不 export（#64 R2-01） */
+const OFFICIAL = createAuthority({ registry: LOCALE_REGISTRY, reviewers: REVIEWERS, publications: PUBLICATION_RECORDS });
 
 /** 本地內容來源（key 與 PACK_MANIFESTS 對應） */
 const SOURCES: Readonly<Record<string, unknown>> = Object.freeze({ "public|zh-TW": zhSite, "public|en": enSite });
@@ -26,8 +30,7 @@ let loading: Promise<Loaded> | null = null;
 async function load(): Promise<Loaded> {
   const registry = LOCALE_REGISTRY;
   const baseKey = `public|${registry.defaultLocale}`;
-  const ctx = { registry, reviewers: REVIEWERS, publications: PUBLICATION_RECORDS };
-  const base = await verifyPack(PACK_MANIFESTS[baseKey], SOURCES[baseKey], ctx); // 基線失敗＝整體失敗（不降級為未驗證內容）
+  const base = await OFFICIAL.verify(PACK_MANIFESTS[baseKey], SOURCES[baseKey]); // 基線失敗＝整體失敗（不降級為未驗證內容）
   const packs: Record<string, VerifiedPack> = { [registry.defaultLocale]: base };
   const excluded: { key: string; reason: string }[] = [];
   for (const [key, manifest] of Object.entries(PACK_MANIFESTS)) {
@@ -36,7 +39,7 @@ async function load(): Promise<Loaded> {
     if (!isPublicLocale(registry, manifest.locale)) { excluded.push({ key, reason: "語系未公開" }); continue; }
     if (!Object.hasOwn(SOURCES, key)) { excluded.push({ key, reason: "無本地內容來源" }); continue; }
     try {
-      packs[manifest.locale] = await verifyPack(manifest, SOURCES[key], { ...ctx, source: base });
+      packs[manifest.locale] = await OFFICIAL.verify(manifest, SOURCES[key], base);
     } catch (e) {
       excluded.push({ key, reason: (e as Error).message });
     }
@@ -49,9 +52,10 @@ function loaded(): Promise<Loaded> {
   return loading;
 }
 
+/** 公開 translator：請求語系必須公開「且」有自己的已驗證 pack（無 pack 不得整頁回退基線） */
 export async function getPublicTranslator(locale: string) {
   const { packs } = await loaded();
-  return createTranslator({ registry: LOCALE_REGISTRY, packs, locale });
+  return OFFICIAL.createTranslator({ packs, locale });
 }
 
 /** 語言入口用的公開 DTO：只含「公開且有已驗證 pack」的語系 */
@@ -62,10 +66,14 @@ export async function getPublicLocaleOptions(): Promise<PublicLocaleOption[]> {
     .map((c) => { const l = LOCALE_REGISTRY.locales[c]; return { code: l.code, endonym: l.endonym, dir: l.dir }; });
 }
 
-/** 頁面可列入 hreflang/sitemap 的語系 */
-export async function getPageSeoLocales(keysOnPage: readonly MessageKey[]): Promise<string[]> {
+/**
+ * 頁面可列入 hreflang/sitemap 的語系：key 需求取自固定登錄 PAGE_KEYS（不收呼叫端傳入的 key 子集）。
+ * 這只是字典層的必要條件，不是完整發布證據；非 zh 開通前仍需受信任頁面發布清單（見 pages.ts）。
+ */
+export async function getPageSeoLocales(page: PageId): Promise<string[]> {
+  if (!Object.hasOwn(PAGE_KEYS, page)) throw new Error(`未登錄的頁面：${String(page)}`);
   const { packs } = await loaded();
-  return seoLocalesForPage(LOCALE_REGISTRY, packs, keysOnPage);
+  return OFFICIAL.seoLocalesForPage(packs, PAGE_KEYS[page]);
 }
 
 /** 診斷（伺服器端／測試）：哪些 pack 未載入及原因；不含內容 */
