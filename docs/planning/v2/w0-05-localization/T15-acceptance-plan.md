@@ -1,6 +1,6 @@
 # T15 — 驗收規劃（K13 Adaptive Localization Engine）
 
-> 規劃＋合成驗證範圍；真實瀏覽器/DB/API/安全/完整 CLDR 複數 **NOT_RUN**。合成 fixtures + 驗證器**已交付** `fixtures/`（R1-F 補修後共用 `k13-reference.mjs`）：`node --test …/w0-05-localization/fixtures/*.mjs` → **19/19 PASS**（§2 A–H + 負對照 F01–F05 + F04b：Intl/ICU 吃 Decimal 字串，de=92.000,00）。**結構層斷言 ≠ 真環境證據**：真 cache/rollback/atomic switch、真頁面零複製、RTL 像素版面、完整 CLDR few·many、真 ACL/CDN 仍 **NOT_RUN**。
+> 規劃＋合成驗證範圍；真實瀏覽器/DB/API/安全/完整 CLDR 複數 **NOT_RUN**。合成 fixtures + 驗證器**已交付** `fixtures/`（共用 `fixtures/lib/k13-reference.mjs`）：`node --test …/w0-05-localization/fixtures/*.mjs` → **17/17 PASS**（全為業務測試：§2 A–H + 負對照 F01–F05，含 R1 定向複核 6 反例；7 項突變全被抓到）。**結構層斷言 ≠ 真環境證據**：真 cache/rollback/atomic switch、真頁面零複製、RTL 像素版面、完整 CLDR few·many、真 ACL/CDN 仍 **NOT_RUN**。
 > 原則：**不把機翻填滿當正式驗收**；未翻譯/未核准**不冒稱已開放**；每語系分別驗收。
 
 ## 1. 覆蓋矩陣（11 語系 + 第 12 未公開測試語系）
