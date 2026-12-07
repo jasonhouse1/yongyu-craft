@@ -1,7 +1,7 @@
 // K13 信任邊界測試（#64 R2-01／R2-03）：不靠註解，用 TypeScript AST 與子行程實測。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep, dirname, resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -80,10 +80,9 @@ test("R2-03 server-only：loader 第一個 import 就是 server-only", () => {
 });
 
 test("R2-03 server-only：不帶 react-server 條件（等同 client bundle）匯入 loader 必須失敗", (t) => {
-  let tsx: string | null = null, serverOnly: string | null = null;
-  try { tsx = import.meta.resolve("tsx"); } catch { /* 無 */ }
-  try { serverOnly = import.meta.resolve("server-only"); } catch { /* 無 */ }
-  if (!tsx || !serverOnly) {
+  // 用檔案系統判斷（tsx 以 CJS 執行 .ts 時沒有 import.meta.resolve）
+  const has = (pkg: string) => existsSync(join(ROOT, "node_modules", pkg, "package.json"));
+  if (!has("tsx") || !has("server-only")) {
     if (process.env.CI) assert.fail("CI 必須有 tsx 與 server-only 才能驗 server-only 界線");
     t.diagnostic("NOT_RUN（本機共用 node_modules 無 tsx/server-only）；CI 執行");
     return;
