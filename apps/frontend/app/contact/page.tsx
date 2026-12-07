@@ -3,6 +3,7 @@ import BackButton from "@/components/ui/BackButton";
 import SiteNav from "@/components/i18n/SiteNav";
 import { getPublicTranslator } from "@/lib/i18n/server/loader";
 import { LOCALE_REGISTRY } from "@/lib/i18n/registry";
+import { BRAND_DECOR } from "@/lib/site/brand";
 import { CONTACT_EMAIL, CONTACT_LINE, CONTACT_WHATSAPP, CONTACT_LINKS } from "@/lib/site/contact";
 
 export default async function ContactPage() {
@@ -19,9 +20,9 @@ export default async function ContactPage() {
       <SiteNav active="/contact" />
 
       <section style={{ padding: "10rem 3rem 4rem" }}>
-        <div style={{ marginBottom: "1.5rem" }}><BackButton /></div>
-        <p style={{ fontSize: "0.75rem", letterSpacing: "0.2em", color: "#C49A5A", marginBottom: "1rem", textTransform: "uppercase" }}>
-          CONTACT
+        <div style={{ marginBottom: "1.5rem" }}><BackButton label={t("common.back")} /></div>
+        <p style={{ fontSize: "0.75rem", letterSpacing: "0.2em", color: "#C49A5A", marginBottom: "1rem", textTransform: "uppercase" }} lang={BRAND_DECOR.lang}>
+          {BRAND_DECOR.contactEyebrow}
         </p>
         <h1 style={{
           fontFamily: "var(--font-noto-serif-tc)", fontSize: "clamp(1.75rem, 4vw, 2.5rem)",
@@ -96,7 +97,7 @@ export default async function ContactPage() {
               color: "rgba(196,154,90,0.6)",
               fontWeight: 300,
             }}>
-              拜訪我們的工坊
+              {t("contact.workshop")}
             </p>
           </div>
         </div>

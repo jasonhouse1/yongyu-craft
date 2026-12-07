@@ -10,15 +10,20 @@
 | pack | `public|en`（namespace `site`） |
 | revision | 1 |
 | contentHash | `sha256-5b2cbcd4af4c411c2cda7c877a3a23e2d9f5ebf1754c20f62f1502306eb23474` |
-| 依據的基線（sourceHash） | zh-TW r1 `sha256-924a640ded7b7404d4a646f67e4d0aa67742c4da10bfe9a2b0b21600fa62a263` |
+| 依據的基線（sourceHash） | **目前 zh-TW r3** `sha256-c405a78d060cfbe59061c31e66565c16b017e1ef74e4ee2d760207f6c792f788`（歷史：r1 `sha256-924a64…a263`、r2 `sha256-ab7d72…3546`） |
 | 現況 | `status: draft`、無發布紀錄 → loader 排除、不載入、不公開 |
 
 內容或基線任何一字改變，hash 即不同，本清單的核准對象隨之失效，需重審。
 
 ## 2. 完整性（補齊後才可審）
 
-- [ ] 補 28 個缺漏的翻譯 key（原缺 31，扣除 3 個聯絡資料）：works.pageTitle/pageSubtitle/filterAll/materials/techniques/dimensions/year/inquiryBtn/backToWorks/breadcrumbHome/breadcrumbWorks、inquiry.relatedWork、about.storyBody/craftsmanship/craftBody/values/value1/value1Body/value2/value2Body/value3/value3Body、contact.subtitle/inquiryBtn、notFound.title/message/backHome/browseWorks
-- [ ] `contact.emailValue`／`lineValue`／`whatsappValue` 先移出語言包（S3），不翻譯
+- 目前 zh 103 key／en 58 key，**en 缺 45 個**＝下列舊缺 28＋r2 新增 langEntry.* 9＋r3 新增 8（en 無多出的 key）。
+- [ ] r3 新增 8 個（About／Contact 原硬編碼繁中原句搬入）：about.statFounded/statWorks/statSteps/statYears/statHandmade/statPossibility、contact.workshop、common.back
+- [ ] r2 新增 9 個（語言入口／目錄 UI）：langEntry.languageOpen/language/indexOpen/index/close/switching/switched/failed/retry（switching/switched/failed 含 {name}／{current} 參數）
+- [ ] 舊缺 28 個（原缺 31，扣除 3 個聯絡資料）：works.pageTitle/pageSubtitle/filterAll/materials/techniques/dimensions/year/inquiryBtn/backToWorks/breadcrumbHome/breadcrumbWorks、inquiry.relatedWork、about.storyBody/craftsmanship/craftBody/values/value1/value1Body/value2/value2Body/value3/value3Body、contact.subtitle/inquiryBtn、notFound.title/message/backHome/browseWorks
+- [x] `contact.emailValue`／`lineValue`／`whatsappValue` 已移出語言包（`lib/site/contact.ts`，e709426），不翻譯
+- 非翻譯資料（不在本清單審核範圍）：About 品牌數字（`lib/site/brand.ts` BRAND_FIGURES，**待 PO 內容核實**）、英文裝飾眉標（BRAND_DECOR，依品牌政策不翻譯、標 lang="en"）
+- 範圍說明：本清單只涵蓋 `messages/*.json`。Footer、CampaignBanner 等共享元件與根 layout 尚未遷移，**不宣稱 About／Contact 含共享內容已 100% 可翻譯**
 - [ ] 參數集合與基線一致（loader 會自動拒絕不一致者）
 
 ## 3. 敏感文字（交易／法律／安全／錯誤；缺譯或錯譯即阻擋該頁發布）

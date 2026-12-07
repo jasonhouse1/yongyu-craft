@@ -2,6 +2,7 @@ import BackButton from "@/components/ui/BackButton";
 import SiteNav from "@/components/i18n/SiteNav";
 import { getPublicTranslator } from "@/lib/i18n/server/loader";
 import { LOCALE_REGISTRY } from "@/lib/i18n/registry";
+import { BRAND_DECOR, BRAND_FIGURES } from "@/lib/site/brand";
 
 export default async function AboutPage() {
   const { t } = await getPublicTranslator(LOCALE_REGISTRY.defaultLocale);
@@ -17,14 +18,8 @@ export default async function AboutPage() {
     marginBottom: "1.25rem", textTransform: "uppercase",
   };
 
-  const brandNumbers = [
-    { num: "2010", label: "創立年份" },
-    { num: "300+", label: "累計作品" },
-    { num: "18", label: "製作工序" },
-    { num: "20+", label: "服務年資" },
-    { num: "100%", label: "手工製作" },
-    { num: "∞", label: "創作可能" },
-  ];
+  // 數值為業務主張（待 PO 核實，見 lib/site/brand.ts）；標籤走 typed key
+  const brandNumbers = BRAND_FIGURES.map((f) => ({ num: f.value, label: t(f.label) }));
 
   return (
     <main style={{ backgroundColor: "#080706", minHeight: "100vh" }}>
@@ -32,9 +27,9 @@ export default async function AboutPage() {
 
       {/* Hero */}
       <section style={{ padding: "10rem 3rem 5rem", maxWidth: "720px" }}>
-        <div style={{ marginBottom: "1.5rem" }}><BackButton /></div>
-        <p style={{ fontSize: "0.75rem", letterSpacing: "0.5em", color: "#C49A5A", marginBottom: "1.25rem", textTransform: "uppercase" }}>
-          CRAFTSMANSHIP · SINCE TAIWAN
+        <div style={{ marginBottom: "1.5rem" }}><BackButton label={t("common.back")} /></div>
+        <p style={{ fontSize: "0.75rem", letterSpacing: "0.5em", color: "#C49A5A", marginBottom: "1.25rem", textTransform: "uppercase" }} lang={BRAND_DECOR.lang}>
+          {BRAND_DECOR.aboutEyebrow}
         </p>
         <h1 style={{
           fontFamily: "var(--font-noto-serif-tc)", fontSize: "clamp(1.75rem, 4vw, 2.5rem)",

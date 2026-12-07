@@ -73,7 +73,13 @@
     "value2": "傳承工藝",
     "value2Body": "承襲傳統金工技藝，融合現代設計美學，創作出跨越時代的精品。",
     "value3": "獨一無二",
-    "value3Body": "每件作品都承載著獨特的故事與心意，是送給自己或摯愛最真誠的禮物。"
+    "value3Body": "每件作品都承載著獨特的故事與心意，是送給自己或摯愛最真誠的禮物。",
+    "statFounded": "創立年份",
+    "statWorks": "累計作品",
+    "statSteps": "製作工序",
+    "statYears": "服務年資",
+    "statHandmade": "手工製作",
+    "statPossibility": "創作可能"
   },
   "contact": {
     "title": "聯絡我們",
@@ -82,7 +88,11 @@
     "line": "LINE",
     "whatsapp": "WhatsApp",
     "or": "或",
-    "inquiryBtn": "填寫詢價單"
+    "inquiryBtn": "填寫詢價單",
+    "workshop": "拜訪我們的工坊"
+  },
+  "common": {
+    "back": "返回"
   },
   "langEntry": {
     "languageOpen": "切換語言",

@@ -31,3 +31,23 @@ test("About／Contact 頁不再直接匯入 messages/*.json，聯絡值不寫死
     assert.doesNotMatch(src, /yongyucraft@gmail\.com|912 345 678/, page);
   }
 });
+
+// S3-X01：兩頁不再有硬編碼可見文字（JSX 文字節點不得含字母／中日韓文字；字串常值不得含中日韓文字）
+test("S3-X01：About／Contact 無硬編碼可見文字（AST）；英文裝飾眉標來自 BRAND_DECOR 並標 lang", async () => {
+  const ts = (await import("typescript")).default;
+  for (const page of ["about", "contact"]) {
+    const file = new URL(`../../app/${page}/page.tsx`, import.meta.url);
+    const src = readFileSync(file, "utf8");
+    const sf = ts.createSourceFile(`${page}.tsx`, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const bad: string[] = [];
+    const visit = (n: import("typescript").Node) => {
+      if (ts.isJsxText(n) && /[\p{L}]/u.test(n.text)) bad.push(`JSX 文字：${n.text.trim()}`);
+      if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(n.text)) bad.push(`字串：${n.text}`);
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    assert.deepEqual(bad, [], page);
+    assert.match(src, /lang=\{BRAND_DECOR\.lang\}/, `${page} 英文眉標須標 lang`);
+    assert.match(src, /<BackButton label=\{t\("common\.back"\)\} \/>/, `${page} BackButton 走 typed key`);
+  }
+});

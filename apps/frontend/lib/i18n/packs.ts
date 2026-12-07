@@ -16,11 +16,17 @@ const ZH_TW_SITE_R1 = "sha256-924a640ded7b7404d4a646f67e4d0aa67742c4da10bfe9a2b0
  * (2) 新增 langEntry.*（語言入口／目錄的 UI 標籤，繁中原文）。其他字句不變。
  */
 const ZH_TW_SITE_R2 = "sha256-ab7d7258a1da29ef6b588f8a42523652b0428c22bd54779c6da3e6e023713546";
+/**
+ * zh-TW revision 3（#64 S3-X01）：相對 r2 只「新增」8 個 key，皆為 About／Contact 頁上原本硬編碼的繁中原句，逐字搬入：
+ * about.statFounded／statWorks／statSteps／statYears／statHandmade／statPossibility、contact.workshop、common.back。
+ * 既有值一字未改。
+ */
+const ZH_TW_SITE_R3 = "sha256-c405a78d060cfbe59061c31e66565c16b017e1ef74e4ee2d760207f6c792f788";
 const EN_SITE_R1 = "sha256-5b2cbcd4af4c411c2cda7c877a3a23e2d9f5ebf1754c20f62f1502306eb23474";
 
 export const PACK_MANIFESTS: Readonly<Record<string, PackManifest>> = Object.freeze({
   "public|zh-TW": Object.freeze({
-    schema: 1, locale: "zh-TW", scope: "public", namespace: "site", revision: 2, contentHash: ZH_TW_SITE_R2, status: "published", access: "anonymous",
+    schema: 1, locale: "zh-TW", scope: "public", namespace: "site", revision: 3, contentHash: ZH_TW_SITE_R3, status: "published", access: "anonymous",
   }),
   "public|en": Object.freeze({
     schema: 1, locale: "en", scope: "public", namespace: "site", revision: 1, contentHash: EN_SITE_R1, status: "draft", access: "anonymous",
@@ -36,6 +42,11 @@ export const PUBLICATION_RECORDS: readonly PublicationRecord[] = Object.freeze([
   Object.freeze({
     kind: "baseline", reviewerId: "site-baseline", at: "2026-12-07T12:00:00.000Z",
     locale: "zh-TW", scope: "public", namespace: "site", revision: 2, contentHash: ZH_TW_SITE_R2, sourceHash: null,
+  }),
+  // r3：About／Contact 原硬編碼繁中原句逐字搬入（見 ZH_TW_SITE_R3 說明），隨 PR #64 審查
+  Object.freeze({
+    kind: "baseline", reviewerId: "site-baseline", at: "2026-12-07T14:00:00.000Z",
+    locale: "zh-TW", scope: "public", namespace: "site", revision: 3, contentHash: ZH_TW_SITE_R3, sourceHash: null,
   }),
 ]);
 
