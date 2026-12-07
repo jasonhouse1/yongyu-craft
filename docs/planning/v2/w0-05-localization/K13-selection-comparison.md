@@ -27,7 +27,7 @@ B 層不綁任何套件（是本專案資產）；只有 A 層需在既有套件
 ## 3. 內容模型（B 層）選型
 
 - **source registry**（程式靜態訊息）：版本化 key/參數/預設文案 + hash，檔案式（JSON/TS，CI 可 AST 擷取）起步，可演進到 DB。
-- **entity translations**（動態內容）：**關聯表** `(entityType, entityId, field, locale) → value + status + sourceHash + version`，真 FK 候選、唯一鍵；**新增語言＝新增 row，不加欄位**。此為 K02/H 落地項（本包僅契約 + 合成 fixture）。
+- **entity translations**（動態內容）：**關聯表** `(entityType, entityId, field, locale) → value + status + sourceHash + version`，唯一鍵；entityType/entityId 為**多型引用非單一真 FK**，落地採 **per-type join 或受控 authority 表**；**新增語言＝新增 row，不加欄位**。此為 K02/H 落地項（本包僅契約 + 合成 fixture）。
 - **locale pack**：按 namespace 分包的**不可變**產物（manifest + schemaVersion + hash），runtime 讀取；發布＝產生新 pack 版本，非改程式。
 
 ## 4. 翻譯 provider（可替換、離線、資料治理）

@@ -17,7 +17,7 @@
 | 類別 | 來源 | 管理方式 |
 |---|---|---|
 | 程式靜態訊息 | **版本化 source registry** | key/參數/預設文案（預設 locale＝`zh-TW`），版本化、hash |
-| 動態內容（商品/活動/分類/媒體 alt/品牌文） | **locale-keyed entity translations** | 真 FK 候選、**唯一 (entityType, entityId, field, locale)**；**不得每增語言加欄位** |
+| 動態內容（商品/活動/分類/媒體 alt/品牌文） | **locale-keyed entity translations** | **唯一 (entityType, entityId, field, locale)**；entityType/entityId 為**多型引用，非單一真 FK**，實作採 **per-type join 或受控 authority 表**（候選待 F/H 定）；**不得每增語言加欄位** |
 
 - entity translations 以**關聯表**存（非每語言一欄）；新增語言 = 新增 row，不改 schema 形狀。
 - 使用者原始輸入/姓名/證書原文/SKU/品牌/數值**保留原文**；API 穩定 code 不隨語言變。
@@ -67,7 +67,7 @@
 - **中立化（硬規則）**：入口圖示/固定按鈕外觀**不得**嵌入「繁中/EN/ZH」或任何固定語言文字/縮寫，**不以國旗**代表語言；圖示**不因 locale 或新增語言而重畫**。
 - tooltip/aria-label 走**當前語系 key**；無障礙名稱明示「切換語言」。展開後由 **registry** 列出各語言**自稱**與**當前選取**。
 - 前台/會員/後台**同一行為與語意 tokens**，各自表面/排版；前台精品、會員一致、後台 Operate 密度優先；**不強制 WebGL/3D**。
-- **前案已否決**（#55 §11）：黑金框、金屬經緯儀、卡片格選單、裝飾動畫、`Language Atelier` 命名**不採用**。候選方向：A 編輯式導覽文字入口（當前語言自稱＋克制方向提示，展開為無卡片語言目錄）；B 整合至導覽側欄/索引的語言區。**至少 2 個真正不同構圖**，置於真實首頁/作品詳情/季節場景/行動版比較，PO 視覺驗收。
+- **前案已否決**（#55 §11）：黑金框、金屬經緯儀、卡片格選單、裝飾動畫、`Language Atelier` 命名**不採用**。候選方向（**閉合態一律中立圖形，不顯示任何語言字母/名稱/國旗；展開後才由 registry 列出各語言自稱**，見 §12）：A 編輯式導覽文字入口（閉合＝單一中立細線圖示＋克制方向提示，展開為單欄無卡片語言目錄，當前選取以狀態標記非閉合顯示）；B 整合至導覽側欄/索引的語言區（同一中立入口在第一層，展開才顯示自稱）。**至少 2 個真正不同構圖**，置於真實首頁/作品詳情/季節場景/行動版比較，PO 視覺驗收。
 - 狀態矩陣：`default/hover/focus-visible/pressed/open/selected/loading/success/error/retry/disabled/offline/reduced-motion`；**文字＋符號**表達狀態，不單靠顏色。原生可訪問 button + 合適 dialog/listbox 語意、`aria-expanded/controls`、鍵盤 Tab/方向鍵/Enter/Escape、關閉還焦、觸控與螢幕閱讀器。對比 4.5:1（一般）/3:1（大字與非文字控制）。
 - 切換 runtime：只切**已核准 pack**，載入成功後**原子更新**文案 + `html lang/dir` + URL/metadata + 個人偏好；慢網路顯示局部進度，失敗**保留舊語系可重試**，**不露 key、不半切換、不丟表單/登入/篩選/3D 鏡頭、不重送 mutation**；連點只採**最後有效請求**（取消/版本守衛）。只預載必要資源，**不預載全部 11 包、不每次切換重建整個 3D 場景**。
 

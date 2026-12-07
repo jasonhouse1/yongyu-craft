@@ -1,206 +1,138 @@
 // W0-05 K13 在地化引擎 fixture 驗證器（node:test，純 Node、無依賴）
 // 跑法：node --test docs/planning/v2/w0-05-localization/fixtures/*.mjs
-// 範圍：以嚴格「參考函式」實算合成 registry/pack/翻譯並對**錯誤輸入斷言拒絕**（反套套邏輯；延續 W0-02 教訓）。
-// 界限：這不是真實瀏覽器/DB/API/安全/CLDR 完整複數驗證；DB/API/race/security/pixel/RTL 版面 = NOT_RUN。
+// 原則：共享 k13-reference.mjs 的參考函式（防 consumer/reference 分歧，R1-F 點名），對**錯誤輸入斷言拒絕**（反套套邏輯）。
+// 界限：非真實瀏覽器/DB/API/安全/CLDR 驗證；真 ACL/CDN/atomic switch/完整 CLDR/RTL 像素 = NOT_RUN。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import {
+  canPublish, publishTranslation, pageCanPublish, addLocale, applySourceRevision,
+  isPublicLocale, publicSeoLocales, assertPublicLocale, resolveForRuntime, selectPack,
+  resolveMessage, escapeText, formatMoneyRaw, buildSentRecord,
+} from "./k13-reference.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fx = JSON.parse(readFileSync(join(here, "locale-registry.fixtures.json"), "utf8"));
-
-// ===== A. 新增語系：只動 registry，不複製頁面、不給 source key 加語言欄位 =====
-function addLocale(registry, code, spec) {
-  if (registry.locales[code]) throw new Error(`locale 已存在: ${code}`);
-  for (const f of ["bcp47", "endonym", "dir", "fallback"])
-    if (!(f in spec)) throw new Error(`新增 locale 缺必填: ${f}`);
-  if (!["ltr", "rtl"].includes(spec.dir)) throw new Error(`dir 僅 ltr/rtl: ${spec.dir}`);
-  if (spec.fallback !== null && !registry.locales[spec.fallback] && spec.fallback !== code) {
-    /* fallback 可指向尚未加入者則拒 */ throw new Error(`fallback 未知: ${spec.fallback}`);
-  }
-  return { ...registry, locales: { ...registry.locales, [code]: spec } }; // 不觸 sourceRegistry
-}
-
-// ===== B. 增量：改一個 source key 只讓該 key 的翻譯 stale，不動其他 =====
-function needsRetranslation(sourceEntry, tr) { return !tr || tr.sourceHash !== sourceEntry.hash; }
-function applySourceRevision(sourceRegistry, translations, key, newHash) {
-  if (!sourceRegistry[key]) throw new Error(`未知 source key: ${key}`);
-  const src = { ...sourceRegistry, [key]: { ...sourceRegistry[key], hash: newHash, rev: sourceRegistry[key].rev + 1 } };
-  const trs = { ...translations };
-  const affected = [];
-  for (const [k, v] of Object.entries(trs)) {
-    if (k.startsWith(key + "|")) { trs[k] = { ...v, status: "stale" }; affected.push(k); } // 只標該 key
-  }
-  return { sourceRegistry: src, translations: trs, affectedKeys: affected };
-}
-
-// ===== C/D. 發布守衛：核准不可被覆蓋；stale 不可發布；敏感缺譯阻擋頁面 =====
-function canPublish(sourceEntry, tr) {
-  return !!tr && (tr.status === "reviewed" || tr.status === "published") && !needsRetranslation(sourceEntry, tr);
-}
-function publishTranslation(sourceEntry, current, incoming) {
-  if (needsRetranslation(sourceEntry, incoming)) throw new Error("stale 不可發布（sourceHash 不符）");
-  if (incoming.status === "draft") throw new Error("draft 不可直接發布，須先 reviewed");
-  if (current && current.status === "published" && current.authority === "human" && incoming.authority === "ai")
-    throw new Error("不得以 AI 草稿覆蓋人工已核准版本");
-  return { ...incoming, status: "published" };
-}
-function pageCanPublish(sourceRegistry, translations, locale, keysOnPage) {
-  const missing = [];
-  for (const key of keysOnPage) {
-    const src = sourceRegistry[key];
-    if (!src) throw new Error(`頁面引用未知 key: ${key}`);
-    const tr = translations[`${key}|${locale}`];
-    if (src.sensitive && !canPublish(src, tr)) missing.push(key); // 敏感內容缺/未核准/stale → 阻擋
-  }
-  return { blocked: missing.length > 0, missing };
-}
-
-// ===== E. 訊息解析：必填參數、HTML 注入拒絕、ICU 複數（簡化 =N/one/other）=====
-function resolveMessage(message, params = {}, { locale } = {}) {
-  for (const [k, v] of Object.entries(params)) {
-    if (typeof v === "string" && /[<>]/.test(v)) throw new Error(`參數含 HTML/注入字元，拒絕: ${k}`);
-  }
-  // 複數塊：{name, plural, =0 {..} one {..} other {..}}
-  const plural = message.match(/^\{(\w+),\s*plural,\s*(.+)\}$/s);
-  if (plural) {
-    const name = plural[1];
-    if (!(name in params)) throw new Error(`複數缺參數: ${name}`);
-    const count = params[name];
-    if (typeof count !== "number") throw new Error(`複數參數須為數字: ${name}`);
-    const opts = {};
-    const re = /(=\d+|zero|one|two|few|many|other)\s*\{([^{}]*)\}/g;
-    let m; while ((m = re.exec(plural[2]))) opts[m[1]] = m[2];
-    const exact = opts["=" + count];
-    const chosen = exact ?? (count === 1 ? opts.one : opts.other); // 簡化規則；完整 CLDR 類別 NOT_RUN
-    if (chosen == null) throw new Error("複數分支不足（缺 other）");
-    return chosen.replace(/#/g, String(count));
-  }
-  // 簡單具名參數
-  return message.replace(/\{(\w+)\}/g, (_, n) => {
-    if (!(n in params)) throw new Error(`缺必填參數: ${n}`);
-    return String(params[n]);
-  });
-}
-
-// ===== F. pack 存取控制 + 隔離 + 回退鏈 =====
-function selectPack(packs, scope, locale, session) {
-  const pack = packs[`${scope}|${locale}`];
-  if (!pack) throw new Error(`pack 不存在: ${scope}|${locale}`);
-  const role = (session && session.role) || "anonymous";
-  const authed = !!(session && session.authenticated);
-  if (pack.access === "admin" && !(authed && (role === "admin" || role === "staff"))) throw new Error("FORBIDDEN：匿名/非管理者不得讀 admin pack");
-  if (pack.access === "member" && !authed) throw new Error("FORBIDDEN：未登入不得讀 member pack");
-  return { pack, cacheKey: `${scope}|${locale}|v${pack.version}` }; // cacheKey 含 scope → 隔離
-}
-function resolveWithFallback(translations, sourceRegistry, key, locale, registry) {
-  let cur = locale, guard = 0;
-  while (cur && guard++ < 20) {
-    const tr = translations[`${key}|${cur}`];
-    if (tr && canPublish(sourceRegistry[key], tr)) return { value: tr.value, usedLocale: cur };
-    cur = registry.locales[cur] ? registry.locales[cur].fallback : null;
-  }
-  return { value: sourceRegistry[key].source, usedLocale: registry.defaultLocale ?? "zh-TW" }; // bundled 預設
-}
-
-// ===== H. 值不變：切換語系只改顯示分組，不改 rawValue/currency =====
-function formatValueInvariant(amount, currency, locale) {
-  const [int, frac] = amount.split(".");
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, locale === "de" || locale === "fr" ? "." : ",");
-  const display = (locale === "de" ? `${grouped},${frac}` : `${grouped}.${frac}`) + ` ${currency}`;
-  return { display, rawValue: amount, currency }; // rawValue/currency 與 locale 無關
-}
-
 const R = { locales: fx.locales, defaultLocale: fx._meta.defaultLocale };
 const SRC = fx.sourceRegistry, TR = fx.translations;
 
-// ---------------- 正向 ----------------
-test("A 擴充性：新增第 12 語系只加 registry 一筆，不複製頁面、不給 source key 加語言欄位", () => {
+// ========================= 正向 A–H =========================
+test("A 擴充性：加第 12 語系只增 registry 一筆，不複製頁面、不給 source key 加語言欄位", () => {
   const keysBefore = Object.keys(SRC).sort();
   const shapeBefore = JSON.stringify(SRC);
   const r2 = addLocale(R, fx.hiddenTestLocale.bcp47, fx.hiddenTestLocale);
   assert.equal(Object.keys(r2.locales).length, Object.keys(R.locales).length + 1);
-  assert.deepEqual(Object.keys(SRC).sort(), keysBefore); // source key 集合不變
-  assert.equal(JSON.stringify(SRC), shapeBefore);        // source 形狀未因加語言而改（無新增語言欄位）
+  assert.deepEqual(Object.keys(SRC).sort(), keysBefore);     // source key 集合不變
+  assert.equal(JSON.stringify(SRC), shapeBefore);            // 形狀未因加語言而改
 });
 test("B 增量重譯：改一個 source key 只讓該 key 翻譯 stale，不動其他 key", () => {
   const out = applySourceRevision(SRC, TR, "checkout.dueLabel", "h-due-3");
-  assert.deepEqual(out.affectedKeys.sort(), ["checkout.dueLabel|ar", "checkout.dueLabel|en"].sort());
+  assert.deepEqual(out.affectedKeys.sort(), ["checkout.dueLabel|ar", "checkout.dueLabel|en", "checkout.dueLabel|fr"].sort());
   assert.equal(out.translations["nav.catalog.title|en"].status, "published"); // 其他 key 未受影響
   assert.equal(out.translations["checkout.dueLabel|en"].status, "stale");
+  assert.equal(out.sourceRegistry["checkout.dueLabel"].rev, SRC["checkout.dueLabel"].rev + 1);
 });
-test("E ICU：複數 =0/one/other 選擇與 # 代入、具名參數代入", () => {
-  const msg = TR["cart.items.count|en"].value;
-  assert.equal(resolveMessage(msg, { count: 0 }, { locale: "en" }), "Your cart is empty");
-  assert.equal(resolveMessage(msg, { count: 1 }, { locale: "en" }), "1 item");
-  assert.equal(resolveMessage(msg, { count: 5 }, { locale: "en" }), "5 items");
-  assert.equal(resolveMessage("Due {amount}", { amount: "92000.00" }, { locale: "en" }), "Due 92000.00");
+test("C 核准保護：有效人工 reviewed 可發布；人工已發布不被 AI 覆蓋", () => {
+  assert.equal(canPublish(SRC["nav.catalog.title"], TR["nav.catalog.title|ja-JP"]), true); // reviewed + 人工 + 新鮮
+  const published = publishTranslation(SRC["nav.catalog.title"], null, TR["nav.catalog.title|ja-JP"]);
+  assert.equal(published.status, "published");
 });
-test("F 隔離+回退：public 匿名可讀、cacheKey 含 scope；ja-JP 缺譯回退 en", () => {
-  const pub = selectPack(fx.packs, "public", "en", { role: "anonymous" });
-  assert.equal(pub.cacheKey, "public|en|v3");
-  const adm = selectPack(fx.packs, "admin", "en", { authenticated: true, role: "admin" });
-  assert.notEqual(pub.cacheKey, adm.cacheKey); // scope 隔離
-  // nav.catalog.title 無 ja-JP published（reviewed 視為可用），但 checkout.dueLabel 無 ja-JP → 回退 en
-  const r = resolveWithFallback(TR, SRC, "checkout.dueLabel", "ja-JP", R);
-  assert.equal(r.usedLocale, "en");
-});
-test("G 方向/變音：ar=rtl、registry 帶 ar 複數類別、越南變音 round-trip 保留", () => {
-  assert.equal(R.locales["ar"].dir, "rtl");
-  assert.deepEqual(R.locales["ar"].pluralCategories, ["zero", "one", "two", "few", "many", "other"]); // 結構具備；CLDR 選擇 NOT_RUN
-  assert.equal(fx.entityTranslations["work|w1|title|vi-VN"].value, "Nhẫn Lưu Quang");
-});
-test("H 值不變：切換語系只改顯示分組，rawValue/currency 不變", () => {
-  const s = fx.scenarios.report_amount;
-  const en = formatValueInvariant(s.amount, s.currency, "en");
-  const de = formatValueInvariant(s.amount, s.currency, "de");
-  assert.notEqual(en.display, de.display);       // 顯示可不同
-  assert.equal(en.rawValue, s.amount);            // 值不變
-  assert.equal(de.rawValue, s.amount);
-  assert.equal(en.currency, de.currency);         // 幣別不變
-});
-
-// ---------------- 負對照：引擎不變量被違反必須拒絕 ----------------
-test("[NEG] 擴充：重複 locale、缺 dir/endonym、非法 dir、未知 fallback → 全拒", () => {
-  assert.throws(() => addLocale(R, "en", R.locales.en), /已存在/);
-  assert.throws(() => addLocale(R, "xx", { bcp47: "xx", dir: "ltr", fallback: null }), /缺必填: endonym/);
-  assert.throws(() => addLocale(R, "xx", { bcp47: "xx", endonym: "X", dir: "sideways", fallback: null }), /dir 僅/);
-  assert.throws(() => addLocale(R, "xx", { bcp47: "xx", endonym: "X", dir: "ltr", fallback: "qq" }), /fallback 未知/);
-});
-test("[NEG] 發布：stale 不可發布、draft 不可直接發布、AI 不得覆蓋人工核准 → 全拒", () => {
-  // legal.terms.title|en sourceHash=h-legal-1 但 source=h-legal-2 → stale
-  assert.equal(canPublish(SRC["legal.terms.title"], TR["legal.terms.title|en"]), false);
-  assert.throws(() => publishTranslation(SRC["legal.terms.title"], null, TR["legal.terms.title|en"]), /stale/);
-  assert.throws(() => publishTranslation(SRC["nav.catalog.title"], null, TR["nav.catalog.title|ar"]), /draft/);
-  const current = TR["nav.catalog.title|en"]; // human published
-  const aiIncoming = { value: "X", status: "reviewed", sourceHash: "h-nav-1", authority: "ai" };
-  assert.throws(() => publishTranslation(SRC["nav.catalog.title"], current, aiIncoming), /覆蓋人工/);
-});
-test("[NEG] 敏感頁面缺譯阻擋：legal.terms 未核准 → 該語系頁面不可發布", () => {
+test("D 過期阻擋：stale 不可發布；敏感缺核准頁面阻擋發布", () => {
+  assert.equal(canPublish(SRC["legal.terms.title"], TR["legal.terms.title|en"]), false); // stale
   const r = pageCanPublish(SRC, TR, "en", ["nav.catalog.title", "legal.terms.title"]);
   assert.equal(r.blocked, true);
   assert.deepEqual(r.missing, ["legal.terms.title"]);
-  // ja-JP 連 nav 都無 published 人工且 legal 缺 → 阻擋
-  const r2 = pageCanPublish(SRC, TR, "ar", ["checkout.dueLabel"]); // ar 只有 draft
-  assert.equal(r2.blocked, true);
 });
-test("[NEG] 訊息安全：缺必填參數、HTML 注入參數、複數缺參數 → 全拒", () => {
-  assert.throws(() => resolveMessage("Due {amount}", {}, { locale: "en" }), /缺必填參數: amount/);
-  assert.throws(() => resolveMessage("Hi {name}", { name: fx.scenarios.injection.param }, { locale: "en" }), /HTML\/注入/);
-  assert.throws(() => resolveMessage(TR["cart.items.count|en"].value, {}, { locale: "en" }), /複數缺參數/);
+test("E 安全/ICU：複數 =0/one/other 正確；注入參數預設 escape 不原樣輸出", () => {
+  const msg = TR["cart.items.count|en"].value;
+  assert.equal(resolveMessage(msg, { count: 0 }), "Your cart is empty");
+  assert.equal(resolveMessage(msg, { count: 1 }), "1 item");
+  assert.equal(resolveMessage(msg, { count: 5 }), "5 items");
+  const out = resolveMessage("Hi {name}", { name: fx.scenarios.injection.param });
+  assert.ok(!out.includes("<script>"));             // 不原樣輸出
+  assert.ok(out.includes("&lt;script&gt;"));        // 已轉義
 });
-test("[NEG] 存取控制：匿名/會員讀 admin pack、未登入讀 member pack → 全拒", () => {
+test("F 隔離/回退：public 匿名可讀且 cacheKey 含權限範圍；reviewed 不進公開 runtime，退 en", () => {
+  const pub = selectPack(fx.packs, "public", "en", { role: "anonymous" });
+  assert.equal(pub.cacheKey, "anonymous|public|en|v3");
+  assert.equal(pub.private, false);
+  const adm = selectPack(fx.packs, "admin", "en", { authenticated: true, role: "admin" });
+  assert.equal(adm.private, true);
+  assert.notEqual(pub.cacheKey, adm.cacheKey);
+  // ja-JP nav 僅 reviewed → 公開 runtime 不顯示，退 fallback en（已發布）
+  const run = resolveForRuntime(TR, SRC, "nav.catalog.title", "ja-JP", R, { mode: "public" });
+  assert.equal(run.usedLocale, "en");
+  assert.equal(run.fallback, true);
+  // preview 模式才看得到 reviewed
+  const prev = resolveForRuntime(TR, SRC, "nav.catalog.title", "ja-JP", R, { mode: "preview" });
+  assert.equal(prev.usedLocale, "ja-JP");
+});
+test("G 方向/變音：ar=rtl 且帶完整複數類別（結構）；越南變音保留", () => {
+  assert.equal(R.locales["ar"].dir, "rtl");
+  assert.deepEqual(R.locales["ar"].pluralCategories, ["zero", "one", "two", "few", "many", "other"]); // CLDR 選擇 NOT_RUN
+  assert.equal(fx.entityTranslations["work|w1|title|vi-VN"].value, "Nhẫn Lưu Quang");
+});
+test("H 值不變：切換語系不改 rawValue/currency；完整 CLDR 標 NOT_RUN", () => {
+  const s = fx.scenarios.report_amount;
+  const a = formatMoneyRaw(s.amount, s.currency);
+  assert.equal(a.rawValue, s.amount);
+  assert.equal(a.currency, s.currency);
+  assert.equal(a.cldr, "NOT_RUN");
+});
+
+// ========================= 負對照 F01–F05 =========================
+test("[NEG-F01] 發布/核准：AI 自標 reviewed、未知狀態、stale、draft 全不可發布；AI 不覆蓋人工", () => {
+  assert.equal(canPublish(SRC["checkout.dueLabel"], TR["checkout.dueLabel|fr"]), false); // AI 自標 reviewed 無人工審核人（敏感）
+  assert.equal(canPublish(SRC["nav.catalog.title"], TR["nav.catalog.title|ko-KR"]), false); // 未知狀態 approved_ish
+  assert.equal(canPublish(SRC["legal.terms.title"], TR["legal.terms.title|en"]), false); // stale
+  assert.equal(canPublish(SRC["nav.catalog.title"], TR["nav.catalog.title|ar"]), false); // draft
+  assert.throws(() => publishTranslation(SRC["checkout.dueLabel"], null, TR["checkout.dueLabel|fr"]), /人工審核人/);
+  assert.throws(() => publishTranslation(SRC["nav.catalog.title"], null, TR["nav.catalog.title|ko-KR"]), /未知\/缺翻譯狀態/);
+  assert.throws(() => publishTranslation(SRC["legal.terms.title"], null, TR["legal.terms.title|en"]), /stale/);
+  const cur = TR["nav.catalog.title|en"]; // human published
+  assert.throws(() => publishTranslation(SRC["nav.catalog.title"], cur, { value: "x", status: "reviewed", sourceHash: "h-nav-1", authority: "ai", reviewedBy: "rev_9" }), /覆蓋人工/);
+});
+test("[NEG-F02] 公開/SEO/回退：真加第12語系後不外洩；reviewed 不當公開；自我/循環/無效 dir/未知 key 拒", () => {
+  const r2 = addLocale(R, "zz-ZZ", fx.hiddenTestLocale);
+  assert.equal(publicSeoLocales(r2).length, 11);           // 第 12 未公開語系不進 SEO
+  assert.equal(isPublicLocale(r2, "zz-ZZ"), false);
+  assert.throws(() => assertPublicLocale(r2, "zz-ZZ"), /非公開語系/); // 對外提供被拒
+  // 自我 fallback
+  assert.throws(() => resolveForRuntime(TR, SRC, "nav.catalog.title", "self", { locales: { self: { dir: "ltr", fallback: "self" } } }, {}), /self-fallback/);
+  // 循環 fallback
+  assert.throws(() => resolveForRuntime(TR, SRC, "nav.catalog.title", "aa", { locales: { aa: { dir: "ltr", fallback: "bb" }, bb: { dir: "ltr", fallback: "aa" } } }, {}), /迴圈/);
+  // 無效 dir / 未知 locale / 未知 key
+  assert.throws(() => resolveForRuntime(TR, SRC, "nav.catalog.title", "bad", { locales: { bad: { dir: "sideways", fallback: null } } }, {}), /無效 dir/);
+  assert.throws(() => resolveForRuntime(TR, SRC, "nav.catalog.title", "nope", R, {}), /未知 locale/);
+  assert.throws(() => resolveForRuntime(TR, SRC, "no.such.key", "en", R, {}), /未知 key/);
+});
+test("[NEG-F03] pack 隔離 fail-closed：未發布/未知 access/scope 不符/匿名讀 admin·member 全拒", () => {
+  assert.throws(() => selectPack(fx.packs, "public", "fr", { role: "anonymous" }), /未發布/);       // draft pack
+  assert.throws(() => selectPack(fx.packs, "public", "de", { role: "anonymous" }), /未知 access/);  // superuser
+  assert.throws(() => selectPack(fx.packs, "public", "ko-KR", { role: "anonymous" }), /scope\/locale 不符/); // scope mismatch
   assert.throws(() => selectPack(fx.packs, "admin", "en", { role: "anonymous" }), /FORBIDDEN/);
   assert.throws(() => selectPack(fx.packs, "admin", "en", { authenticated: true, role: "member" }), /FORBIDDEN/);
   assert.throws(() => selectPack(fx.packs, "member", "en", { role: "anonymous" }), /FORBIDDEN/);
 });
-test("[NEG] 值不變反例：若格式化改動 rawValue/currency 即違約（斷言恆等）", () => {
-  const s = fx.scenarios.report_amount;
-  for (const loc of ["en", "de", "fr", "ar", "ja-JP"]) {
-    const f = formatValueInvariant(s.amount, s.currency, loc);
-    assert.equal(f.rawValue, s.amount, loc);   // 任何語系都不得改值
-    assert.equal(f.currency, s.currency, loc); // 任何語系都不得改幣別
-  }
+test("[NEG-F04] 通知/數值：template 須來自 pack；發出紀錄不可變且記 usedLocale/版本/原值；金額須 Decimal 2 位", () => {
+  assert.throws(() => buildSentRecord({ messageId: "m1", template: null, params: {}, rawValues: {} }), /template/);
+  const rec = buildSentRecord({
+    messageId: "m1", template: TR["notify.paymentReceived|en"].value, templateVersion: fx.packs["member|en"].templateVersion,
+    params: { amount: "92000.00", orderId: "ord_001" }, requestedLocale: "en", usedLocale: "en",
+    packVersion: fx.packs["member|en"].version, rawValues: { amount: "92000.00", currency: "TWD" }, at: "2026-12-07T00:00:00Z",
+  });
+  assert.equal(rec.usedLocale, "en");
+  assert.equal(rec.packVersion, 1);
+  assert.equal(rec.templateVersion, 7);
+  assert.equal(rec.rawValues.amount, "92000.00");
+  assert.throws(() => { rec.rawValues.amount = "0.00"; }, TypeError); // 凍結：切換偏好不回寫舊單據
+  assert.throws(() => formatMoneyRaw("92000", "TWD"), /Decimal/); // 非 2 位拒
+  assert.throws(() => formatMoneyRaw("100.0", "TWD"), /Decimal/);
+});
+test("[NEG-F05] 內容安全：缺必填參數、複數缺參數拒；HTML 一律 escape（escape:false 僅限受控）", () => {
+  assert.throws(() => resolveMessage("Due {amount}", {}), /缺必填參數：amount/);
+  assert.throws(() => resolveMessage(TR["cart.items.count|en"].value, {}), /複數缺參數/);
+  assert.equal(escapeText("<b>&</b>"), "&lt;b&gt;&amp;&lt;/b&gt;");
 });
