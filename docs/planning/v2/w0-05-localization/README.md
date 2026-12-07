@@ -28,6 +28,7 @@
 | [`T15-acceptance-plan.md`](./T15-acceptance-plan.md) | 驗收規劃：11+1 覆蓋矩陣、缺譯/敏感阻擋、核准不可覆蓋、過期不可發布、cache/rollback 隔離、RTL/長文、語言入口中立性與無障礙 |
 | [`fixtures/locale-registry.fixtures.json`](./fixtures/locale-registry.fixtures.json) | 合成 11+1 locale registry、source key（含 ICU 複數/敏感旗標）、translations（draft/reviewed/published/stale/authority）、entity translations、packs（public/member/admin + 版本）、情境（值不變/長字串/變音/注入） |
 | [`fixtures/validate.localization.test.mjs`](./fixtures/validate.localization.test.mjs) | node:test 驗證器（純 Node 無依賴）：參考函式真推導 + 反例斷言拒絕 |
+| [`fixtures/consumer-integration.example.mjs`](./fixtures/consumer-integration.example.mjs) | **A-09 前台/SEO、B-07 會員通知、F-08 Translation Studio** 消費端接入範例（示範對契約 contract-first mock 開發） |
 
 ## 3. 不可跨越的護欄（本工作包）
 
@@ -41,7 +42,7 @@
 ## 4. 驗收界限（不灌水）
 
 - W0 交付 = **契約 + 選型比較 + 合成 fixtures + 隔離驗證器**；**不**採瀏覽即時 AI 當正式顯示；**不**把機翻填滿當正式驗收。
-- **驗收命令**：`node --test docs/planning/v2/w0-05-localization/fixtures/*.mjs` → **12 tests / 12 pass / 0 fail**（6 正向 A/B/E/F/G/H + 6 負對照：擴充/發布/敏感阻擋/訊息安全/存取控制/值不變）。
+- **驗收命令**：`node --test docs/planning/v2/w0-05-localization/fixtures/*.mjs` → **17 tests / 17 pass / 0 fail**（驗證器 12：6 正向 A/B/E/F/G/H + 6 負對照；消費端範例 5：A-09×2、B-07×1、F-08×2）。
 - 字典覆蓋率可報；**真實瀏覽器 / DB / API / 安全 / 完整 CLDR 複數 = NOT_RUN**（待 H 整合與真環境）。
 - 具體供應商、資料模型、發布機制為**推薦設計待共審**，非採購授權。
 - 跨路線：A-09 前台 locale/SEO、B-07 會員通知、F-08 翻譯內容工作室、H-08 共用底座（K13/T15）；**H 單一共享 owner**，A/B/F/#59 共審。
