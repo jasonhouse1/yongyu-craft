@@ -83,14 +83,16 @@ K07 才可能離開 BLOCKED；#58/#59 屬其他路線調度，本包不越權認
 
 > 驗收：`node --test …/fixtures/*.mjs` → **25/25 PASS**（原 20 + 新增 5 項 R3-F 反例）。真 HTTP/DB/race/security 仍 **NOT_RUN**；反例指的是**參考函式**，非正式系統。
 
-**R3-L｜LOCAL-FREEZE 候選登錄（待 PO 核定；核定前按 PROVISIONAL 護欄接入）**
+**✅ PO 核定（2026-12-07，董事長）**：四級分級制度**正式採用**；K04-L1 / K05-L1 / K03-L1 / K06-L1（授權原則）之 **in-scope 凍結面核准為 LOCAL-FREEZE** → 即日**退出常規全量複審**，對應路線可正式按候選面接入。核准**僅限各列 in-scope 欄**；out-of-scope（P01 取消/退款、P04 連結合併、K04 費率呈現、完整 route 樹、K02 媒體、K07 事件）**仍未決**。LOCAL-FREEZE **不授權**動共享 schema/DB/API/合併/部署（R3-G 界線不變，仍須 C0 + H）。變更須升版 + 影響清單 + 通知消費端。
+
+**R3-L｜LOCAL-FREEZE 候選登錄（PO 已核定 in-scope 面；out-of-scope 仍 PROVISIONAL/BLOCKED）**
 
 | 契約 sub-ID | 版本 | 固定 SHA / 文件段落 | owner → consumer | in-scope（凍結面） | out-of-scope（仍未決/PROVISIONAL） | 證據 | 相依 | PO/主審確認 |
 |---|---|---|---|---|---|---|---|---|
-| **K04-L1** 金額表達 | v2 | 本次補修 commit / `K04 §1–§3` | 本包 → B/G/C | Decimal 字串、幣別必帶、不用 number、不靜默截斷、顯示＝入帳、g/ct 不混、UTC Z | DB 精度上限、全貨幣小數位、付款計算、期限政策（PO） | 25/25、OpenAPI Money | K01 基線 | ⬜ 待 PO |
-| **K05-L1** 4 路徑 API | 0.3.0-draft | 本次補修 commit / `slice.openapi.json` | 本包 → B/G | v2 命名空間、錯誤 envelope、分頁 shape（≤100/預設20）、DTO allowlist、4 路徑 request/response | 完整 route 樹、排序穩定性、生成 client（H-03） | 25/25、schema 結構斷言 | H-03 | ⬜ 待 PO |
-| **K03-L1** 核心狀態機 | v2 | 本次補修 commit / `K03 §1–§6` | 本包 → C/D/E | 一 Quote 一初始 Order、已接受版本不可變、付款/履約/工單分離、原子性不變量 | 取消/退款例外（P01）、OrderStatus 遷移（H/#43）、F4 直接領料（E）、DB 實作 | 25/25 | P01、#43 | ⬜ 待 PO |
-| **K06-L1** 授權原則 | v2 | 本次補修 commit / `K06 §0–§3` | 本包 → B/全路線 | 禁 email 授權、未證實預設拒絕、逐層授權、內部欄位白名單（**技術原則通過**） | 身分連結/合併/授權行為（P04）仍 PROVISIONAL | 25/25、`[NEG-R3-F01]` | P04 | ⬜ 待 PO |
+| **K04-L1** 金額表達 | v2 | 本次補修 commit / `K04 §1–§3` | 本包 → B/G/C | Decimal 字串、幣別必帶、不用 number、不靜默截斷、顯示＝入帳、g/ct 不混、UTC Z | DB 精度上限、全貨幣小數位、付款計算、期限政策（PO） | 25/25、OpenAPI Money | K01 基線 | ✅ PO 核准 2026-12-07 |
+| **K05-L1** 4 路徑 API | 0.3.0-draft | 本次補修 commit / `slice.openapi.json` | 本包 → B/G | v2 命名空間、錯誤 envelope、分頁 shape（≤100/預設20）、DTO allowlist、4 路徑 request/response | 完整 route 樹、排序穩定性、生成 client（H-03） | 25/25、schema 結構斷言 | H-03 | ✅ PO 核准 2026-12-07 |
+| **K03-L1** 核心狀態機 | v2 | 本次補修 commit / `K03 §1–§6` | 本包 → C/D/E | 一 Quote 一初始 Order、已接受版本不可變、付款/履約/工單分離、原子性不變量 | 取消/退款例外（P01）、OrderStatus 遷移（H/#43）、F4 直接領料（E）、DB 實作 | 25/25 | P01、#43 | ✅ PO 核准 2026-12-07 |
+| **K06-L1** 授權原則 | v2 | 本次補修 commit / `K06 §0–§3` | 本包 → B/全路線 | 禁 email 授權、未證實預設拒絕、逐層授權、內部欄位白名單（**技術原則通過**） | 身分連結/合併/授權行為（P04）仍 PROVISIONAL | 25/25、`[NEG-R3-F01]` | P04 | ✅ PO 核准 2026-12-07 |
 | K02 核心模型 | — | `K02` | 本包 → H | — | 核心 PROVISIONAL；**媒體 F1 BLOCKED**（owner F）、權威來源、孤兒盤點 | — | F、#43 | — |
 | K07 事件 | — | `K07` | 本包 → C/D/E | — | **BLOCKED**：事件名共凍（C/D/E）+ H-04 可靠 outbox（不改 #16）；#56 是調度缺口但非唯一根因，H-04 與事件 owner/payload 仍須確認 | — | C/D/E、H-04 | — |
 
