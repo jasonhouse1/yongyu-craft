@@ -42,3 +42,14 @@
 - 交付附：字典覆蓋率、驗證器 PASS/FAIL、固定 base/head SHA、命令。
 - **NOT_RUN**（待 H 整合 + 真環境）：真實瀏覽器像素/RTL 版面、真實 DB entity translations、真實 API/SSR/hydration、真實 cache/CDN、安全滲透、效能門檻。
 - 真實瀏覽器截圖/錄影與 PO 藝術確認於 W1–W5 視覺階段補；**自評不取代**獨立審查與 PO 確認。
+
+## 正式實作驗收門（WEB-GPT a081adb 邊界反例登錄，W0 不再擴張驗證器）
+
+| 驗收門 | 責任路線 |
+|---|---|
+| 核准證據綁定內容 hash／revision，審核後修改即失效 | F＋H |
+| Preview 僅限已驗證內部角色 | A＋H |
+| hreflang／sitemap 只列「該頁」已發布語系（語系候選 ≠ 頁面發布資格） | A＋F＋H |
+| 語言包 manifest 必填且驗證版本＋hash | H |
+| 通知紀錄與實際 pack／模板內容強綁定（不可傳入不相關版本） | B＋H |
+| 發出紀錄原始值深層不可變（深凍結或序列化快照） | B＋H |
