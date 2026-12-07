@@ -136,3 +136,17 @@ test("[NEG-F05] 內容安全：缺必填參數、複數缺參數拒；HTML 一�
   assert.throws(() => resolveMessage(TR["cart.items.count|en"].value, {}), /複數缺參數/);
   assert.equal(escapeText("<b>&</b>"), "&lt;b&gt;&amp;&lt;/b&gt;");
 });
+
+test("[NEG-F04b] 可靠 locale formatter：de=92.000,00、fr 空白分組、大額字串不失精度；rawValue 恆等、非法幣別/金額拒", async () => {
+  const { formatMoneyLocale } = await import("./k13-reference.mjs");
+  const norm = (s) => s.replace(/[  ‏]/g, " "); // 正規化 NBSP/窄 NBSP/RLM 後比對
+  const de = formatMoneyLocale("92000.00", "TWD", "de");
+  assert.equal(norm(de.display), "92.000,00 TWD");          // R1 指出的 92.000.00 錯誤已消除
+  assert.equal(norm(formatMoneyLocale("92000.00", "TWD", "fr").display), "92 000,00 TWD");
+  assert.equal(norm(formatMoneyLocale("92000.00", "TWD", "en").display), "TWD 92,000.00");
+  const big = formatMoneyLocale("123456789012345678.99", "TWD", "en");
+  assert.equal(norm(big.display), "TWD 123,456,789,012,345,678.99"); // 不經 Number，無浮點失真
+  for (const l of ["en", "de", "fr", "ar", "ja-JP"]) assert.equal(formatMoneyLocale("92000.00", "TWD", l).rawValue, "92000.00");
+  assert.throws(() => formatMoneyLocale("92000.0", "TWD", "de"), /Decimal/);
+  assert.throws(() => formatMoneyLocale("92000.00", "twd", "de"), /ISO 4217/);
+});

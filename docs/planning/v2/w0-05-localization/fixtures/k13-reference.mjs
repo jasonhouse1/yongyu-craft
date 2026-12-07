@@ -124,3 +124,12 @@ export function buildSentRecord({ messageId, template, templateVersion, params, 
     renderedBody: resolveMessage(template, params), rawValues: Object.freeze({ ...rawValues }), at,
   });
 }
+
+// ---- F04（R1 複核補強）可靠 locale formatter：執行環境內建 Intl/ICU，直接吃 Decimal 字串（不轉 Number，大額不失精度）----
+// 顯示依 locale；rawValue/currency 永不因語言改變。結果依 runtime ICU 版本，瀏覽器/SSR 一致性 = NOT_RUN。
+export function formatMoneyLocale(amount, currency, locale) {
+  if (!/^\d+\.\d{2}$/.test(amount)) throw new Error(`金額須 Decimal 字串恰 2 位：${amount}`);
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error(`幣別須 ISO 4217 三碼：${currency}`);
+  const nf = new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return { display: nf.format(amount), rawValue: amount, currency, icu: (globalThis.process && process.versions.icu) || "runtime" };
+}

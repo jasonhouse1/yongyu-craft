@@ -44,7 +44,7 @@
 ## 4. 驗收界限（不灌水）
 
 - W0 交付 = **契約 + 選型比較 + 合成 fixtures + 隔離驗證器**；**不**採瀏覽即時 AI 當正式顯示；**不**把機翻填滿當正式驗收。
-- **驗收命令**：`node --test docs/planning/v2/w0-05-localization/fixtures/*.mjs` → **18 tests / 18 pass / 0 fail**（驗證器 14：正向 A–H + 負對照 F01–F05；消費端範例 4：A-09/B-07/F-08×2）。
+- **驗收命令**：`node --test docs/planning/v2/w0-05-localization/fixtures/*.mjs` → **19 tests / 19 pass / 0 fail**（驗證器 15：正向 A–H + 負對照 F01–F05 + F04b 可靠 locale formatter；消費端範例 4）。
 - 字典覆蓋率可報；**真實瀏覽器 / DB / API / 安全 / 完整 CLDR few·many / 真 cache·rollback·atomic switch / RTL 像素版面 = NOT_RUN**（結構層斷言 ≠ 真環境證據，待 H 整合與本機瀏覽器）。
 - 具體供應商、資料模型、發布機制為**推薦設計待共審**，非採購授權。
 - 跨路線：A-09 前台 locale/SEO、B-07 會員通知、F-08 翻譯內容工作室、H-08 共用底座（K13/T15）；**H 單一共享 owner**，A/B/F/#59 共審。
