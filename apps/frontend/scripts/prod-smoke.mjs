@@ -28,6 +28,9 @@ const check = (id, ok, detail = "") => { results.push({ id, status: ok ? "PASS" 
 /** fixture 獨有字串（只存在於 app/dev/k13-entry，正式頁面不會有） */
 const FIXTURE_MARKERS = ["K13 S2 語言入口 fixture", "k13-fixture-links", "fixture: pack 503", "Nghệ nhân chế tác"];
 
+/** 品牌共用詞：各語系相同的品牌名，不算未核准內容（避免誤報；CI 47848332642 曾在 inquiry chunk 誤報） */
+const BRAND_SHARED = ["Yongyu Craft"];
+
 /** 未核准 en 獨有字串：en.json 有、zh.json 沒有、且不出現在任何頁面原始碼（排除共用詞／品牌詞） */
 function enOnlyMarkers() {
   const zh = JSON.parse(readFileSync(join(ROOT, "messages/zh.json"), "utf8"));
@@ -36,7 +39,7 @@ function enOnlyMarkers() {
   const zhVals = new Set(vals(zh));
   const sources = ["app", "components", "lib"].flatMap((d) => walk(join(ROOT, d))).filter((f) => /\.(tsx?|mjs|js)$/.test(f))
     .map((f) => readFileSync(f, "utf8")).join("\n");
-  return vals(en).filter((v) => typeof v === "string" && v.length >= 12 && v.includes(" ") && !zhVals.has(v) && !sources.includes(v));
+  return vals(en).filter((v) => typeof v === "string" && v.length >= 12 && v.includes(" ") && !zhVals.has(v) && !sources.includes(v) && !BRAND_SHARED.includes(v));
 }
 
 /** 其他語系的 endonym（zh-only 公開時不得出現在正式頁） */
@@ -56,7 +59,8 @@ function walk(d) {
   });
 }
 /** 同時找原字與 \uXXXX 跳脫形式（壓縮後的 JS／RSC 可能跳脫非 ASCII） */
-const variants = (s) => [s, s.replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)];
+const esc = (s, upper) => s.replace(/[^\x00-\x7f]/g, (c) => { const h = c.charCodeAt(0).toString(16).padStart(4, "0"); return `\\u${upper ? h.toUpperCase() : h}`; });
+const variants = (s) => [...new Set([s, esc(s, false), esc(s, true)])];
 const contains = (text, marker) => variants(marker).some((v) => text.includes(v));
 const found = (text, markers) => markers.filter((m) => contains(text, m));
 
@@ -101,8 +105,8 @@ async function waitReady() {
 async function run() {
   if (!existsSync(join(ROOT, ".next/BUILD_ID"))) throw new Error("找不到 .next/BUILD_ID：須在同 job 的 Build 之後執行");
   // 掃描器自我檢查（正控制）：跳脫形式也要抓得到
-  const escaped = variants("Nghệ nhân chế tác")[1];
-  check("scanner-self-test", escaped !== "Nghệ nhân chế tác" && contains(`x="${escaped}"`, "Nghệ nhân chế tác")
+  const [, lower, upper] = variants("Nghệ nhân chế tác");
+  check("scanner-self-test", !!lower && !!upper && contains(`x="${lower}"`, "Nghệ nhân chế tác") && contains(`x="${upper}"`, "Nghệ nhân chế tác")
     && contains("abc K13 S2 語言入口 fixture xyz", FIXTURE_MARKERS[0]) && !contains("clean text", FIXTURE_MARKERS[0]), "原字與跳脫形式皆可偵測、乾淨文字不誤報");
 
   const EN = enOnlyMarkers();
