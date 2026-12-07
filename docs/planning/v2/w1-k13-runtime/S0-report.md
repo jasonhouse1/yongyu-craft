@@ -22,18 +22,31 @@ en 缺：works.pageTitle/pageSubtitle/filterAll/materials/techniques/dimensions/
 inquiry.relatedWork、about.storyBody/craftsmanship/craftBody/values/value1–3/value1Body–value3Body、
 contact.subtitle/emailValue/lineValue/whatsappValue/inquiryBtn、notFound.title/message/backHome/browseWorks。
 
-## 3. 全站文字盤點（分母）
+## 3. 全站文字候選盤點（#64 R05 校準後）
 
-自動盤點腳本：`apps/frontend/scripts/i18n-inventory.mjs`（唯讀、啟發式、需人工複核）。明細見 `S0-inventory.generated.md`。
+腳本：`apps/frontend/scripts/i18n-inventory.mjs`，改用 **TypeScript AST**（專案既有 devDependency，零新依賴），逐筆附 file:line。明細（含逐筆清單）見 `S0-inventory.generated.md`。
+已排除 K13 自身模組（`lib/i18n`、`components/i18n`、`app/dev`）、import 路徑、console 參數、type-only import、型別位置字串、className/style/href 等非文字屬性。
+**以 base `da01ba2` 原始快照另跑一次，數字與 head 完全相同**（證明排除正確、未把新模組算進去）。
 
-| 指標 | 數值 |
+| 指標（base da01ba2） | 數值 |
 |---|---|
-| 含文字或字典的檔案 | 42 |
-| 硬編碼候選：文字／屬性（aria/title/alt/placeholder）／metadata | 455／62／1 |
-| 依 scope | admin 343、member 71、shared 46、server 30、public 28 |
-| 敏感語意候選（交易／法律／安全／錯誤） | 77 |
+| 有候選或以值匯入字典的檔案 | 45（其中以值匯入字典 9） |
+| JSX 文字節點 | 287 |
+| 可見／報讀屬性（aria-label、title、alt、placeholder、label 等，含多行） | 58 |
+| metadata title/description | 1 |
+| 其他含中文字串常值（props、陣列、錯誤訊息等，需逐筆判斷是否顯示） | 251 |
+| 敏感語意候選 | 95 |
+| 依 scope | admin 365、member 104、shared 49、public 51、server 28 |
 
-**覆蓋率分母**＝上表 518 個候選＋字典 89 key；S3 逐批抽離後重跑腳本，候選數只能下降（S3 會加 CI 外的本地守門測試）。
+> 修正前（R1 時）的 42 檔／518／77 是 regex 估計，且 generated 明細誤把新模組算進去（48／573／84）；以本節為準。
+
+**這些是「候選」不是覆蓋率分母**：literal 類很多不一定實際顯示；新增功能也可能增加候選，所以「候選數只降不升」不能當完整度證據。
+S3 會逐頁人工確認並建立「已確認可見字串」清單，覆蓋率以該清單為分母。
+
+**字典差異不等於待翻譯清單**：en 缺的 31 key 中，`contact.emailValue`／`lineValue`／`whatsappValue` 是**聯絡資料**不是翻譯；
+且 `app/contact/page.tsx` 直接用它們組 `mailto:`／`wa.me` 連結——若留在語言包裡，譯包可改掉聯絡目的地。
+S3 會把聯絡資料移到穩定資料來源（非語言包），en 待譯實為 28 key。
+
 **合法例外（不抽離）**：品牌字樣「永裕工藝」logo 字形、作品名稱／客戶資料／證書／SKU／金額等動態內容（K13 §2，絕不改寫、不加語言欄位）、程式內部 log。
 
 ## 4. 共享導覽／layout 現況（S2 會動的範圍）
@@ -68,9 +81,11 @@ contact.subtitle/emailValue/lineValue/whatsappValue/inquiryBtn、notFound.title/
 
 **不引入 next-intl／i18next 等新依賴**（未核定）。理由：K13 已凍結的契約語意（核准證據綁 hash、scope fail-closed、回退不冒充已翻譯）
 現成套件不提供，必須自寫守門層；格式化直接用平台 `Intl`（PluralRules／NumberFormat，完整 CLDR）。
-測試用 Node 24 原生 TS（type stripping）＋ `node:test`＋ 12 行零依賴 resolve hook，**不需 tsx／vitest**。
+測試用 `node:test`：可用 Node 24 原生 TS＋零依賴 hook（`--import ./tests/i18n/register.mjs`），或專案既有 tsx（`--conditions=react-server --import tsx`）。CI 目前不跑新測試（不改 CI，待 H 統一）。
 
 ## 7. S1 底座（本切片）
+
+> **#64 R1 後已修正**（受控 loader、發布紀錄、發布資格等），現況以 `R1-fixes.md` 為準；本節保留為第一切片原貌。
 
 | 檔案 | 職責 |
 |---|---|

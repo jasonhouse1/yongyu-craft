@@ -1,15 +1,19 @@
 /**
- * K13 runtime 翻譯器（#63 S1；K13 §5）。
- * - typed semantic key：MessageKey 由來源字典（messages/zh.json，站點基線）推導；拼錯 key 在型別檢查即失敗。
- * - public 模式：請求語系必須公開；回退鏈只經過「公開且有已驗證 pack」的語系；最終回到 bundled 基線（defaultLocale）。
- *   回退結果標記 fallback/mixedLanguage，不冒充「已翻譯」。
- * - 敏感 key（交易／法律／安全）在非基線語系缺譯 → pageCanPublish 阻擋該頁發布，不以回退頂替。
+ * K13 runtime 翻譯器（#63 S1；#64 R01/R03 修正）。
+ * - typed semantic key：MessageKey 由站點基線字典（messages/zh.json）推導；拼錯 key 在型別檢查即失敗。
+ * - 只收 verifyPack 產生的 public pack（執行時品牌、locale/scope 與 map key 一致）；preview／私有一律 BLOCKED。
+ *   應用程式碼不直接呼叫本函式，請用 server/loader.ts（唯一受控載入點）。
+ * - 回退鏈只經過「公開且有已驗證 pack」的語系，最終回到基線；回退結果標記 fallback/mixedLanguage。
+ * - 敏感 key（中央清單 SENSITIVE_KEYS，呼叫端無法替換）：非基線語系缺自己的譯文時 resolve 直接拒絕，不以回退頂替。
+ * - 頁面發布資格 pageCanPublish：語系公開 ≠ 頁面可發布；頁面用到的每個 key 都要有該語系自己的已驗證譯文，
+ *   才可列入 hreflang/sitemap。未達者一律封鎖。
  * - 訪客請求不呼叫 AI；本模組只讀已驗證、不可變的 pack。
  */
 import type zhSource from "../../messages/zh.json";
 import { assertPublicLocale, getLocale, isPublicLocale, LocaleAccessError, type LocaleRegistry } from "./registry";
-import type { Messages, VerifiedPack } from "./manifest";
+import { isVerifiedPack, type Messages, type VerifiedPack } from "./manifest";
 import { formatText, type Params } from "./message";
+import { SENSITIVE_KEYS } from "./packs";
 
 type Leaves<T, P extends string = ""> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
@@ -17,8 +21,6 @@ type Leaves<T, P extends string = ""> = {
 
 /** 站點基線字典的所有 key（typed semantic key） */
 export type MessageKey = Leaves<typeof zhSource>;
-
-export type Mode = "public" | "preview";
 
 export interface Resolved {
   readonly text: string;
@@ -28,7 +30,11 @@ export interface Resolved {
   readonly mixedLanguage: boolean;
 }
 
-function lookup(messages: Messages, key: string): string | undefined {
+export class SensitiveFallbackError extends LocaleAccessError {}
+
+export const PREVIEW_BLOCKED = "BLOCKED：預覽（含未審語系）需伺服器端可信權限，尚未授權，fail closed";
+
+export function lookup(messages: Messages, key: string): string | undefined {
   let cur: string | Messages | undefined = messages;
   for (const part of key.split(".")) {
     if (!cur || typeof cur === "string" || !Object.hasOwn(cur, part)) return undefined;
@@ -39,18 +45,31 @@ function lookup(messages: Messages, key: string): string | undefined {
 
 export interface TranslatorOptions {
   readonly registry: LocaleRegistry;
-  /** locale → 已驗證 pack（同一 scope） */
-  readonly packs: Readonly<Record<string, VerifiedPack>>;
+  /** locale → 已驗證 public pack */
+  readonly packs: Readonly<Record<string, unknown>>;
   readonly locale: string;
-  readonly mode?: Mode;
+  /** 只接受 "public"；其他值（含 "preview"）一律 BLOCKED */
+  readonly mode?: string;
+}
+
+function checkedPacks(registry: LocaleRegistry, packs: Readonly<Record<string, unknown>>): Record<string, VerifiedPack> {
+  const out: Record<string, VerifiedPack> = {};
+  for (const [code, p] of Object.entries(packs)) {
+    if (!isVerifiedPack(p)) throw new LocaleAccessError(`pack 未經驗證（疑似偽造）：${code}`);
+    if (p.manifest.locale !== code) throw new LocaleAccessError(`pack locale 與 key 不符：${code}`);
+    if (p.manifest.scope !== "public") throw new LocaleAccessError(`公開 translator 不收非 public pack：${code}`);
+    if (!isPublicLocale(registry, code)) continue; // 非公開語系的 pack 不參與（不外流、不回退）
+    out[code] = p;
+  }
+  return out;
 }
 
 export function createTranslator(opts: TranslatorOptions) {
-  const { registry, packs, locale } = opts;
-  const mode = opts.mode ?? "public";
-  if (mode !== "public" && mode !== "preview") throw new LocaleAccessError(`未知 mode：${String(mode)}`);
+  const { registry, locale } = opts;
+  if ((opts.mode ?? "public") !== "public") throw new LocaleAccessError(PREVIEW_BLOCKED);
   if (!getLocale(registry, locale)) throw new LocaleAccessError(`未知 locale：${locale}`);
-  if (mode === "public") assertPublicLocale(registry, locale);
+  assertPublicLocale(registry, locale);
+  const packs = checkedPacks(registry, opts.packs);
   const base = registry.defaultLocale;
   const basePack = packs[base];
   if (!basePack) throw new LocaleAccessError(`缺站點基線 pack：${base}`);
@@ -63,16 +82,17 @@ export function createTranslator(opts: TranslatorOptions) {
       seen.add(cur);
       const spec = getLocale(registry, cur);
       if (!spec) throw new LocaleAccessError(`未知 locale：${cur}`);
-      const eligible = mode === "preview" || isPublicLocale(registry, cur);
-      const pack = eligible && Object.hasOwn(packs, cur) ? packs[cur] : undefined;
+      const pack = Object.hasOwn(packs, cur) ? packs[cur] : undefined;
       const tmpl = pack ? lookup(pack.messages, key) : undefined;
       if (tmpl !== undefined) {
+        if (cur !== locale && SENSITIVE_KEYS.has(key)) throw new SensitiveFallbackError(`敏感文字缺 ${locale} 譯文，不得以 ${cur} 回退：${key}`);
         return { text: formatText(tmpl, params, cur), usedLocale: cur, dir: spec.dir, fallback: cur !== locale, mixedLanguage: cur !== locale };
       }
       cur = spec.fallback;
     }
     const tmpl = lookup(basePack.messages, key);
     if (tmpl === undefined) throw new LocaleAccessError(`未知 key（基線字典無此 key）：${key}`);
+    if (base !== locale && SENSITIVE_KEYS.has(key)) throw new SensitiveFallbackError(`敏感文字缺 ${locale} 譯文，不得以基線回退：${key}`);
     return { text: formatText(tmpl, params, base), usedLocale: base, dir: registry.locales[base].dir, fallback: base !== locale, mixedLanguage: base !== locale };
   };
 
@@ -84,18 +104,31 @@ export function createTranslator(opts: TranslatorOptions) {
   };
 }
 
+export interface PagePublication {
+  readonly blocked: boolean;
+  /** 該語系 pack 缺的 key（全部） */
+  readonly missing: readonly string[];
+  /** 其中屬於中央敏感清單的 key */
+  readonly sensitiveMissing: readonly string[];
+  readonly reason?: string;
+}
+
 /**
- * 頁面發布資格（K13 F02）：語系須公開；頁面用到的敏感 key 在該語系必須有自己的已驗證譯文（回退不算）。
+ * 頁面發布資格（K13 F02；#64 R03）：與「語系是否公開」分離。
+ * 只有在該語系有已驗證 public pack，且頁面每個 key 都有該語系自己的譯文時才可發布／列入 hreflang/sitemap。
  */
-export function pageCanPublish(
-  registry: LocaleRegistry,
-  packs: Readonly<Record<string, VerifiedPack>>,
-  locale: string,
-  keysOnPage: readonly MessageKey[],
-  sensitiveKeys: ReadonlySet<string>,
-): { blocked: boolean; missing: string[] } {
+export function pageCanPublish(registry: LocaleRegistry, packs: Readonly<Record<string, unknown>>, locale: string, keysOnPage: readonly MessageKey[]): PagePublication {
   assertPublicLocale(registry, locale);
+  if (!keysOnPage.length) return { blocked: true, missing: [], sensitiveMissing: [], reason: "頁面未宣告任何 key，無法證明可發布" };
   const pack = Object.hasOwn(packs, locale) ? packs[locale] : undefined;
-  const missing = keysOnPage.filter((k) => sensitiveKeys.has(k) && (!pack || lookup(pack.messages, k) === undefined));
-  return { blocked: missing.length > 0, missing };
+  if (!isVerifiedPack(pack) || pack.manifest.locale !== locale || pack.manifest.scope !== "public" || pack.manifest.status !== "published") {
+    return { blocked: true, missing: [...keysOnPage], sensitiveMissing: keysOnPage.filter((k) => SENSITIVE_KEYS.has(k)), reason: "無已驗證的 public pack" };
+  }
+  const missing = keysOnPage.filter((k) => lookup(pack.messages, k) === undefined);
+  return { blocked: missing.length > 0, missing, sensitiveMissing: missing.filter((k) => SENSITIVE_KEYS.has(k)) };
+}
+
+/** 頁面實際可列入 hreflang/sitemap 的語系（依每個語系的 pageCanPublish 結果；不以 registry 公開為準） */
+export function seoLocalesForPage(registry: LocaleRegistry, packs: Readonly<Record<string, unknown>>, keysOnPage: readonly MessageKey[]): string[] {
+  return registry.order.filter((c) => isPublicLocale(registry, c) && !pageCanPublish(registry, packs, c, keysOnPage).blocked);
 }

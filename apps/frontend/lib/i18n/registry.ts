@@ -81,11 +81,16 @@ export function validateRegistry(registry: LocaleRegistry): void {
   const codes = Object.keys(registry.locales);
   if (!getLocale(registry, registry.defaultLocale)) throw new Error(`defaultLocale 未登錄：${registry.defaultLocale}`);
   if (registry.locales[registry.defaultLocale].publication !== "public") throw new Error("defaultLocale 必須公開（站點基線）");
+  if (new Set(registry.order).size !== registry.order.length) throw new Error("order 有重複");
   if (registry.order.length !== codes.length || !registry.order.every((c) => Object.hasOwn(registry.locales, c)))
     throw new Error("order 與 locales 不一致");
   for (const code of codes) {
     const l = registry.locales[code];
     if (l.code !== code) throw new Error(`code 不一致：${code}`);
+    let canonical: string | undefined;
+    try { canonical = Intl.getCanonicalLocales(l.bcp47)[0]; } catch { canonical = undefined; }
+    if (canonical !== l.bcp47) throw new Error(`bcp47 無效或非正規形式：${code}→${l.bcp47}`);
+    if (typeof l.endonym !== "string" || l.endonym.trim() === "") throw new Error(`endonym 不可為空：${code}`);
     if (l.dir !== "ltr" && l.dir !== "rtl") throw new Error(`無效 dir：${code}`);
     if (l.publication !== "public" && l.publication !== "unpublished") throw new Error(`無效 publication：${code}`);
     const seen = new Set<string>([code]);
@@ -105,7 +110,7 @@ export function addLocale(registry: LocaleRegistry, spec: Omit<LocaleSpec, "publ
   const next: LocaleRegistry = Object.freeze({
     defaultLocale: registry.defaultLocale,
     order: Object.freeze([...registry.order, spec.code]),
-    locales: Object.freeze({ ...registry.locales, [spec.code]: L(spec.code, spec.endonym, spec.dir, spec.fallback, "unpublished", spec.note ?? PENDING) }),
+    locales: Object.freeze({ ...registry.locales, [spec.code]: Object.freeze({ code: spec.code, bcp47: spec.bcp47, endonym: spec.endonym, dir: spec.dir, fallback: spec.fallback, publication: "unpublished" as const, note: spec.note ?? PENDING }) }),
   });
   validateRegistry(next);
   return next;

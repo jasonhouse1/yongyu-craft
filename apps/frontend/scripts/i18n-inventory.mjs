@@ -1,19 +1,33 @@
 #!/usr/bin/env node
-// K13 S0｜全站可見文字盤點（唯讀；不改任何檔案，只輸出報告）。
-// 用法（apps/frontend 下）：node scripts/i18n-inventory.mjs [--json]
-// 判定法（啟發式，結果需人工複核）：
-//  - dict：檔案匯入 messages/*.json
-//  - literal：JSX 文字節點、字串常值中含 CJK 或「看起來是人讀句子」的拉丁文字
-//  - attr：aria-label / title / alt / placeholder 的常值
-//  - meta：export const metadata / generateMetadata 中的 title/description 常值
-//  - sensitive：交易/法律/安全/錯誤語意（詢價送出、隱私、登入、金額、錯誤訊息）
+// K13 S0｜全站可見文字盤點（唯讀；#64 R05 改用 TypeScript AST，不再用 regex）。
+// 用法（apps/frontend）：node scripts/i18n-inventory.mjs [--json] [--list]
+// 依賴：專案既有 devDependency `typescript`（不新增依賴）。
+//
+// 分類（每筆＝原始碼中一個節點，附 file:line）：
+//   jsxText   JSX 文字節點（含 CJK 或至少一個英文單字）
+//   attr      可見／報讀屬性的字串常值：aria-label、aria-description、aria-placeholder、title、alt、placeholder、label
+//   meta      metadata／generateMetadata 中 title、description 的字串
+//   literal   其他含 CJK 的字串常值（多半是 props/陣列/錯誤訊息，需逐筆判斷是否顯示）
+// 排除：K13 自身模組（lib/i18n、components/i18n、app/dev）、import/export 路徑、console.* 參數、
+//       type-only import、型別位置的字串、className/style/href 等非文字屬性。
+// 這是「候選清單」不是覆蓋率分母：需逐頁人工確認；新功能也會增加候選。
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { execSync } from "node:child_process";
+import ts from "typescript";
 
 const ROOT = process.cwd();
 const DIRS = ["app", "components", "lib"];
+const EXCLUDE = [/^lib\/i18n\//, /^components\/i18n\//, /^app\/dev\//];
 const CJK = /[㐀-鿿豈-﫿　-〿＀-￯]/;
+const WORD = /[A-Za-z]{2,}/;
+const VISIBLE_ATTR = new Set(["aria-label", "aria-description", "aria-placeholder", "aria-roledescription", "aria-valuetext", "title", "alt", "placeholder", "label"]);
 const SENSITIVE = /(送出|提交|失敗|錯誤|隱私|個資|條款|登入|登出|密碼|金鑰|金額|價格|NT\$|付款|刪除|驗證|授權|error|fail|password|privacy|login|price)/i;
+
+const git = (c) => { try { return execSync(`git ${c}`, { encoding: "utf8" }).trim(); } catch { return "unknown"; } };
+const head = git("rev-parse --short HEAD");
+const mb = git("merge-base origin/main HEAD");
+const base = mb === "unknown" ? "unknown" : mb.slice(0, 7);
 
 const walk = (d) => readdirSync(d).flatMap((n) => {
   const p = join(d, n); const s = statSync(p);
@@ -21,79 +35,110 @@ const walk = (d) => readdirSync(d).flatMap((n) => {
   return /\.(tsx|ts)$/.test(n) && !/\.d\.ts$/.test(n) ? [p] : [];
 });
 
-const scopeOf = (f) => {
-  const r = f.split(sep).join("/");
-  if (r.startsWith("app/admin")) return "admin";
-  if (r.startsWith("app/member")) return "member";
-  if (r.startsWith("app/api") || r.startsWith("lib/server")) return "server";
-  if (r.startsWith("app/")) return "public";
-  if (r.startsWith("components/admin")) return "admin";
-  return "shared";
-};
-const routeOf = (f) => {
-  const r = f.split(sep).join("/");
-  if (!r.startsWith("app/")) return "(component/lib)";
-  return "/" + r.replace(/^app\//, "").replace(/\/?(page|layout|not-found|error|loading)\.tsx?$/, "").replace(/\/_components.*$/, " (component)").replace(/\/route\.ts$/, " (api)");
-};
+const scopeOf = (r) => r.startsWith("app/admin") || r.startsWith("components/admin") ? "admin"
+  : r.startsWith("app/member") ? "member"
+  : r.startsWith("app/api") || r.startsWith("lib/server") || r.endsWith("route.ts") ? "server"
+  : r.startsWith("app/") ? "public" : "shared";
 
-const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+function scan(file) {
+  const src = readFileSync(join(ROOT, file), "utf8");
+  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const items = [];
+  let dict = false;
+  const line = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+  const add = (kind, n, text) => { const t = text.replace(/\s+/g, " ").trim(); if (t) items.push({ kind, line: line(n), text: t.slice(0, 60), sensitive: SENSITIVE.test(t) }); };
+
+  const inType = (n) => { for (let p = n.parent; p; p = p.parent) { if (ts.isTypeNode(p) && !ts.isTypeQueryNode(p)) return true; if (ts.isStatement(p)) return false; } return false; };
+  const inConsole = (n) => { for (let p = n.parent; p && !ts.isStatement(p); p = p.parent) if (ts.isCallExpression(p) && /^console\./.test(p.expression.getText(sf))) return true; return false; };
+  const attrName = (n) => { for (let p = n.parent; p && !ts.isJsxElement(p); p = p.parent) if (ts.isJsxAttribute(p)) return p.name.getText(sf); return null; };
+  const metaProp = (n) => {
+    let prop = null;
+    for (let p = n.parent; p; p = p.parent) {
+      if (!prop && ts.isPropertyAssignment(p)) prop = p.name.getText(sf);
+      if (ts.isVariableDeclaration(p) && p.name.getText(sf) === "metadata") return prop;
+      if (ts.isFunctionDeclaration(p) && p.name?.getText(sf) === "generateMetadata") return prop;
+    }
+    return null;
+  };
+
+  const visit = (n) => {
+    if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) {
+      const spec = n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier) ? n.moduleSpecifier.text : "";
+      const typeOnly = ts.isImportDeclaration(n) && n.importClause?.isTypeOnly;
+      if (/messages\/[\w-]+\.json$/.test(spec) && !typeOnly) dict = true;
+      return;
+    }
+    if (ts.isJsxText(n)) {
+      const t = n.getText(sf);
+      if (CJK.test(t) || WORD.test(t)) add("jsxText", n, t);
+      return;
+    }
+    if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && !inType(n) && !inConsole(n)) {
+      const t = n.text;
+      const a = attrName(n);
+      if (a !== null) { if (VISIBLE_ATTR.has(a) && (CJK.test(t) || WORD.test(t))) add("attr", n, t); return; }
+      const mp = metaProp(n);
+      if (mp === "title" || mp === "description") { add("meta", n, t); return; }
+      if (CJK.test(t)) add("literal", n, t);
+      return;
+    }
+    if (ts.isTemplateExpression(n) && !inConsole(n)) {
+      const t = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].join("…");
+      if (CJK.test(t)) add(attrName(n) ? "attr" : "literal", n, t);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return { dict, items };
+}
 
 const rows = [];
 for (const dir of DIRS) {
   let files = []; try { files = walk(join(ROOT, dir)); } catch { continue; }
   for (const abs of files) {
-    const f = relative(ROOT, abs);
-    const src = strip(readFileSync(abs, "utf8"));
-    const dict = /from\s+["'][^"']*messages\/[\w-]+\.json["']/.test(src);
-    const lines = src.split("\n");
-    const literal = [], attr = [], meta = [], sensitive = [];
-    const isMeta = /export\s+(const\s+metadata|async\s+function\s+generateMetadata)/.test(src);
-    lines.forEach((ln, i) => {
-      const at = `${i + 1}`;
-      for (const m of ln.matchAll(/(aria-label|title|alt|placeholder)\s*=\s*["'{`]+([^"'`}]*[A-Za-z㐀-鿿][^"'`}]*)["'`}]/g)) {
-        if (/^[a-z][\w.]*$/.test(m[2]) && !CJK.test(m[2])) continue; // 變數名
-        attr.push(`${at}:${m[1]}=${m[2].trim().slice(0, 30)}`);
-      }
-      // JSX 文字節點：>文字<
-      for (const m of ln.matchAll(/>([^<>{}]*[㐀-鿿A-Za-z][^<>{}]*)</g)) {
-        const t = m[1].trim(); if (!t || /^[\w.-]+$/.test(t) && !CJK.test(t)) continue;
-        if (CJK.test(t) || /\s/.test(t)) literal.push(`${at}:${t.slice(0, 40)}`);
-      }
-      // 字串常值含 CJK
-      for (const m of ln.matchAll(/(["'`])((?:(?!\1).)*[㐀-鿿](?:(?!\1).)*)\1/g)) {
-        const t = m[2].trim(); if (!t) continue;
-        if (isMeta && /(title|description)\s*:/.test(ln)) meta.push(`${at}:${t.slice(0, 40)}`);
-        else literal.push(`${at}:${t.slice(0, 40)}`);
-      }
-    });
-    const all = [...literal, ...attr, ...meta];
-    all.forEach((s) => { if (SENSITIVE.test(s)) sensitive.push(s); });
-    if (!dict && !all.length) continue;
-    rows.push({ file: f.split(sep).join("/"), scope: scopeOf(f), route: routeOf(f), dict,
-      literal: [...new Set(literal)], attr: [...new Set(attr)], meta: [...new Set(meta)], sensitive: [...new Set(sensitive)] });
+    const file = relative(ROOT, abs).split(sep).join("/");
+    if (EXCLUDE.some((re) => re.test(file))) continue;
+    const { dict, items } = scan(file);
+    if (!dict && !items.length) continue;
+    rows.push({ file, scope: scopeOf(file), dict, items });
   }
 }
+rows.sort((a, b) => a.scope.localeCompare(b.scope) || a.file.localeCompare(b.file));
 
 const flat = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? flat(v, `${p}${k}.`) : [`${p}${k}`]));
-const zh = JSON.parse(readFileSync(join(ROOT, "messages/zh.json"), "utf8"));
-const en = JSON.parse(readFileSync(join(ROOT, "messages/en.json"), "utf8"));
-const zk = new Set(flat(zh)), ek = new Set(flat(en));
+const zk = new Set(flat(JSON.parse(readFileSync(join(ROOT, "messages/zh.json"), "utf8"))));
+const ek = new Set(flat(JSON.parse(readFileSync(join(ROOT, "messages/en.json"), "utf8"))));
 const keyDiff = { zh: zk.size, en: ek.size, onlyZh: [...zk].filter((k) => !ek.has(k)), onlyEn: [...ek].filter((k) => !zk.has(k)) };
 
-const totals = rows.reduce((a, r) => { a.files++; a.dictFiles += r.dict ? 1 : 0; a.literal += r.literal.length; a.attr += r.attr.length; a.meta += r.meta.length; a.sensitive += r.sensitive.length; a.byScope[r.scope] = (a.byScope[r.scope] || 0) + r.literal.length + r.attr.length + r.meta.length; return a; },
-  { files: 0, dictFiles: 0, literal: 0, attr: 0, meta: 0, sensitive: 0, byScope: {} });
+const count = (pred) => rows.reduce((a, r) => a + r.items.filter(pred).length, 0);
+const kinds = ["jsxText", "attr", "meta", "literal"];
+const totals = Object.fromEntries(kinds.map((k) => [k, count((i) => i.kind === k)]));
+totals.sensitive = count((i) => i.sensitive);
+const byScope = {};
+for (const r of rows) byScope[r.scope] = (byScope[r.scope] ?? 0) + r.items.length;
 
-if (process.argv.includes("--json")) { console.log(JSON.stringify({ totals, keyDiff, rows }, null, 2)); process.exit(0); }
+if (process.argv.includes("--json")) { console.log(JSON.stringify({ base, head, totals, byScope, keyDiff, rows }, null, 2)); process.exit(0); }
 
 const out = [];
-out.push(`# K13 S0 全站文字盤點（自動產生，啟發式，需人工複核）`, "");
-out.push(`- 掃描範圍：${DIRS.join("、")}（.ts/.tsx）；有文字或字典的檔案 ${totals.files} 個，其中匯入字典 ${totals.dictFiles} 個`);
-out.push(`- 硬編碼候選：文字 ${totals.literal}、屬性 ${totals.attr}、metadata ${totals.meta}；其中敏感語意 ${totals.sensitive}`);
-out.push(`- 依 scope：${Object.entries(totals.byScope).map(([k, v]) => `${k} ${v}`).join("、")}`);
-out.push(`- 字典 key：zh ${keyDiff.zh}、en ${keyDiff.en}；en 缺 ${keyDiff.onlyZh.length}：${keyDiff.onlyZh.join("、")}；en 多出 ${keyDiff.onlyEn.length}`, "");
-out.push(`| 檔案 | scope | route | 字典 | 文字 | 屬性 | meta | 敏感 |`, `|---|---|---|---|---|---|---|---|`);
-for (const r of rows.sort((a, b) => a.scope.localeCompare(b.scope) || a.file.localeCompare(b.file)))
-  out.push(`| \`${r.file}\` | ${r.scope} | ${r.route} | ${r.dict ? "✓" : ""} | ${r.literal.length} | ${r.attr.length} | ${r.meta.length} | ${r.sensitive.length} |`);
-out.push("", "## 敏感語意候選（交易／法律／安全／錯誤；缺譯時必須阻擋發布）", "");
-for (const r of rows.filter((r) => r.sensitive.length)) out.push(`- \`${r.file}\`：${r.sensitive.slice(0, 8).join("；")}${r.sensitive.length > 8 ? ` …（共 ${r.sensitive.length}）` : ""}`);
+out.push("# K13 S0 全站文字候選盤點（TypeScript AST；自動產生，需人工複核）", "");
+out.push(`- 程式碼版本：base \`${base}\`／head \`${head}\`（已排除 K13 自身模組 lib/i18n、components/i18n、app/dev，故結果等同 base 的既有站點）`);
+out.push(`- 檔案：有候選或匯入字典 ${rows.length} 個；以值匯入字典（非 type-only）${rows.filter((r) => r.dict).length} 個`);
+out.push(`- 候選：JSX 文字 ${totals.jsxText}、可見屬性 ${totals.attr}、metadata ${totals.meta}、其他含中文字串 ${totals.literal}；其中敏感語意 ${totals.sensitive}`);
+out.push(`- 依 scope：${Object.entries(byScope).map(([k, v]) => `${k} ${v}`).join("、")}`);
+out.push(`- 字典 key：zh ${keyDiff.zh}、en ${keyDiff.en}；en 缺 ${keyDiff.onlyZh.length}、多出 ${keyDiff.onlyEn.length}`);
+out.push("- **候選數不是覆蓋率分母**：literal 類多數需逐筆判斷是否實際顯示；新增功能也可能增加候選。", "");
+out.push("| 檔案 | scope | 字典 | JSX 文字 | 屬性 | meta | 其他 | 敏感 |", "|---|---|---|---|---|---|---|---|");
+for (const r of rows) {
+  const c = (k) => r.items.filter((i) => i.kind === k).length;
+  out.push(`| \`${r.file}\` | ${r.scope} | ${r.dict ? "✓" : ""} | ${c("jsxText")} | ${c("attr")} | ${c("meta")} | ${c("literal")} | ${r.items.filter((i) => i.sensitive).length} |`);
+}
+if (process.argv.includes("--list")) {
+  out.push("", "## 逐筆清單", "");
+  for (const r of rows) {
+    if (!r.items.length) continue;
+    out.push(`### \`${r.file}\``, "");
+    for (const i of r.items) out.push(`- L${i.line} ${i.kind}${i.sensitive ? " ⚠" : ""}：${i.text.replace(/\|/g, "\\|")}`);
+    out.push("");
+  }
+}
 console.log(out.join("\n"));

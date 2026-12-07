@@ -1,10 +1,19 @@
 /**
- * K13 訊息格式化（#63 S1；K13 §5、F03 輸出安全契約）。
- * - 具名參數 {name}；參數只收 string/number，缺參數直接拋錯（不默默留空）。
- * - 複數 {count, plural, =0 {...} one {...} other {...}}：類別由 Intl.PluralRules(locale) 決定（完整 CLDR 類別：zero/one/two/few/many/other），# 代入 count。
- * - 輸出是「純文字」：給 React 文字節點／aria 屬性使用（React 會 escape）。
- *   非 React 的 HTML sink（郵件、dangerouslySetInnerHTML 等）一律用 formatHtml（模板靜態文字與參數全部 escape）。
- *   不支援富文案／任意 HTML（另立契約）。
+ * K13 訊息格式化（#63 S1；#64 R04 修正：限定迷你文法、完整消耗輸入、未支援句型 fail closed）。
+ *
+ * 支援的文法（不是完整 ICU，不宣稱 ICU 相容）：
+ *   message := plural | simple
+ *   simple  := ( text | "{" name "}" )*            text 不得含 "{" 或 "}"
+ *   plural  := "{" name "," ws "plural" ws "," branches "}"   必須佔滿整個訊息
+ *   branches:= ( ws selector ws "{" btext "}" )+ ws  selector ∈ =N|zero|one|two|few|many|other，不得重複，必含 other
+ *   btext   := 不含 "{" "}" 的文字，"#" 代入數字
+ *   name    := [A-Za-z_][A-Za-z0-9_]*
+ * 其他任何大括號用法（巢狀、select、錯拼 plural、殘餘文字）一律拋錯。
+ *
+ * 輸出：
+ *   formatText → 純文字，只給 React 文字節點／aria 屬性（React 會 escape）。
+ *   formatHtml → 只限「HTML 文字節點」context（郵件內文等）；靜態文字與參數全 escape。
+ *                不可用於 URL、<script>、<style>、屬性名或任意 HTML 片段。
  */
 
 export type Params = Readonly<Record<string, string | number>>;
@@ -17,8 +26,89 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-const PLURAL = /^\{(\w+),\s*plural,\s*([\s\S]+)\}$/;
-const CATEGORY = /(=\d+|zero|one|two|few|many|other)\s*\{([^{}]*)\}/g;
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const SELECTOR = /^(=\d+|zero|one|two|few|many|other)$/;
+
+export type Ast =
+  | { readonly kind: "simple"; readonly parts: readonly ({ readonly text: string } | { readonly param: string })[] }
+  | { readonly kind: "plural"; readonly param: string; readonly branches: Readonly<Record<string, string>> };
+
+const cache = new Map<string, Ast>();
+
+export function parseMessage(template: string): Ast {
+  if (typeof template !== "string") throw new MessageFormatError("模板須為字串");
+  const hit = cache.get(template);
+  if (hit) return hit;
+  const ast = parseUncached(template);
+  if (cache.size > 2000) cache.clear();
+  cache.set(template, ast);
+  return ast;
+}
+
+function parseUncached(t: string): Ast {
+  const plural = t.match(/^\{\s*([^,{}\s]+)\s*,\s*plural\s*,([\s\S]*)\}$/);
+  if (plural) {
+    const name = plural[1];
+    if (!NAME.test(name)) throw new MessageFormatError(`參數名稱無效：${name}`);
+    const body = plural[2];
+    const branches: Record<string, string> = {};
+    let i = 0;
+    const ws = () => { while (i < body.length && /\s/.test(body[i])) i++; };
+    ws();
+    if (i >= body.length) throw new MessageFormatError("複數缺分支");
+    while (i < body.length) {
+      const selStart = i;
+      while (i < body.length && !/[\s{}]/.test(body[i])) i++;
+      const sel = body.slice(selStart, i);
+      if (!SELECTOR.test(sel)) throw new MessageFormatError(`未支援的複數選擇器：${sel || "(空)"}`);
+      if (Object.hasOwn(branches, sel)) throw new MessageFormatError(`複數選擇器重複：${sel}`);
+      ws();
+      if (body[i] !== "{") throw new MessageFormatError(`複數分支缺 "{"：${sel}`);
+      const close = body.indexOf("}", i + 1);
+      if (close < 0) throw new MessageFormatError(`複數分支未閉合：${sel}`);
+      const text = body.slice(i + 1, close);
+      if (text.includes("{")) throw new MessageFormatError(`複數分支內不支援巢狀：${sel}`);
+      branches[sel] = text;
+      i = close + 1;
+      ws();
+    }
+    if (!Object.hasOwn(branches, "other")) throw new MessageFormatError("複數分支須含 other");
+    return { kind: "plural", param: name, branches: Object.freeze(branches) };
+  }
+  const parts: ({ text: string } | { param: string })[] = [];
+  let i = 0;
+  while (i < t.length) {
+    const open = t.indexOf("{", i);
+    const strayClose = t.indexOf("}", i);
+    if (strayClose >= 0 && (open < 0 || strayClose < open)) throw new MessageFormatError(`多餘的 "}"（位置 ${strayClose}）`);
+    if (open < 0) { parts.push({ text: t.slice(i) }); break; }
+    if (open > i) parts.push({ text: t.slice(i, open) });
+    const close = t.indexOf("}", open + 1);
+    if (close < 0) throw new MessageFormatError(`"{" 未閉合（位置 ${open}）`);
+    const name = t.slice(open + 1, close);
+    if (!NAME.test(name)) throw new MessageFormatError(`未支援的佔位符：{${name}}`);
+    parts.push({ param: name });
+    i = close + 1;
+  }
+  return { kind: "simple", parts: Object.freeze(parts) };
+}
+
+/** 模板宣告的參數：name → "plural"（須非負整數）| "value"（字串或數字） */
+export function paramsOf(template: string): ReadonlyMap<string, "plural" | "value"> {
+  const ast = parseMessage(template);
+  const m = new Map<string, "plural" | "value">();
+  if (ast.kind === "plural") m.set(ast.param, "plural");
+  else for (const p of ast.parts) if ("param" in p) m.set(p.param, "value");
+  return m;
+}
+
+/** 譯文與來源的參數集合與型別必須一致（缺參數、多參數、型別不同都拒） */
+export function sameParams(source: string, translated: string): boolean {
+  const a = paramsOf(source), b = paramsOf(translated);
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v) return false;
+  return true;
+}
 
 function checkParam(params: Params, name: string): string | number {
   if (!Object.hasOwn(params, name)) throw new MessageFormatError(`缺必填參數：${name}`);
@@ -28,37 +118,26 @@ function checkParam(params: Params, name: string): string | number {
   return v;
 }
 
-type Piece = { text: string } | { param: string };
+type Piece = { text: string } | { value: string };
 
-function parse(template: string, params: Params, locale: string): Piece[] {
-  if (typeof template !== "string") throw new MessageFormatError("模板須為字串");
-  const plural = template.match(PLURAL);
-  if (plural) {
-    const name = plural[1];
-    const count = checkParam(params, name);
-    if (typeof count !== "number" || !Number.isInteger(count) || count < 0) throw new MessageFormatError(`複數參數須為非負整數：${name}`);
-    const branches: Record<string, string> = {};
-    for (const m of plural[2].matchAll(CATEGORY)) branches[m[1]] = m[2];
-    if (!Object.hasOwn(branches, "other")) throw new MessageFormatError("複數分支須含 other");
+function render(template: string, params: Params, locale: string): Piece[] {
+  const ast = parseMessage(template);
+  if (ast.kind === "plural") {
+    const count = checkParam(params, ast.param);
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) throw new MessageFormatError(`複數參數須為非負整數：${ast.param}`);
     const cat = new Intl.PluralRules(locale).select(count);
-    const chosen = branches[`=${count}`] ?? branches[cat] ?? branches.other;
-    // 分支內的 # → count；分支內不再巢狀參數（簡化，需要時另立契約）
-    return chosen.split("#").flatMap((t, i) => (i === 0 ? [{ text: t }] : [{ param: name }, { text: t }]));
+    const chosen = ast.branches[`=${count}`] ?? ast.branches[cat] ?? ast.branches.other;
+    return chosen.split("#").flatMap((txt, i) => (i === 0 ? [{ text: txt }] : [{ value: String(count) }, { text: txt }]));
   }
-  return template.split(/(\{\w+\})/).filter((p) => p !== "").map((p) => {
-    const ph = p.match(/^\{(\w+)\}$/);
-    if (!ph) return { text: p };
-    checkParam(params, ph[1]);
-    return { param: ph[1] };
-  });
+  return ast.parts.map((p) => ("text" in p ? { text: p.text } : { value: String(checkParam(params, p.param)) }));
 }
 
 /** 純文字輸出（React 文字節點／aria） */
 export function formatText(template: string, params: Params = {}, locale = "zh-TW"): string {
-  return parse(template, params, locale).map((p) => ("text" in p ? p.text : String(params[p.param]))).join("");
+  return render(template, params, locale).map((p) => ("text" in p ? p.text : p.value)).join("");
 }
 
-/** HTML sink 輸出：模板靜態文字與參數一律 escape */
+/** 只限 HTML 文字節點 context：模板靜態文字與參數一律 escape */
 export function formatHtml(template: string, params: Params = {}, locale = "zh-TW"): string {
-  return parse(template, params, locale).map((p) => escapeHtml("text" in p ? p.text : String(params[p.param]))).join("");
+  return render(template, params, locale).map((p) => escapeHtml("text" in p ? p.text : p.value)).join("");
 }
