@@ -10,7 +10,9 @@ type Route = "/works" | "/about" | "/contact";
 
 export default async function SiteNav({ active }: { active: Route }) {
   const locale = LOCALE_REGISTRY.defaultLocale;
-  const [{ t }, options] = await Promise.all([getPublicTranslator(locale), getPublicLocaleOptions()]);
+  const [{ t }, published] = await Promise.all([getPublicTranslator(locale), getPublicLocaleOptions()]);
+  // S3-X02：非 zh 路由完成前，可選語系固定為當前語系一筆——即使 registry 日後開通其他語系，也不會顯示不可用的切換
+  const options = published.filter((o) => o.code === locale);
   // 含 {name}/{current} 的標籤交給 client 端 LanguageEntry 自行代入：這裡以同名佔位原樣保留
   const keep = { name: "{name}", current: "{current}" };
   const items = ([

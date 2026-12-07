@@ -1,7 +1,13 @@
 .right { display: flex; align-items: center; gap: 1.5rem; }
 
-/* 手機：文字連結收進目錄側欄；導覽列左右邊距縮小避免 320px 溢出 */
+/* K13 入口只在 hydration 完成後出現（之前按了也沒反應） */
+.entry { display: none; }
+.nav[data-js] .entry { display: contents; }
+
 @media (max-width: 640px) {
-  .links { display: none !important; }
   .nav { padding: 0.75rem 1.25rem !important; }
+  /* 原生備援：未 hydrate（無 JS／JS 失敗）時文字連結保持可用，縮小間距以免 320px 溢出 */
+  .links { gap: 1rem !important; }
+  /* hydration 完成：文字連結收進目錄側欄 */
+  .nav[data-js] .links { display: none !important; }
 }

@@ -69,6 +69,8 @@ export interface LanguageEntryProps {
   readonly indexGlyph?: ReactNode;
   /** 自訂連結元件（例：next/link）；預設 <a> */
   readonly renderLink?: (item: NavItem, props: LinkRenderProps) => ReactNode;
+  /** 兩個入口都不可見時（例：zh-only 從手機跨到桌機，目錄鈕被 CSS 隱藏）的焦點去處；由宿主提供可見元素 */
+  readonly focusFallback?: () => HTMLElement | null;
 }
 
 /** 與 CSS 的 640px 斷點一致 */
@@ -91,7 +93,9 @@ const CloseIcon = () => (<svg viewBox="0 0 14 14" aria-hidden="true" focusable="
 type Surface = null | { kind: "panel" } | { kind: "drawer"; from: "lang" | "menu" };
 
 export function LanguageEntry(props: LanguageEntryProps) {
-  const { variant = "site", options, current, prepare, labels, navItems, glyph, indexGlyph, renderLink } = props;
+  const { variant = "site", options, current, prepare, labels, navItems, glyph, indexGlyph, renderLink, focusFallback } = props;
+  const fallbackRef = useRef(focusFallback);
+  useEffect(() => { fallbackRef.current = focusFallback; }, [focusFallback]);
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const hasLanguages = options.length >= 2;
   const hasIndex = variant === "site" && !!navItems?.length;
@@ -195,7 +199,8 @@ export function LanguageEntry(props: LanguageEntryProps) {
     returnFocusRef.current = false;
     const first = openerRef.current === "menu" ? menuRef.current : langRef.current;
     const second = openerRef.current === "menu" ? langRef.current : menuRef.current;
-    (visible(first) ? first : visible(second) ? second : null)?.focus();
+    const fb = fallbackRef.current?.() ?? null;
+    (visible(first) ? first : visible(second) ? second : visible(fb) ? fb : null)?.focus();
   }, [surface]);
 
   const choose = useCallback(async (code: string) => {
