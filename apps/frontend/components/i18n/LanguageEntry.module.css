@@ -1,0 +1,213 @@
+/* K13 混合 H 語言入口（#63 S2）。不透明面板、無玻璃、無黑金卡片；色彩沿用 globals.css 既有 token。 */
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  --le-panel: #0d0c0b;
+  --le-ink: var(--color-text-primary, #f0ebe0);
+  --le-ink-dim: var(--color-text-secondary, #b8b3ad);
+  --le-accent: var(--color-gold, #c49a5a);
+  --le-line: rgba(196, 154, 90, 0.22);
+  --le-focus: var(--color-gold-light, #d4b896);
+}
+
+/* 關閉入口：中性 glyph，44px 觸控目標 */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--le-ink-dim);
+  cursor: pointer;
+  border-radius: 2px;
+}
+.trigger:hover,
+.trigger[aria-expanded="true"] { color: var(--le-ink); }
+.trigger:focus-visible,
+.option:focus-visible,
+.entry:focus-visible,
+.close:focus-visible,
+.retry:focus-visible,
+.navLink:focus-visible {
+  outline: 2px solid var(--le-focus);
+  outline-offset: 2px;
+}
+.glyph { width: 20px; height: 20px; display: block; }
+
+/* 後台 operate：原生工具列尺寸，命中區仍 ≥44px */
+.operate .trigger { min-width: 36px; min-height: 36px; position: relative; }
+.operate .trigger::before { content: ""; position: absolute; inset: -4px; }
+
+/* 桌機 A：不透明單欄清單 */
+.panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 60;
+  min-width: 12rem;
+  max-height: min(70vh, 28rem);
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  background: var(--le-panel);
+  border: 1px solid var(--le-line);
+  border-radius: 2px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(196, 154, 90, 0.35) transparent;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--le-ink-dim);
+  font: inherit;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  text-align: start;
+  cursor: pointer;
+}
+.option:hover { color: var(--le-ink); background: rgba(196, 154, 90, 0.06); }
+.option[aria-selected="true"] { color: var(--le-ink); }
+.mark { width: 0.9rem; flex: none; color: var(--le-accent); text-align: center; }
+.endonym { overflow-wrap: anywhere; }
+.busy { margin-inline-start: auto; font-size: 0.75rem; color: var(--le-ink-dim); }
+
+.status {
+  margin: 4px 0 0;
+  padding: 8px 1rem;
+  border-top: 1px solid var(--le-line);
+  font-size: 0.8rem;
+  color: var(--le-ink-dim);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.retry {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--le-line);
+  background: transparent;
+  color: var(--le-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* 手機 B：portal 到 body 的全寬底部面板（避開 nav backdrop-filter 造成的 containing block） */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.55);
+}
+.sheet {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 91;
+  max-height: 85dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--le-panel, #0d0c0b);
+  color: var(--le-ink, #f0ebe0);
+  border-top: 1px solid var(--le-line, rgba(196, 154, 90, 0.22));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  --le-panel: #0d0c0b;
+  --le-ink: #f0ebe0;
+  --le-ink-dim: #b8b3ad;
+  --le-accent: #c49a5a;
+  --le-line: rgba(196, 154, 90, 0.22);
+  --le-focus: #d4b896;
+}
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 0.5rem 0 1rem;
+  border-bottom: 1px solid var(--le-line);
+}
+.sheetTitle { margin: 0; font-size: 0.85rem; font-weight: 400; letter-spacing: 0.12em; color: var(--le-ink-dim); }
+.close {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--le-ink);
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+.sheetBody { overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 12px; scrollbar-width: thin; scrollbar-color: rgba(196, 154, 90, 0.35) transparent; }
+.entries { list-style: none; margin: 0; padding: 0; }
+.entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 1rem;
+  border: 0;
+  border-bottom: 1px solid rgba(196, 154, 90, 0.08);
+  background: transparent;
+  color: var(--le-ink);
+  font: inherit;
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  text-align: start;
+  cursor: pointer;
+}
+.entryValue { color: var(--le-ink-dim); font-size: 0.85rem; letter-spacing: 0.02em; }
+.navLink {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 1rem;
+  color: var(--le-ink);
+  text-decoration: none;
+  letter-spacing: 0.12em;
+  border-bottom: 1px solid rgba(196, 154, 90, 0.08);
+}
+.sheet .panel {
+  position: static;
+  max-height: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  min-width: 0;
+}
+.sheet .option { min-height: 52px; font-size: 1rem; }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 動態：預設無動畫；只有使用者未要求減少動態時才淡入 */
+@media (prefers-reduced-motion: no-preference) {
+  .panel { animation: le-in 140ms ease-out; }
+  .sheet { animation: le-up 200ms ease-out; }
+  .scrim { animation: le-fade 200ms ease-out; }
+}
+@keyframes le-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes le-up { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes le-fade { from { opacity: 0; } to { opacity: 1; } }
