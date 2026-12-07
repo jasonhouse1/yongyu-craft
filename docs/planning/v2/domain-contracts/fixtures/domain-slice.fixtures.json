@@ -105,7 +105,7 @@
         { "kind": "final", "direction": "in", "amount": "62000.00", "currency": "TWD" }
       ], "expect": { "receivedCash": "92000.00", "writeoffTotal": "0.00", "refundTotal": "0.00", "outstanding": "0.00" } },
       "refund_within_cap": { "due": "92000.00", "currency": "TWD", "payments": [
-        { "kind": "deposit", "direction": "in", "amount": "92000.00", "currency": "TWD" },
+        { "id": "p1", "kind": "deposit", "direction": "in", "amount": "92000.00", "currency": "TWD" },
         { "kind": "refund", "direction": "out", "amount": "20000.00", "currency": "TWD", "refPaymentId": "p1" }
       ], "expect": { "receivedCash": "72000.00", "writeoffTotal": "0.00", "refundTotal": "20000.00", "outstanding": "20000.00" } },
       "writeoff_not_cash": { "due": "100.00", "currency": "TWD", "payments": [

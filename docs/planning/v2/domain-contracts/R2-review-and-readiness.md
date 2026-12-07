@@ -1,6 +1,7 @@
 # R2 深度審查與就緒判定（K02–K07）
 
-> **⚠ 權威裁決更新**：WEB-GPT **獨立 R2 主審已裁定**（PR #60 R2 留言）：**正式 C0 未通過、無任一契約升 READY**，僅 R2-B **PROVISIONAL** 範圍可隔離/可替換開發。以該裁決為準；下方本文件原為**作者自審建議**，其 §4「建議 🟢」**已被主審 PROVISIONAL 取代**，保留作審查軌跡。
+> **⚠ 最新裁決：見 R3**。WEB-GPT **R3 主審**（PR #60）已**技術同意四級分級**（C0 FROZEN / LOCAL-FREEZE / PROVISIONAL / BLOCKED），K04/K05(slice)/K03(核心)/K06 原則列為 **LOCAL-FREEZE 候選待 PO 核定**，並完成 F01–F05 定向閉環（驗證器 25/25）。制度與候選登錄見 [`R3-progressive-release-proposal.md`](./R3-progressive-release-proposal.md)。**正式凍結仍須 PO 核定**。
+> **R2 裁決（軌跡）**：WEB-GPT 獨立 R2 主審裁定正式 C0 未通過、無任一契約升 READY，僅 R2-B PROVISIONAL 範圍可隔離/可替換開發。下方本文件原為**作者自審建議**，其 §4「建議 🟢」已被主審裁決取代，保留作審查軌跡。
 > **審查者**：本地 Claude Code（對抗性自審）；最終閘門＝PO + WEB-GPT 主審。
 > **審查對象**：自審 head `194092c`；R2 定向補修後見 PR #60 最新 head 與 `README.md` R2 對照。base `da01ba2`。
 

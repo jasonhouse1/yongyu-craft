@@ -3,12 +3,13 @@
 > **R1 補修**：第一條縱切片提供**機讀契約**（OpenAPI 3.1 / JSON Schema）、冪等鍵 scope + request hash + TTL、分頁上限/穩定排序/錯誤 envelope 相容既有 `{code,message}`。
 > 既有 `/api/*` 保持相容；route registry 與既有端點盤點由 H-03 協調。UI 不直接存取 DB。
 
-## 1. 機讀契約（縱切片）
+## 1. 機讀契約（4 路徑草案，非完整縱切片）
 
-- **檔案**：[`schemas/slice.openapi.json`](./schemas/slice.openapi.json)（OpenAPI 3.1）。涵蓋第一條縱切片：
-  詢價 → 報價 → 接受 → Order → Payment → WorkOrder → Reserve/Issue/Release → 會員摘要。
-- 每端點含：route/method/actor、request/response schema、error、HTTP 狀態、欄位型別/nullable/enum。
-- validator（`validate.test.mjs`）對 fixtures 以此 schema 校驗形狀（非零測試）。
+- **檔案**：[`schemas/slice.openapi.json`](./schemas/slice.openapi.json)（OpenAPI 3.1）。**精確只定義 4 條路徑**（R3-F05：不冒稱完整縱切片）：
+  `POST /quotes/{id}/versions/{v}/accept`、`POST /orders/{id}/payments`、`POST /inventory/reservations`、`GET /me/orders`。
+- **未涵蓋**（見 `x-coverage.notCovered`，完成前標非接入）：詢價建立、報價建立/送出、`GET /orders/{id}`、`GET /work-orders/{id}`、**issue/release**（契約未完成）。整條詢價→交付鏈**不在**本機讀檔保證範圍內。
+- 每端點含：route/method/actor、request/response schema、error、HTTP 狀態、欄位型別/nullable/enum；`ReserveRequest` oneOf 強制 itemId/lotId exactly-one 且非空、金額/數量 not-零、`PaymentCreate` 以 allOf/if-then 綁 kind↔direction↔refPaymentId、`OrderLifecycle` 以 `x-declaredButOutOfSlice` 明示排除未落地狀態。
+- validator（`validate.test.mjs`）對 fixtures 與本 schema 做**最小真實欄位驗證**（非完整 OpenAPI lint）。
 
 ## 2. 版本化與路徑
 

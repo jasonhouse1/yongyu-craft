@@ -64,3 +64,34 @@ K07 才可能離開 BLOCKED；#58/#59 屬其他路線調度，本包不越權認
 
 > 驗收命令：`node --test docs/planning/v2/domain-contracts/fixtures/*.mjs`。
 > 實際 DB/API/競態 **NOT_RUN**（待 H + 真環境）——LOCAL-FREEZE **不等於**通過真實整合驗證。
+
+---
+
+## 7. R3 主審裁決與 F01–F05 閉環（WEB-GPT R3，PR #60）
+
+**R3-G（制度）**：主審**技術同意四級分級**（C0 FROZEN / LOCAL-FREEZE / PROVISIONAL / BLOCKED），**取消另創 PROVISIONAL+**。正式制度與局部凍結**仍須 PO 核定**；先在本 PR 以「候選登錄」使用，不擅改 PLAN/AGENTS。已核定面退出常規全量審查，僅變更/相依契約改動/重大安全或資料一致性缺陷/證據失效才定向重開；**不得靠不升版規避審查**。局部凍結不授權共享 schema/DB/API/合併/部署。
+
+**R3-F（定向閉環，本輪已補修）**：主審注入反例，參考函式原仍不拒絕 → 已全部修正並加負回歸測試：
+
+| 項 | 反例（原誤放行） | 修正 | 負回歸測試 |
+|---|---|---|---|
+| **F01** 授權 | `decideAuthz({authenticated:true},{private})` 因 `undefined===undefined` 誤 allow | 私有資源一律**顯式肯定才放行**：authenticated/active/verified 須 `===true`，principal/owner 非空，撤銷/過期 fail closed，parent 逐層 | `[NEG-R3-F01]` |
+| **F02** 付款 | 退 50 引用僅 10 的原款、引用不存在原款、unknown kind in 計收、重複流水 | **逐原款剩餘上限** + 原款須存在 + **kind allowlist** + 缺幣別拒 + 流水去重；writeoff 不冒充實付、對齊 `paid_in_full` | `[NEG-R3-F02]` |
+| **F03** 物料 | 同 reservation 領 A 退 B、用他筆預留釋放、憑空 `transfer_in`、`fulfillmentWithinCap(2,[3,-1])` | return/release 綁**同資產**（`r.key===key`）；transfer **配對守恆**（transferId、in≤out）；分段須**正整數+唯一**；adjust/scrap 需 reason+approver | `[NEG-R3-F03]` |
+| **F04** 報價/冪等 | `validUntil="not-date"`、`now==validUntil`、缺 scope 的冪等 | 日期合法性檢查、`now>=validUntil` 即過期、**null validUntil 不視為永久**；冪等 scope 欄位+hash **全必填**、結構化序列化防碰撞 | `[NEG-R3-F04]` |
+| **F05** 機讀 schema | `ReserveRequest.oneOf` 收 `itemId:null`、qty/amount 0、kind↔ref 僅 description、`OrderLifecycle` 缺宣稱狀態 | oneOf 分支改**非空 string**、金額/數量 **not-零**、`PaymentCreate` **allOf/if-then** 綁 kind↔direction↔ref、`OrderLifecycle` **x-declaredButOutOfSlice** 明示排除 | `[NEG-R3-F05]` |
+
+> 驗收：`node --test …/fixtures/*.mjs` → **25/25 PASS**（原 20 + 新增 5 項 R3-F 反例）。真 HTTP/DB/race/security 仍 **NOT_RUN**；反例指的是**參考函式**，非正式系統。
+
+**R3-L｜LOCAL-FREEZE 候選登錄（待 PO 核定；核定前按 PROVISIONAL 護欄接入）**
+
+| 契約 sub-ID | 版本 | 固定 SHA / 文件段落 | owner → consumer | in-scope（凍結面） | out-of-scope（仍未決/PROVISIONAL） | 證據 | 相依 | PO/主審確認 |
+|---|---|---|---|---|---|---|---|---|
+| **K04-L1** 金額表達 | v2 | 本次補修 commit / `K04 §1–§3` | 本包 → B/G/C | Decimal 字串、幣別必帶、不用 number、不靜默截斷、顯示＝入帳、g/ct 不混、UTC Z | DB 精度上限、全貨幣小數位、付款計算、期限政策（PO） | 25/25、OpenAPI Money | K01 基線 | ⬜ 待 PO |
+| **K05-L1** 4 路徑 API | 0.3.0-draft | 本次補修 commit / `slice.openapi.json` | 本包 → B/G | v2 命名空間、錯誤 envelope、分頁 shape（≤100/預設20）、DTO allowlist、4 路徑 request/response | 完整 route 樹、排序穩定性、生成 client（H-03） | 25/25、schema 結構斷言 | H-03 | ⬜ 待 PO |
+| **K03-L1** 核心狀態機 | v2 | 本次補修 commit / `K03 §1–§6` | 本包 → C/D/E | 一 Quote 一初始 Order、已接受版本不可變、付款/履約/工單分離、原子性不變量 | 取消/退款例外（P01）、OrderStatus 遷移（H/#43）、F4 直接領料（E）、DB 實作 | 25/25 | P01、#43 | ⬜ 待 PO |
+| **K06-L1** 授權原則 | v2 | 本次補修 commit / `K06 §0–§3` | 本包 → B/全路線 | 禁 email 授權、未證實預設拒絕、逐層授權、內部欄位白名單（**技術原則通過**） | 身分連結/合併/授權行為（P04）仍 PROVISIONAL | 25/25、`[NEG-R3-F01]` | P04 | ⬜ 待 PO |
+| K02 核心模型 | — | `K02` | 本包 → H | — | 核心 PROVISIONAL；**媒體 F1 BLOCKED**（owner F）、權威來源、孤兒盤點 | — | F、#43 | — |
+| K07 事件 | — | `K07` | 本包 → C/D/E | — | **BLOCKED**：事件名共凍（C/D/E）+ H-04 可靠 outbox（不改 #16）；#56 是調度缺口但非唯一根因，H-04 與事件 owner/payload 仍須確認 | — | C/D/E、H-04 | — |
+
+**調度補述（R3 主審）**：#56 是調度缺口但**不是 K07 唯一根因**，H-04 與事件 owner/payload 仍須確認；#58/#59 無留言**不等於**已確認本地無人，**不得自行接管**。

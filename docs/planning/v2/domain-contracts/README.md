@@ -83,10 +83,10 @@ WEB-GPT R2-B（AI 技術主審，非 PO 合併批准）裁定下列**限定範�
 | A6 跨 owner | K02 FK 表補 Inquiry.customerId/goldSnapshotId/Reservation XOR/Delivery/ServiceCase/Certificate.originDocId + 歷史禁 cascade；K07 inbox 同 tx/lease fencing/sequence scope/跨聚合不保證全局/對外非 exactly-once（標 BLOCKED） |
 | A7 驗收 | 反例納負對照（對錯誤輸入斷言拒絕、不硬編 expected）；README/PR/readiness/bus 同步實際接入狀態與測試數、固定 head、NOT_RUN |
 
-## 驗收（R2 後；固定 head、含反例負對照）
+## 驗收（R3 後；固定 head、含反例負對照）
 
 - 命令：`node --test docs/planning/v2/domain-contracts/fixtures/*.mjs`
-- 結果：**20 tests / 20 pass / 0 fail** ＝ validator 16（含 R2 主審反例的**負對照**：無來源退料/負量/無預留領料/雙空雙有/單位不符/issue 超量/refund direction=in/0元/精度超限/幣別不符/退款超額/guest 假 flag/draft·expired·superseded 接受/調整缺原因/寄存處分/工單分段超量——**全部斷言拒絕**；另含轉移雙筆守恆）+ consumer 接入範例 4。
+- 結果：**25 tests / 25 pass / 0 fail** ＝ validator 21（R2 反例 + **R3 主審反例 F01–F05 負對照**：授權缺欄/過期 fail-closed、退款逐原款上限/引用不存在/未知 kind/缺幣別/重複流水、物料領A退B/他筆預留釋放/憑空 transfer_in/負量重複分段、報價非法 validUntil/now==validUntil/缺 validUntil/缺冪等 scope、機讀 schema oneOf 擋 null/非零/if-then/狀態明示排除——**全部斷言拒絕**）+ consumer 接入範例 4。R3 四級分級與 LOCAL-FREEZE 候選登錄見 [`R3-progressive-release-proposal.md`](./R3-progressive-release-proposal.md)。
 - JSON（fixtures + OpenAPI）可解析：PASS。
 - **界限（不冒稱）**：這**不是**真實 HTTP/DB/併發/安全驗證；循序模擬 ≠ 真併發。**NOT_RUN**：實際 DB/API/race/security、孤兒盤點（待 H + 真環境、#43 硬門）。
 - validator 以**嚴格參考函式**實算並對錯誤輸入拒絕，測試不硬編 expected。

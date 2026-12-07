@@ -46,12 +46,17 @@
       "Money": {
         "type": "object", "additionalProperties": false, "required": ["amount", "currency"],
         "properties": {
-          "amount": { "type": "string", "pattern": "^[0-9]+\\.[0-9]{2}$", "description": "正數 Decimal 字串（恰 2 位），不用 number" },
+          "amount": { "type": "string", "pattern": "^[0-9]+\\.[0-9]{2}$", "not": { "pattern": "^0+\\.0+$" }, "description": "正數 Decimal 字串（恰 2 位、不得全零），不用 number" },
           "currency": { "type": "string", "enum": ["TWD"], "default": "TWD" }
         }
       },
       "QuoteVersionStatus": { "type": "string", "enum": ["draft", "sent", "accepted", "rejected", "expired", "superseded", "revoked"] },
-      "OrderLifecycle": { "type": "string", "enum": ["draft", "confirmed", "in_fulfillment", "completed", "cancelled", "changed"] },
+      "OrderLifecycle": {
+        "type": "string",
+        "enum": ["draft", "confirmed", "in_fulfillment", "completed", "cancelled", "changed"],
+        "x-declaredButOutOfSlice": ["cancel_pending", "release_pending", "pending_manual"],
+        "description": "本 slice 僅保證列舉中的狀態；K03 另宣稱 cancel_pending/release_pending/pending_manual（取消流程、legacy 遷移），尚未納入本 slice 契約面 → 以 x-declaredButOutOfSlice 明示排除，不假覆蓋。"
+      },
       "PaymentKind": { "type": "string", "enum": ["deposit", "installment", "final", "refund", "writeoff"] },
       "PaymentDirection": { "type": "string", "enum": ["in", "out", "none"] },
       "AcceptQuoteRequest": {
@@ -92,7 +97,12 @@
           "method": { "type": ["string", "null"] },
           "occurredAt": { "type": "string", "format": "date-time" }
         },
-        "description": "輸入不接受 client id/orderId（由 path + server 指派）。kind/direction 約束：deposit/installment/final→in；refund→out+refPaymentId；writeoff→none。"
+        "allOf": [
+          { "if": { "required": ["kind"], "properties": { "kind": { "const": "refund" } } }, "then": { "required": ["refPaymentId"], "properties": { "direction": { "const": "out" } } } },
+          { "if": { "required": ["kind"], "properties": { "kind": { "const": "writeoff" } } }, "then": { "properties": { "direction": { "const": "none" } } } },
+          { "if": { "required": ["kind"], "properties": { "kind": { "enum": ["deposit", "installment", "final"] } } }, "then": { "properties": { "direction": { "const": "in" } } } }
+        ],
+        "description": "輸入不接受 client id/orderId（由 path + server 指派）。kind/direction 以 allOf/if-then 強制（非僅 description）：deposit/installment/final→in；refund→out+refPaymentId；writeoff→none。"
       },
       "Payment": {
         "type": "object", "additionalProperties": false,
@@ -115,13 +125,13 @@
           "itemId": { "type": ["string", "null"] },
           "lotId": { "type": ["string", "null"] },
           "unit": { "type": "string", "enum": ["g", "ct", "pcs"] },
-          "qtyOrWeight": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "description": "正數" }
+          "qtyOrWeight": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "not": { "pattern": "^0+\\.0+$" }, "description": "正數，不得為全零（not 條款擋 0.000）" }
         },
         "oneOf": [
-          { "required": ["itemId"], "properties": { "lotId": { "type": "null" } } },
-          { "required": ["lotId"], "properties": { "itemId": { "type": "null" } } }
+          { "required": ["itemId"], "properties": { "itemId": { "type": "string", "minLength": 1 }, "lotId": { "type": "null" } } },
+          { "required": ["lotId"], "properties": { "lotId": { "type": "string", "minLength": 1 }, "itemId": { "type": "null" } } }
         ],
-        "description": "oneOf 強制 itemId/lotId exactly-one（不只 description）"
+        "description": "oneOf 強制 itemId/lotId exactly-one 且所選欄位為非空 string（itemId:null 不符任一分支）"
       },
       "Reservation": {
         "type": "object", "additionalProperties": false,
