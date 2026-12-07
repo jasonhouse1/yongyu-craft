@@ -1,6 +1,6 @@
 # T15 — 驗收規劃（K13 Adaptive Localization Engine）
 
-> 規劃＋合成驗證範圍；真實瀏覽器/DB/API/安全 **NOT_RUN**。合成 fixtures + 驗證器於 `fixtures/`（後續提交）。
+> 規劃＋合成驗證範圍；真實瀏覽器/DB/API/安全/完整 CLDR 複數 **NOT_RUN**。合成 fixtures + 驗證器**已交付** `fixtures/`：`node --test …/w0-05-localization/fixtures/*.mjs` → **12/12 PASS**（§2 的 A–H 已於契約/資料層以參考函式真推導 + 反例驗證；像素/RTL 版面、真 DB/API、完整 CLDR few/many 仍 NOT_RUN）。
 > 原則：**不把機翻填滿當正式驗收**；未翻譯/未核准**不冒稱已開放**；每語系分別驗收。
 
 ## 1. 覆蓋矩陣（11 語系 + 第 12 未公開測試語系）

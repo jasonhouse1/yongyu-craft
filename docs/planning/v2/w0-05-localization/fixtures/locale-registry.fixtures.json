@@ -1,0 +1,56 @@
+{
+  "_meta": {
+    "purpose": "W0-05 K13 在地化引擎合成測試資料（純假資料，不進正式 runtime）",
+    "baseSha": "da01ba2",
+    "defaultLocale": "zh-TW",
+    "disclaimer": "文案為示意合成值，非正式翻譯；validator 只校驗引擎不變量（擴充/增量/核准/隔離/安全/值不變），不校驗翻譯品質。真實瀏覽器/DB/API/安全 NOT_RUN。",
+    "knownLimitation": "ICU 複數僅實作 =N/one/other 簡化規則；ar/pl 等 few/many/zero/two 完整 CLDR 類別為 NOT_RUN（登錄於 T15 剩餘面）。"
+  },
+  "locales": {
+    "zh-TW": { "bcp47": "zh-TW", "endonym": "繁體中文", "dir": "ltr", "enabled": true, "approved": true, "fallback": null, "bundled": true },
+    "zh-CN": { "bcp47": "zh-CN", "endonym": "简体中文", "dir": "ltr", "enabled": true, "approved": true, "fallback": "zh-TW" },
+    "zh-HK": { "bcp47": "zh-HK", "endonym": "繁體中文（香港）", "dir": "ltr", "enabled": true, "approved": true, "fallback": "zh-TW" },
+    "ja-JP": { "bcp47": "ja-JP", "endonym": "日本語", "dir": "ltr", "enabled": true, "approved": true, "fallback": "en" },
+    "ko-KR": { "bcp47": "ko-KR", "endonym": "한국어", "dir": "ltr", "enabled": true, "approved": true, "fallback": "en" },
+    "vi-VN": { "bcp47": "vi-VN", "endonym": "Tiếng Việt", "dir": "ltr", "enabled": true, "approved": true, "fallback": "en" },
+    "ms-MY": { "bcp47": "ms-MY", "endonym": "Bahasa Melayu", "dir": "ltr", "enabled": true, "approved": true, "fallback": "en" },
+    "en": { "bcp47": "en", "endonym": "English", "dir": "ltr", "enabled": true, "approved": true, "fallback": "zh-TW" },
+    "fr": { "bcp47": "fr", "endonym": "Français", "dir": "ltr", "enabled": true, "approved": true, "fallback": "en" },
+    "de": { "bcp47": "de", "endonym": "Deutsch", "dir": "ltr", "enabled": true, "approved": true, "fallback": "en" },
+    "ar": { "bcp47": "ar", "endonym": "العربية", "dir": "rtl", "enabled": true, "approved": true, "fallback": "en", "pluralCategories": ["zero", "one", "two", "few", "many", "other"] }
+  },
+  "hiddenTestLocale": { "bcp47": "zz-ZZ", "endonym": "Pseudo-Loc", "dir": "ltr", "enabled": false, "approved": false, "fallback": "zh-TW", "hidden": true },
+  "sourceRegistry": {
+    "nav.catalog.title": { "source": "典藏", "params": [], "rev": 1, "hash": "h-nav-1", "sensitive": false },
+    "cart.items.count": { "source": "{count, plural, =0 {購物車是空的} one {# 件作品} other {# 件作品}}", "params": ["count"], "rev": 1, "hash": "h-cart-1", "sensitive": false },
+    "checkout.dueLabel": { "source": "應付 {amount}", "params": ["amount"], "rev": 2, "hash": "h-due-2", "sensitive": true },
+    "legal.terms.title": { "source": "交易條款（修訂版）", "params": [], "rev": 2, "hash": "h-legal-2", "sensitive": true }
+  },
+  "translations": {
+    "nav.catalog.title|en": { "value": "Collection", "status": "published", "sourceHash": "h-nav-1", "authority": "human" },
+    "nav.catalog.title|ja-JP": { "value": "コレクション", "status": "reviewed", "sourceHash": "h-nav-1", "authority": "human" },
+    "nav.catalog.title|ar": { "value": "المجموعة", "status": "draft", "sourceHash": "h-nav-1", "authority": "ai" },
+    "cart.items.count|en": { "value": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}", "status": "published", "sourceHash": "h-cart-1", "authority": "human" },
+    "checkout.dueLabel|en": { "value": "Due {amount}", "status": "published", "sourceHash": "h-due-2", "authority": "human" },
+    "checkout.dueLabel|ar": { "value": "المستحق {amount}", "status": "draft", "sourceHash": "h-due-2", "authority": "ai" },
+    "legal.terms.title|en": { "value": "Terms", "status": "published", "sourceHash": "h-legal-1", "authority": "human" }
+  },
+  "entityTranslations": {
+    "work|w1|title|zh-TW": { "value": "流光戒指", "status": "published" },
+    "work|w1|title|en": { "value": "Liuguang Ring", "status": "published" },
+    "work|w1|title|ja-JP": { "value": "流光リング", "status": "reviewed" },
+    "work|w1|title|vi-VN": { "value": "Nhẫn Lưu Quang", "status": "reviewed" }
+  },
+  "packs": {
+    "public|en": { "scope": "public", "locale": "en", "version": 3, "hash": "pk-pub-en-3", "status": "published", "access": "anonymous" },
+    "public|en@2": { "scope": "public", "locale": "en", "version": 2, "hash": "pk-pub-en-2", "status": "published", "access": "anonymous" },
+    "admin|en": { "scope": "admin", "locale": "en", "version": 2, "hash": "pk-adm-en-2", "status": "published", "access": "admin" },
+    "member|en": { "scope": "member", "locale": "en", "version": 1, "hash": "pk-mem-en-1", "status": "published", "access": "member" }
+  },
+  "scenarios": {
+    "report_amount": { "amount": "92000.00", "currency": "TWD", "note": "切換語系只改分組/顯示，不改 rawValue/currency" },
+    "longString": { "key": "hero.tagline", "en": "Handcrafted fine jewelry, made to last generations", "note": "長字串不得截斷" },
+    "diacritics": { "locale": "vi-VN", "value": "Nhẫn Lưu Quang", "note": "越南變音 round-trip 保留" },
+    "injection": { "param": "<script>alert(1)</script>", "note": "參數含 HTML 必須被拒或轉義" }
+  }
+}
