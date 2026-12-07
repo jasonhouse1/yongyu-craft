@@ -1,0 +1,4 @@
+[
+  { "id": "fixture-draft", "slug": "fixture-draft", "titleZh": "草稿測試", "descriptionZh": "未發布的自製資料", "categoryId": "ring", "status": "draft", "priceType": "inquiry", "currency": "TWD", "coverImage": "", "images": [], "materials": [], "techniques": [] },
+  { "id": "fixture-archived", "slug": "fixture-archived", "titleZh": "封存測試", "descriptionZh": "已封存的自製資料", "categoryId": "ring", "status": "archived", "priceType": "inquiry", "currency": "TWD", "coverImage": "", "images": [], "materials": [], "techniques": [] }
+]
