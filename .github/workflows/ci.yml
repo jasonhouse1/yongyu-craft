@@ -158,3 +158,10 @@ jobs:
 
       - name: Build
         run: cd apps/frontend && pnpm build
+
+      # K13 X03 production smoke（#63/#64，PO 2026-12-07 限定授權）：用上一步的建置工件 loopback next start，
+      # 驗 dev fixture 404、About/Contact 200、公開工件不含未核准語言包或 fixture 內容
+      - name: Production smoke (K13 X03)
+        working-directory: apps/frontend
+        timeout-minutes: 5
+        run: node scripts/prod-smoke.mjs
