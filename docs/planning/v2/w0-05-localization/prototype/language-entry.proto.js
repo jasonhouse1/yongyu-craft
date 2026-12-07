@@ -329,6 +329,10 @@
       close(false);
     });
     on(window, "offline", () => { if (state.pending) fail(state.pending, "offline"); });
+    // X02：開啟中跨越 640px 斷點 → 關閉並把焦點還給入口（matchMedia 為主，resize 為後備）
+    const mq = matchMedia(MOBILE);
+    on(mq, "change", () => { if (state.open) close(true); });
+    on(window, "resize", () => { if (state.open && state.mode !== modeFor(isMobile())) close(true); });
     applyText();
     return true;
   };
@@ -370,12 +374,13 @@
     }
   };
 
-  const open = (from = "lang") => {
-    const mobile = isMobile();
-    const mode = isAdmin ? "panel"
+  const modeFor = (mobile) => isAdmin ? "panel"
       : state.variant === "A" ? (mobile ? "sheet" : "panel")
       : state.variant === "B" ? "drawer"
       : (mobile ? "drawer" : "panel");
+  const open = (from = "lang") => {
+    if (state.open) close(false); // 重複開啟：先收掉目前表面，避免兩個表面同時開
+    const mode = modeFor(isMobile());
     state.open = true; state.mode = mode; opener = from === "menu" ? menuBtn : btn;
     [btn, menuBtn].filter(Boolean).forEach(b => b.setAttribute("aria-expanded", String(b === opener)));
     btn.setAttribute("aria-haspopup", mode === "drawer" ? "dialog" : "listbox");
@@ -392,13 +397,20 @@
     const l = activeList();
     const cur = l.querySelector('.yyle-opt[aria-selected="true"]') || l.querySelector(".yyle-opt");
     const target = (mode === "drawer" && from === "menu") ? drawer.querySelector(".yyle-index a") || cur : cur;
-    timers.push(setTimeout(() => {
+    clearTimeout(focusTimer);
+    focusTimer = setTimeout(() => {
+      focusTimer = null; if (!state.open) return; // 快速開關：已關閉就不再搶焦點
       if (target === cur && cur) { cur.scrollIntoView({ block: "nearest" }); } // V01：開啟即定位目前語言
       target && target.focus({ preventScroll: target !== cur });
-    }, 30));
+    }, 30); timers.push(focusTimer);
   };
+  let focusTimer = null;
   const close = (restore = true) => {
     if (!state.open) return;
+    clearTimeout(focusTimer); focusTimer = null;
+    // X02：關閉即取消未完成的語言切換，不會在面板關閉後突然換語言
+    if (inflight) { inflight.abort(); inflight = null; }
+    if (state.pending) { state.pending = null; applyText(); live.textContent = ""; }
     const wasModal = state.mode !== "panel";
     state.open = false;
     [btn, menuBtn].filter(Boolean).forEach(b => b.setAttribute("aria-expanded", "false"));
@@ -446,7 +458,7 @@
       if (pack.locale !== code || !pack.version || !pack.hash) throw new Error("pack manifest invalid");
       inflight = null; state.lastPack = pack; apply(code);
     } catch (err) {
-      if (ac.signal.aborted && inflight !== ac) return; // 被後一次點擊取代
+      if (ac.signal.aborted) return; // 被後一次點擊取代，或面板關閉時已取消
       inflight = null; fail(code, "failed");
     }
   };

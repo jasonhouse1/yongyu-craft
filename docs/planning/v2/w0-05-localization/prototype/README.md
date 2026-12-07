@@ -21,7 +21,7 @@
 2. 在 `apps/frontend` 執行 `NEXT_PUBLIC_API_URL=http://localhost:3907 node node_modules/next/dist/bin/next dev -p 3911`。
 3. 在頁面主控台執行下列程式，即可注入原型：
    ```js
-   window.__yyLangProtoInit = { variant: "A" };
+   window.__yyLangProtoInit = { variant: "H" }; // 預設混合；"A"／"B" 僅供比較
    const s = document.createElement("script");
    s.id = "yyle-proto-src";
    s.textContent = await fetch("http://localhost:3907/proto/language-entry.proto.js").then(r => r.text());
@@ -86,3 +86,16 @@
 - 一般動態（非減少動態）路徑：本機 OS 已開減少動態，我未擅改系統設定。
 - 實體手機（目前為 iframe 320／390／640 模擬）。
 - 正式語言包原子切換、表單／3D 鏡頭狀態保留、低效能／無 WebGL：屬正式引擎，由 A／B／H 路線接續。
+
+### R2 收尾｜X01／X02（WEB-GPT R2 複審 PASS 後的打包前收尾）
+
+- **X01**：重現步驟預設改為 `variant:"H"`；stub 的「只允許 GET」移到所有路由之前（POST 一律 405）。
+- **X02**：
+  - 關閉即取消未完成的語言切換。實測：載入中關閉後語言維持 zh-TW，沒有錯誤，也不會稍後突然切換。
+  - 快速開關時清除聚焦計時器。實測：連續開關 10 次後，焦點回到入口。
+  - 開啟中跨越 640px 時自動關閉，並把焦點還給入口。實測：700↔600 兩個方向都通過，inert 與捲動鎖都完全解除。
+  - 修正重複 `open()` 會同時開兩個表面的問題。
+
+  注意：跨斷點測試必須在前景分頁進行，因為背景分頁的 matchMedia 事件會暫停；已另加 resize 後備。
+
+X03（圖示真人辨識、環境光強度、最終造型）交 PO／董事長藝術審。X04（正式引擎、實體手機、讀屏、完整 T12／T15）交 A／B／F／H 實作路線。

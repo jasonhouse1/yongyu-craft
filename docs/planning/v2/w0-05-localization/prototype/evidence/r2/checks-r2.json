@@ -1,65 +1,341 @@
 {
   "_note": "W0-05 語言入口原型 R2（V01–V06）實機檢查原始結果。來源：真實 Chrome（Windows 11），頁面為本機 next dev :3911＋唯讀 stub :3907；手機為同源 iframe 320/390/640，非實體手機。數值由 checks.proto.js 與頁內腳本量測；鍵盤為真實按鍵。",
-  "environment": { "osPrefersReducedMotion": true, "browser": "Chrome (Claude in Chrome extension)", "desktopViewport": "1280x585" },
+  "environment": {
+    "osPrefersReducedMotion": true,
+    "browser": "Chrome (Claude in Chrome extension)",
+    "desktopViewport": "1280x585"
+  },
   "V01": {
-    "desktopPanel": { "background": "rgb(13, 12, 11)", "backdropFilter": "none" },
+    "desktopPanel": {
+      "background": "rgb(13, 12, 11)",
+      "backdropFilter": "none"
+    },
     "openFocusesCurrent": "繁體中文",
     "rovingTabindex": "0-1-1-1-1-1-1-1-1-1-1",
-    "glyph": { "default": "lines（文字行＋轉換弧）", "alternative": "bubbles（R1 雙對話框）", "recognitionUserTest": "NOT_RUN（需真人辨識測試）" },
+    "glyph": {
+      "default": "lines（文字行＋轉換弧）",
+      "alternative": "bubbles（R1 雙對話框）",
+      "recognitionUserTest": "NOT_RUN（需真人辨識測試）"
+    },
     "targets": [
-      { "el": "前台入口", "w": 49, "h": 44, "hit": 44, "pass": true },
-      { "el": "前台語言選項", "w": 242, "h": 44, "hit": 44, "pass": true },
-      { "el": "重試（修正後）", "w": 50, "h": 44, "hit": 44, "pass": true, "fixedFrom": "36x44" },
-      { "el": "後台介面語言鈕", "visualH": 32, "hit": 45, "pass": true, "method": "::before 擴大命中區，elementFromPoint 量測" },
-      { "el": "後台選項", "w": 289, "h": 44, "pass": true, "fixedFrom": "34" },
-      { "el": "手機入口 320/390/640", "w": 49, "h": 44, "pass": true },
-      { "el": "手機目錄鈕 320/390/640", "w": 44, "h": 44, "pass": true }
+      {
+        "el": "前台入口",
+        "w": 49,
+        "h": 44,
+        "hit": 44,
+        "pass": true
+      },
+      {
+        "el": "前台語言選項",
+        "w": 242,
+        "h": 44,
+        "hit": 44,
+        "pass": true
+      },
+      {
+        "el": "重試（修正後）",
+        "w": 50,
+        "h": 44,
+        "hit": 44,
+        "pass": true,
+        "fixedFrom": "36x44"
+      },
+      {
+        "el": "後台介面語言鈕",
+        "visualH": 32,
+        "hit": 45,
+        "pass": true,
+        "method": "::before 擴大命中區，elementFromPoint 量測"
+      },
+      {
+        "el": "後台選項",
+        "w": 289,
+        "h": 44,
+        "pass": true,
+        "fixedFrom": "34"
+      },
+      {
+        "el": "手機入口 320/390/640",
+        "w": 49,
+        "h": 44,
+        "pass": true
+      },
+      {
+        "el": "手機目錄鈕 320/390/640",
+        "w": 44,
+        "h": 44,
+        "pass": true
+      }
     ]
   },
   "V02": {
-    "mobileClosedFirstLayer": { "320": ["YY", "加入收藏", "切換語言", "開啟目錄"], "390": ["YY", "加入收藏", "切換語言", "開啟目錄"], "640": ["YY", "加入收藏", "切換語言", "開啟目錄"] },
-    "originalLinksMovedToIndex": ["作品", "關於", "聯絡", "會員（首頁）"],
-    "rtlBrand": { "desktop": "永裕工藝 正序", "mobile320_390_640": { "domOrder": "永裕工藝", "direction": "ltr" }, "logo": "RTL 時移至右側", "scope": "僅原型 CSS 示範；正式修正屬 A 路線" }
+    "mobileClosedFirstLayer": {
+      "320": [
+        "YY",
+        "加入收藏",
+        "切換語言",
+        "開啟目錄"
+      ],
+      "390": [
+        "YY",
+        "加入收藏",
+        "切換語言",
+        "開啟目錄"
+      ],
+      "640": [
+        "YY",
+        "加入收藏",
+        "切換語言",
+        "開啟目錄"
+      ]
+    },
+    "originalLinksMovedToIndex": [
+      "作品",
+      "關於",
+      "聯絡",
+      "會員（首頁）"
+    ],
+    "rtlBrand": {
+      "desktop": "永裕工藝 正序",
+      "mobile320_390_640": {
+        "domOrder": "永裕工藝",
+        "direction": "ltr"
+      },
+      "logo": "RTL 時移至右側",
+      "scope": "僅原型 CSS 示範；正式修正屬 A 路線"
+    }
   },
   "V03": {
-    "realKeyTabPath390": ["繁體中文[opt]", "關閉", "01作品", "02關於", "03聯絡", "繁體中文[opt]", "⇧03聯絡", "⇧02關於", "Esc→切換語言"],
-    "modalOpen": { "role": "dialog", "ariaModal": true, "mainInert": true, "navInert": true, "drawerInert": false, "htmlOverflow": "hidden", "wheelOnScrimScrollDelta": 0 },
-    "afterClose": { "inertCount": 0, "htmlOverflow": "" },
+    "realKeyTabPath390": [
+      "繁體中文[opt]",
+      "關閉",
+      "01作品",
+      "02關於",
+      "03聯絡",
+      "繁體中文[opt]",
+      "⇧03聯絡",
+      "⇧02關於",
+      "Esc→切換語言"
+    ],
+    "modalOpen": {
+      "role": "dialog",
+      "ariaModal": true,
+      "mainInert": true,
+      "navInert": true,
+      "drawerInert": false,
+      "htmlOverflow": "hidden",
+      "wheelOnScrimScrollDelta": 0
+    },
+    "afterClose": {
+      "inertCount": 0,
+      "htmlOverflow": ""
+    },
     "bugFixedDuringTest": "inert 先前因跳過含隱藏面板的容器而未隔離 main；已改為只保留目前開啟表面",
     "contrast": [
-      { "name": "入口(閉合)", "fg": "#c8c4be", "bg": "#080706", "ratio": 11.59, "min": 3, "pass": true },
-      { "name": "語言選項", "fg": "#e8e4dc", "bg": "#0d0c0b", "ratio": 15.41, "min": 4.5, "pass": true },
-      { "name": "目前選擇(金)", "fg": "#c49a5a", "bg": "#181510", "ratio": 7.06, "min": 4.5, "pass": true },
-      { "name": "區段標籤", "fg": "#a9854e", "bg": "#0d0c0b", "ratio": 5.7, "min": 4.5, "pass": true },
-      { "name": "錯誤訊息", "fg": "#f0ebe0", "bg": "#0d0c0b", "ratio": 16.44, "min": 4.5, "pass": true },
-      { "name": "重試", "fg": "#c49a5a", "bg": "#0d0c0b", "ratio": 7.55, "min": 4.5, "pass": true },
-      { "name": "後台按鈕", "fg": "#e5e5e5", "bg": "#161616", "ratio": 14.37, "min": 4.5, "pass": true },
-      { "name": "後台標籤/說明", "fg": "#a3a3a3", "bg": "#141414", "ratio": 7.3, "min": 4.5, "pass": true },
-      { "name": "後台選項", "fg": "#d4d4d4", "bg": "#141414", "ratio": 12.43, "min": 4.5, "pass": true },
-      { "name": "後台目前選擇", "fg": "#c4a87a", "bg": "#1f1f1f", "ratio": 7.24, "min": 4.5, "pass": true }
+      {
+        "name": "入口(閉合)",
+        "fg": "#c8c4be",
+        "bg": "#080706",
+        "ratio": 11.59,
+        "min": 3,
+        "pass": true
+      },
+      {
+        "name": "語言選項",
+        "fg": "#e8e4dc",
+        "bg": "#0d0c0b",
+        "ratio": 15.41,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "name": "目前選擇(金)",
+        "fg": "#c49a5a",
+        "bg": "#181510",
+        "ratio": 7.06,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "name": "區段標籤",
+        "fg": "#a9854e",
+        "bg": "#0d0c0b",
+        "ratio": 5.7,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "name": "錯誤訊息",
+        "fg": "#f0ebe0",
+        "bg": "#0d0c0b",
+        "ratio": 16.44,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "name": "重試",
+        "fg": "#c49a5a",
+        "bg": "#0d0c0b",
+        "ratio": 7.55,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "name": "後台按鈕",
+        "fg": "#e5e5e5",
+        "bg": "#161616",
+        "ratio": 14.37,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "name": "後台標籤/說明",
+        "fg": "#a3a3a3",
+        "bg": "#141414",
+        "ratio": 7.3,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "name": "後台選項",
+        "fg": "#d4d4d4",
+        "bg": "#141414",
+        "ratio": 12.43,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "name": "後台目前選擇",
+        "fg": "#c4a87a",
+        "bg": "#1f1f1f",
+        "ratio": 7.24,
+        "min": 4.5,
+        "pass": true
+      }
     ]
   },
   "V04": {
-    "reducedMotionReal": { "osPrefersReduced": true, "forcedClass": false, "transitionDurations": "0s ×5（panel/drawer/scrim/btn/opt）", "busyIndicatorAnimation": "none" },
+    "reducedMotionReal": {
+      "osPrefersReduced": true,
+      "forcedClass": false,
+      "transitionDurations": "0s ×5（panel/drawer/scrim/btn/opt）",
+      "busyIndicatorAnimation": "none"
+    },
     "reducedMotionOff": "NOT_RUN（本機 OS 已開減少動態；未擅改系統設定）",
-    "loading": { "btnAriaBusy": "true", "optAriaBusy": "ja-JP", "htmlLangDuringLoad": "zh-TW（未提前切換＝原子）", "live": "日本語 · 載入中" },
-    "success": { "lang": "ja-JP", "pack": { "locale": "ja-JP", "version": 3, "hash": "sha256-mock-ja-JP" } },
-    "rapidSwitch": { "clicks": ["ko-KR", "vi-VN", "fr", "de", "en"], "intervalMs": 20, "applied": "en", "earlierRequestsAborted": true },
-    "failure": { "kept": "en / ltr", "message": "Couldn't switch. Current language kept.", "retryVisible": true, "panelStaysOpen": true },
-    "retryRealClick": { "applied": "ar", "dir": "rtl", "error": null, "focusReturned": "entry" },
-    "offline": { "kept": "ar", "message": "أنت غير متصل. لم تتغير اللغة." },
+    "loading": {
+      "btnAriaBusy": "true",
+      "optAriaBusy": "ja-JP",
+      "htmlLangDuringLoad": "zh-TW（未提前切換＝原子）",
+      "live": "日本語 · 載入中"
+    },
+    "success": {
+      "lang": "ja-JP",
+      "pack": {
+        "locale": "ja-JP",
+        "version": 3,
+        "hash": "sha256-mock-ja-JP"
+      }
+    },
+    "rapidSwitch": {
+      "clicks": [
+        "ko-KR",
+        "vi-VN",
+        "fr",
+        "de",
+        "en"
+      ],
+      "intervalMs": 20,
+      "applied": "en",
+      "earlierRequestsAborted": true
+    },
+    "failure": {
+      "kept": "en / ltr",
+      "message": "Couldn't switch. Current language kept.",
+      "retryVisible": true,
+      "panelStaysOpen": true
+    },
+    "retryRealClick": {
+      "applied": "ar",
+      "dir": "rtl",
+      "error": null,
+      "focusReturned": "entry"
+    },
+    "offline": {
+      "kept": "ar",
+      "message": "أنت غير متصل. لم تتغير اللغة."
+    },
     "bugFixedDuringTest": "失敗訊息曾被『定位目前語言』捲出視窗；已改為失敗時捲到訊息"
   },
   "V05": {
     "petals": 0,
-    "fixedFrame": { "sameLoad": true, "ringRectSame": true, "entryComputedSame": true, "imageFilters": [] }
+    "fixedFrame": {
+      "sameLoad": true,
+      "ringRectSame": true,
+      "entryComputedSame": true,
+      "imageFilters": []
+    }
   },
   "V06": {
     "stubBind": "127.0.0.1:3907",
-    "cors": { "http://localhost:3911": "Allow-Origin 回傳", "http://evil.test": "無 Allow-Origin" },
+    "cors": {
+      "http://localhost:3911": "Allow-Origin 回傳",
+      "http://evil.test": "無 Allow-Origin"
+    },
     "notAllowlistedFile": 404,
-    "restoreDiff": { "homeAfterRtlThemeDestroy": [], "adminAfterDestroy": [], "logoutMarginRestored": "auto" },
+    "restoreDiff": {
+      "homeAfterRtlThemeDestroy": [],
+      "adminAfterDestroy": [],
+      "logoutMarginRestored": "auto"
+    },
     "bugFixed": "R1 destroy 寫死 lang=zh-Hant；實際原值為 zh-TW，現改為記錄並還原原值"
   },
-  "k13Validators": "17/17"
+  "k13Validators": "17/17",
+  "X01_X02_closeout": {
+    "X01": {
+      "readmeDefaultVariant": "H",
+      "stubGetOnlyBeforeAllRoutes": {
+        "POST /proto/pack/en": 405,
+        "POST /proto/language-entry.proto.js": 405,
+        "GET /proto/pack/en": 200
+      }
+    },
+    "X02": {
+      "closeDuringLoad": {
+        "pendingBeforeClose": "ja-JP",
+        "langAfter": "zh-TW",
+        "pending": null,
+        "error": null,
+        "ariaBusy": null,
+        "focus": "entry",
+        "rule": "關閉即取消未完成切換"
+      },
+      "rapidToggle10x5ms": {
+        "open": false,
+        "focus": "entry",
+        "ariaExpanded": "false",
+        "rule": "聚焦計時器在關閉時清除，已關閉不再搶焦點"
+      },
+      "breakpointCross": {
+        "700to600_panelOpen": {
+          "closed": true,
+          "focus": "entry",
+          "inert": 0
+        },
+        "reopenAt600": {
+          "mode": "drawer",
+          "focus": "繁體中文"
+        },
+        "600to700_drawerOpen": {
+          "closed": true,
+          "inert": 0,
+          "htmlOverflow": ""
+        },
+        "note": "須在前景分頁測；背景分頁 Chrome 暫停 rendering，matchMedia change 不觸發（另加 resize 後備）"
+      },
+      "doubleOpen": {
+        "surfacesOpen": 1,
+        "bugFixed": "重複 open() 先前會同時開 panel 與 drawer；已改為先收掉目前表面"
+      }
+    }
+  }
 }

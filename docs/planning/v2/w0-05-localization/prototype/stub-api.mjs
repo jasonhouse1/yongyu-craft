@@ -40,6 +40,7 @@ createServer((req, res) => {
   const p = url.pathname;
   res.origin = req.headers.origin || null; // 每個回應各自記錄，避免延遲回應拿到別人的 Origin
   if (req.method === "OPTIONS") return json(res, 204, {});
+  if (req.method !== "GET") return json(res, 405, { error: "prototype stub is read-only" }); // X01：GET 限制提前到所有路由之前
   const f = p.match(/^\/proto\/([\w.-]+\.js)$/);
   if (f && PROTO_FILES.has(f[1])) { // 只供本機注入原型；白名單內的同目錄檔案
     res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", ...cors(res) });
@@ -55,7 +56,6 @@ createServer((req, res) => {
     };
     return setTimeout(send, mode === "slow" ? 1800 : 120);
   }
-  if (req.method !== "GET") return json(res, 405, { error: "prototype stub is read-only" });
   const list = (items) => ({ items, total: items.length, page: 1, limit: Number(url.searchParams.get("limit") || 20) });
   if (p === "/api/works") {
     const cat = url.searchParams.get("categoryId");
