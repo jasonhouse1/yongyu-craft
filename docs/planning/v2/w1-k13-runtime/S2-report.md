@@ -1,5 +1,9 @@
 # V2-W1-K13-01｜S2 混合 H 語言入口元件（獨立新檔，未掛頁面）
 
+> **已被 #64 R2 定向修正取代（0487acf）**：介面改為 `prepare`（兩段式）與新 labels（languageOpen／indexOpen）；
+> 手機第一層改為語言＋目錄兩個獨立入口與編號目錄側欄；狀態列移出 listbox；live region 常駐 portal。
+> 最新實測見 PR #64 留言 7480600458 與 `evidence/s2/mobile-H-390-two-entries-and-drawer.jpg`；本文件以下保留 cfdd6bb 時的原貌。
+
 依 #64 R1 調度裁決：「可平行做獨立 H 元件新檔與純展示 fixture，不掛頁面直到 P0 複核及 #56 共享 owner 確認」。
 本切片**未修改任何既有檔**、**零新依賴**、未接任何導覽／layout。R01–R03 P0 尚未修（下一切片），所以本元件刻意只吃公開 DTO。
 
