@@ -89,11 +89,39 @@ K07 才可能離開 BLOCKED；#58/#59 屬其他路線調度，本包不越權認
 
 | 契約 sub-ID | 版本 | 固定 SHA / 文件段落 | owner → consumer | in-scope（凍結面） | out-of-scope（仍未決/PROVISIONAL） | 證據 | 相依 | PO/主審確認 |
 |---|---|---|---|---|---|---|---|---|
-| **K04-L1** 金額表達 | v2 | 本次補修 commit / `K04 §1–§3` | 本包 → B/G/C | Decimal 字串、幣別必帶、不用 number、不靜默截斷、顯示＝入帳、g/ct 不混、UTC Z | DB 精度上限、全貨幣小數位、付款計算、期限政策（PO） | 25/25、OpenAPI Money | K01 基線 | ✅ PO 核准 2026-12-07 |
-| **K05-L1** 4 路徑 API | 0.3.0-draft | 本次補修 commit / `slice.openapi.json` | 本包 → B/G | v2 命名空間、錯誤 envelope、分頁 shape（≤100/預設20）、DTO allowlist、4 路徑 request/response | 完整 route 樹、排序穩定性、生成 client（H-03） | 25/25、schema 結構斷言 | H-03 | ✅ PO 核准 2026-12-07 |
-| **K03-L1** 核心狀態機 | v2 | 本次補修 commit / `K03 §1–§6` | 本包 → C/D/E | 一 Quote 一初始 Order、已接受版本不可變、付款/履約/工單分離、原子性不變量 | 取消/退款例外（P01）、OrderStatus 遷移（H/#43）、F4 直接領料（E）、DB 實作 | 25/25 | P01、#43 | ✅ PO 核准 2026-12-07 |
-| **K06-L1** 授權原則 | v2 | 本次補修 commit / `K06 §0–§3` | 本包 → B/全路線 | 禁 email 授權、未證實預設拒絕、逐層授權、內部欄位白名單（**技術原則通過**） | 身分連結/合併/授權行為（P04）仍 PROVISIONAL | 25/25、`[NEG-R3-F01]` | P04 | ✅ PO 核准 2026-12-07 |
+| **K04-L1** 金額表達 | v2 | 基準 `ed39da3` / `K04 §1–§3` | 本包 → B/G/C | Decimal 字串、幣別必帶、不用 number、不靜默截斷、顯示＝入帳、g/ct 不混、UTC Z | DB 精度上限、全貨幣小數位、付款計算、期限政策（PO） | 25/25、OpenAPI Money | K01 基線 | ✅ PO 核准 2026-12-07 |
+| **K05-L1** API 原則 | 0.3.0-draft | 基準 `ed39da3` / `slice.openapi.json` | 本包 → B/G | **原則面**：v2 命名空間/相容、錯誤 envelope、分頁 shape（≤100/預設20）、DTO 分層白名單 | **4 路徑僅版本化 mock；完整機讀形狀/四路徑完整 request·response/生成 client 仍 PROVISIONAL**（H-03） | 25/25、schema 結構斷言（非 instance validation） | H-03 | ✅ PO 核准 2026-12-07 |
+| **K03-L1** 核心狀態機 | v2 | 基準 `ed39da3` / `K03 §1–§6` | 本包 → C/D/E | 一 Quote 一初始 Order、已接受版本不可變、付款/履約/工單分離、原子性不變量 | 取消/退款例外（P01）、OrderStatus 遷移（H/#43）、F4 直接領料（E）、DB 實作 | 25/25 | P01、#43 | ✅ PO 核准 2026-12-07 |
+| **K06-L1** 授權原則 | v2 | 基準 `ed39da3` / `K06 §0–§3` | 本包 → B/全路線 | 禁 email 授權、未證實預設拒絕、逐層授權、內部欄位白名單（**技術原則通過**） | 身分連結/合併/授權行為（P04）仍 PROVISIONAL | 25/25、`[NEG-R3-F01]` | P04 | ✅ PO 核准 2026-12-07 |
 | K02 核心模型 | — | `K02` | 本包 → H | — | 核心 PROVISIONAL；**媒體 F1 BLOCKED**（owner F）、權威來源、孤兒盤點 | — | F、#43 | — |
 | K07 事件 | — | `K07` | 本包 → C/D/E | — | **BLOCKED**：事件名共凍（C/D/E）+ H-04 可靠 outbox（不改 #16）；#56 是調度缺口但非唯一根因，H-04 與事件 owner/payload 仍須確認 | — | C/D/E、H-04 | — |
 
 **調度補述（R3 主審）**：#56 是調度缺口但**不是 K07 唯一根因**，H-04 與事件 owner/payload 仍須確認；#58/#59 無留言**不等於**已確認本地無人，**不得自行接管**。
+
+> **LOCAL-FREEZE 固定基準 SHA**：`ed39da34f0a6154ccb07d1d86ce8c9e98b918569`（PO 核定 + R3 主審複核當下狀態）。其後僅做 R3 複核點名的最小縮準/對齊（本節 §7.1），不改已核定原則面。
+
+## 7.1 R3 定向複核：最小收斂（已做）＋剩餘面登錄（不重寫、轉實作驗收）
+
+主審確認 F01–F05 原反例已改善、局部凍結生效，並明令**不做第四輪全量重寫**。本輪只收斂「明確矛盾」，其餘剩餘面**登錄 owner／驗收點／狀態**：
+
+**已收斂的明確矛盾（本輪）**
+1. **登錄縮準＋固定全 SHA**：K05-L1 由「4 路徑 request/response」縮為**原則面**（4 路徑僅版本化 mock、完整形狀/生成 client PROVISIONAL）；SHA 改載完整 `ed39da3…918569`，不再用循環指稱。
+2. **null validUntil 矛盾修正**：原一律 `NO_VALID_UNTIL` 牴觸 PO「不預設期限」/K03·K04「null 不自動過期」。改為 `NEEDS_MANUAL_CONFIRMATION`（advisory）——**不自動過期、不宣稱永久、不強制期限**，走顧問人工確認；`validate.test.mjs [NEG-R3-F04]` 已改測此路徑。
+3. **付款 schema 對齊**：`PaymentCreate.amount`/`Payment.amount` 補 **not-零**；refund 分支 `refPaymentId` 須**非空 string**（擋 null 滿足 required）；驗證器 `CASH_IN` 移除 `balance` 與 OpenAPI `PaymentKind` enum 對齊；`toScaled` 收緊為**恰 N 位小數**（擋 `100.0` 非 2dp）。
+
+**剩餘面登錄（非本包凍結；真實落地前阻擋，不重開已凍原則）**
+
+| 面 | 主審點名剩餘項 | owner / 驗收點 | 狀態 |
+|---|---|---|---|
+| F01 授權 | 有 expiresAt 但缺 nowIso 仍放行；二/三層 parent 鏈未逐層；session/link/角色須 server 可信推導 | K06 legacy 退場 + runtime 安全驗收（H/後端） | PROVISIONAL（原則已凍，深鏈待 runtime） |
+| F02 付款 | 跨 order 退款、同訂單/幣別/唯一操作鍵、非現金分類、writeoff ref 文義 | 付款/退款操作真實驗收（C/H） | PROVISIONAL |
+| F03 物料 | 孤立 transfer_out 未明示在途、寄存 A→自有 B、負 opening、unit/pcs/location/workOrder 未完整驗 | E/D 共審收斂、落地前阻擋 | PROVISIONAL（不重開 K03-L1） |
+| F04 報價/冪等 | 冪等 TTL/持久業務鍵/重送再驗權、顧問確認狀態機 | 實作驗收（H/後端） | PROVISIONAL |
+| F05 機讀 | instance validation（非僅關鍵字）、MeOrdersPage 重用 Order、四路徑完整負例 | H-03 完整 schema/生成 client | PROVISIONAL |
+
+## 7.2 交接狀態（R3 複核授權）
+
+本包宣告 **W0-02 草案交付完成**；跨 owner 與未凍結面（§7.1 表）**待整合**。
+- **非 C0 READY、非合併許可**；PR 維持 **Draft**，不動共享 schema/DB/API/migration、不部署。
+- 已凍 4 原則面供下游隔離接入；未凍面依登錄轉 **C/D/E/H**（K06 legacy 安全、H-03 schema、H-04 outbox 真實驗收）。
+- #56 待協調唯一 owner；#61 多語引擎（W0-05）已排隊。**不要求等其他 owner 全部完成才交接，也不自行搶占。**

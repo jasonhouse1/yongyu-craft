@@ -19,7 +19,7 @@ function toScaled(str, scale) {
   if (typeof str !== "string" || !/^-?\d+\.\d+$/.test(str)) throw new Error(`需字串小數: ${JSON.stringify(str)}`);
   const neg = str.startsWith("-");
   const [i, f] = str.replace("-", "").split(".");
-  if (f.length > scale) throw new Error(`精度超出 scale=${scale}（不可靜默截斷）: ${str}`);
+  if (f.length !== scale) throw new Error(`精度需恰 ${scale} 位小數（不可截斷/補零誤差，如金額須恰 2dp）: ${str}`);
   const frac = (f + "0".repeat(scale)).slice(0, scale);
   const v = BigInt(i) * 10n ** BigInt(scale) + BigInt(frac);
   return neg ? -v : v;
@@ -124,7 +124,8 @@ function canAccept(version, quote, nowIso) {
   if (version.id !== quote.activeVersionId) return { ok: false, code: "NOT_ACTIVE" };
   if (version.status !== "sent") return { ok: false, code: "NOT_SENT" };
   // R3-F04 到期邊界：validUntil 必須是合法日期；缺值不視為永久有效；now==validUntil 即過期
-  if (version.validUntil == null) return { ok: false, code: "NO_VALID_UNTIL" };
+  // R3 複核：未設期限 ≠ 永久有效，也不強制期限才可成交 → 走顧問人工確認路徑（明示狀態/操作，不發明固定天數）
+  if (version.validUntil == null) return { ok: false, code: "NEEDS_MANUAL_CONFIRMATION", advisory: true };
   const until = new Date(version.validUntil), now = new Date(nowIso);
   if (Number.isNaN(until.getTime())) return { ok: false, code: "INVALID_VALID_UNTIL" };
   if (Number.isNaN(now.getTime())) return { ok: false, code: "INVALID_NOW" };
@@ -176,7 +177,7 @@ function resolveIdempotency(reqs) {
 
 // ===== 付款公式（A1）：區分現金/退款/非現金沖銷；退款上限；逐筆不變量 =====
 function paymentState(due, currency, payments) {
-  const CASH_IN = new Set(["deposit", "installment", "final", "balance"]); // R3-F02：現金收款白名單
+  const CASH_IN = new Set(["deposit", "installment", "final"]); // R3-F02：現金收款白名單（與 OpenAPI PaymentKind enum 對齊，不含 balance）
   let inSum = 0n, refund = 0n, writeoff = 0n, cumIn = 0n, cumRefund = 0n;
   const inById = new Map();      // 原始現金收款 id -> 金額（供退款逐原款引用）
   const refundByRef = new Map(); // refPaymentId -> 累計退款
@@ -212,8 +213,9 @@ function paymentState(due, currency, payments) {
   const received = inSum - refund;
   const dueV = due != null ? toScaled(due, C) : null;
   const outstanding = dueV != null ? dueV - received - writeoff : null;
-  const paidInFull = outstanding != null && outstanding <= 0n; // 與 paid_in_full 對齊，writeoff 不冒充實付
-  return { received, refund, writeoff, outstanding, paidInFull };
+  const paidInFull = outstanding != null && outstanding === 0n; // 恰結清；overpaid(<0) 不標 paidInFull（R3 複核文義）
+  const overpaid = outstanding != null && outstanding < 0n;
+  return { received, refund, writeoff, outstanding, paidInFull, overpaid };
 }
 
 // ===== 工單分段履約上限（A3）=====
@@ -404,7 +406,10 @@ test("[NEG-R3-F04] 報價/冪等：非法 validUntil、now==validUntil、缺 val
   const base = { id: "v", quoteId: "Q", status: "sent" };
   assert.equal(canAccept({ ...base, validUntil: "not-date" }, quote, "2026-12-07T00:00:00Z").code, "INVALID_VALID_UNTIL");
   assert.equal(canAccept({ ...base, validUntil: "2026-12-07T00:00:00Z" }, quote, "2026-12-07T00:00:00Z").code, "EXPIRED"); // now==validUntil
-  assert.equal(canAccept({ ...base, validUntil: null }, quote, "2026-12-07T00:00:00Z").code, "NO_VALID_UNTIL");
+  const noExp = canAccept({ ...base, validUntil: null }, quote, "2026-12-07T00:00:00Z"); // 未設期限→顧問人工確認（非永久、非強制期限）
+  assert.equal(noExp.code, "NEEDS_MANUAL_CONFIRMATION");
+  assert.equal(noExp.advisory, true);
+  assert.throws(() => paymentState("100.00", "TWD", [{ kind: "deposit", direction: "in", amount: "100.0", currency: "TWD" }]), /恰 2 位|精度/); // 非恰 2dp 須拒
   assert.throws(() => resolveIdempotency([{ operation: "accept", resource: "q", idempotencyKey: "k", requestHash: "h" }]), /scope 欄位|principal/);
   assert.throws(() => resolveIdempotency([{ principal: "c", operation: "accept", resource: "q", idempotencyKey: "k" }]), /requestHash/);
 });
@@ -417,7 +422,11 @@ test("[NEG-R3-F05] 機讀 schema：oneOf 擋 itemId:null、金額/數量非零�
   }
   assert.ok(api.components.schemas.Money.properties.amount.not, "Money.amount 須有 not 條款擋全零");
   assert.ok(RR.properties.qtyOrWeight.not, "qtyOrWeight 須有 not 條款擋全零");
-  assert.ok(Array.isArray(api.components.schemas.PaymentCreate.allOf), "PaymentCreate 須以 allOf/if-then 強制 kind↔direction↔ref");
+  const pc = api.components.schemas.PaymentCreate;
+  assert.ok(Array.isArray(pc.allOf), "PaymentCreate 須以 allOf/if-then 強制 kind↔direction↔ref");
+  assert.ok(pc.properties.amount.not, "PaymentCreate.amount 須有 not 條款擋全零");
+  const refundRule = pc.allOf.find(r => r.if && r.if.properties && r.if.properties.kind && r.if.properties.kind.const === "refund");
+  assert.equal(refundRule.then.properties.refPaymentId.minLength, 1, "refund 分支 refPaymentId 須非空 string（不接受 null）");
   const decl = api.components.schemas.OrderLifecycle["x-declaredButOutOfSlice"];
   assert.ok(Array.isArray(decl) && decl.includes("cancel_pending"), "宣稱但未落地狀態須明示排除，不假覆蓋");
 });
