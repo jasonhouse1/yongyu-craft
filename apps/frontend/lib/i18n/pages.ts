@@ -9,11 +9,15 @@ import type { MessageKey } from "./translator";
 export const PAGE_KEYS = Object.freeze({
   about: Object.freeze([
     "nav.brand", "nav.works", "nav.about", "nav.contact",
+    "langEntry.indexOpen", "langEntry.index", "langEntry.close", "langEntry.languageOpen", "langEntry.language",
+    "langEntry.switching", "langEntry.switched", "langEntry.failed", "langEntry.retry",
     "about.title", "about.subtitle", "about.story", "about.storyBody", "about.craftsmanship", "about.craftBody",
     "about.values", "about.value1", "about.value1Body", "about.value2", "about.value2Body", "about.value3", "about.value3Body",
   ] as const satisfies readonly MessageKey[]),
   contact: Object.freeze([
     "nav.brand", "nav.works", "nav.about", "nav.contact",
+    "langEntry.indexOpen", "langEntry.index", "langEntry.close", "langEntry.languageOpen", "langEntry.language",
+    "langEntry.switching", "langEntry.switched", "langEntry.failed", "langEntry.retry",
     "contact.title", "contact.subtitle", "contact.email", "contact.line", "contact.whatsapp", "contact.or", "contact.inquiryBtn",
   ] as const satisfies readonly MessageKey[]),
 });

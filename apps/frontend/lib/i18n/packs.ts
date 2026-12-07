@@ -10,11 +10,17 @@
 import type { PackManifest, PublicationRecord, ReviewerRegistry } from "./manifest";
 
 const ZH_TW_SITE_R1 = "sha256-924a640ded7b7404d4a646f67e4d0aa67742c4da10bfe9a2b0b21600fa62a263";
+/**
+ * zh-TW revision 2（#64 About/Contact 掛載）：相對 r1 只有兩項變動——
+ * (1) 移除 contact.emailValue／lineValue／whatsappValue（逐字搬到 lib/site/contact.ts，非翻譯資料）；
+ * (2) 新增 langEntry.*（語言入口／目錄的 UI 標籤，繁中原文）。其他字句不變。
+ */
+const ZH_TW_SITE_R2 = "sha256-ab7d7258a1da29ef6b588f8a42523652b0428c22bd54779c6da3e6e023713546";
 const EN_SITE_R1 = "sha256-5b2cbcd4af4c411c2cda7c877a3a23e2d9f5ebf1754c20f62f1502306eb23474";
 
 export const PACK_MANIFESTS: Readonly<Record<string, PackManifest>> = Object.freeze({
   "public|zh-TW": Object.freeze({
-    schema: 1, locale: "zh-TW", scope: "public", namespace: "site", revision: 1, contentHash: ZH_TW_SITE_R1, status: "published", access: "anonymous",
+    schema: 1, locale: "zh-TW", scope: "public", namespace: "site", revision: 2, contentHash: ZH_TW_SITE_R2, status: "published", access: "anonymous",
   }),
   "public|en": Object.freeze({
     schema: 1, locale: "en", scope: "public", namespace: "site", revision: 1, contentHash: EN_SITE_R1, status: "draft", access: "anonymous",
@@ -25,6 +31,11 @@ export const PUBLICATION_RECORDS: readonly PublicationRecord[] = Object.freeze([
   Object.freeze({
     kind: "baseline", reviewerId: "site-baseline", at: "2026-12-07T00:00:00.000Z",
     locale: "zh-TW", scope: "public", namespace: "site", revision: 1, contentHash: ZH_TW_SITE_R1, sourceHash: null,
+  }),
+  // r2：站方繁中原文（見 ZH_TW_SITE_R2 說明），隨 PR #64 審查；不涉及任何其他語系核准
+  Object.freeze({
+    kind: "baseline", reviewerId: "site-baseline", at: "2026-12-07T12:00:00.000Z",
+    locale: "zh-TW", scope: "public", namespace: "site", revision: 2, contentHash: ZH_TW_SITE_R2, sourceHash: null,
   }),
 ]);
 

@@ -1,0 +1,7 @@
+.right { display: flex; align-items: center; gap: 1.5rem; }
+
+/* 手機：文字連結收進目錄側欄；導覽列左右邊距縮小避免 320px 溢出 */
+@media (max-width: 640px) {
+  .links { display: none !important; }
+  .nav { padding: 0.75rem 1.25rem !important; }
+}

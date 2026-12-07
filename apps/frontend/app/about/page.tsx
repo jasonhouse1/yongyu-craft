@@ -1,14 +1,15 @@
-import messages from "@/messages/zh.json";
-import Link from "next/link";
 import BackButton from "@/components/ui/BackButton";
+import SiteNav from "@/components/i18n/SiteNav";
+import { getPublicTranslator } from "@/lib/i18n/server/loader";
+import { LOCALE_REGISTRY } from "@/lib/i18n/registry";
 
-export default function AboutPage() {
-  const t = messages;
+export default async function AboutPage() {
+  const { t } = await getPublicTranslator(LOCALE_REGISTRY.defaultLocale);
 
   const values = [
-    { title: t.about.value1, body: t.about.value1Body },
-    { title: t.about.value2, body: t.about.value2Body },
-    { title: t.about.value3, body: t.about.value3Body },
+    { title: t("about.value1"), body: t("about.value1Body") },
+    { title: t("about.value2"), body: t("about.value2Body") },
+    { title: t("about.value3"), body: t("about.value3Body") },
   ];
 
   const sectionLabel: React.CSSProperties = {
@@ -27,24 +28,7 @@ export default function AboutPage() {
 
   return (
     <main style={{ backgroundColor: "#080706", minHeight: "100vh" }}>
-      <nav style={{
-        position: "fixed", top: 0, left: 0, right: 0, zIndex: 50,
-        padding: "1.5rem 3rem", display: "flex", justifyContent: "space-between", alignItems: "center",
-        backgroundColor: "rgba(8,7,6,0.85)", backdropFilter: "blur(12px)",
-        borderBottom: "1px solid rgba(196,154,90,0.08)",
-      }}>
-        <Link href="/" style={{ fontFamily: "var(--font-noto-serif-tc)", fontSize: "1rem", letterSpacing: "0.15em", color: "#C49A5A" }}>
-          {t.nav.brand}
-        </Link>
-        <div style={{ display: "flex", gap: "2.5rem" }}>
-          {[{ href: "/works", label: t.nav.works }, { href: "/about", label: t.nav.about }, { href: "/contact", label: t.nav.contact }].map(item => (
-            <Link key={item.href} href={item.href} className="nav-link-hero"
-              style={{ fontSize: "0.875rem", letterSpacing: "0.15em", color: "#C8C4BE", fontWeight: 300, opacity: item.href === "/about" ? 1 : 0.7 }}>
-              {item.label}
-            </Link>
-          ))}
-        </div>
-      </nav>
+      <SiteNav active="/about" />
 
       {/* Hero */}
       <section style={{ padding: "10rem 3rem 5rem", maxWidth: "720px" }}>
@@ -57,10 +41,10 @@ export default function AboutPage() {
           fontWeight: 300, letterSpacing: "0.08em", color: "#E8ECF0", marginBottom: "1rem",
           borderLeft: "2px solid #C49A5A", paddingLeft: "1.25rem",
         }}>
-          {t.about.title}
+          {t("about.title")}
         </h1>
         <p style={{ fontSize: "1rem", color: "#A8A39D", letterSpacing: "0.08em", fontFamily: "var(--font-noto-serif-tc)", fontWeight: 300 }}>
-          {t.about.subtitle}
+          {t("about.subtitle")}
         </p>
       </section>
 
@@ -76,13 +60,13 @@ export default function AboutPage() {
         >
           {/* Left: brand story */}
           <div>
-            <p style={sectionLabel}>{t.about.story}</p>
+            <p style={sectionLabel}>{t("about.story")}</p>
             <p style={{ fontSize: "0.9375rem", color: "#E8ECF0", lineHeight: 2, letterSpacing: "0.05em", opacity: 0.85, marginBottom: "3rem" }}>
-              {t.about.storyBody}
+              {t("about.storyBody")}
             </p>
-            <p style={sectionLabel}>{t.about.craftsmanship}</p>
+            <p style={sectionLabel}>{t("about.craftsmanship")}</p>
             <p style={{ fontSize: "0.9375rem", color: "#E8ECF0", lineHeight: 2, letterSpacing: "0.05em", opacity: 0.85 }}>
-              {t.about.craftBody}
+              {t("about.craftBody")}
             </p>
           </div>
 
@@ -112,7 +96,7 @@ export default function AboutPage() {
 
       {/* Values */}
       <section style={{ padding: "3rem 3rem 8rem", borderTop: "1px solid rgba(196,154,90,0.08)" }}>
-        <p style={sectionLabel}>{t.about.values}</p>
+        <p style={sectionLabel}>{t("about.values")}</p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "2.5rem" }}>
           {values.map((v, i) => (
             <div key={i} style={{ borderLeft: "2px solid rgba(196,154,90,0.3)", paddingLeft: "1.25rem" }}>

@@ -79,13 +79,21 @@
     "title": "聯絡我們",
     "subtitle": "有任何問題或詢價需求，歡迎透過以下方式與我們聯繫",
     "email": "電子郵件",
-    "emailValue": "yongyucraft@gmail.com",
     "line": "LINE",
-    "lineValue": "@yongyucraft",
     "whatsapp": "WhatsApp",
-    "whatsappValue": "+886 912 345 678",
     "or": "或",
     "inquiryBtn": "填寫詢價單"
+  },
+  "langEntry": {
+    "languageOpen": "切換語言",
+    "language": "語言",
+    "indexOpen": "開啟目錄",
+    "index": "目錄",
+    "close": "關閉",
+    "switching": "正在切換為 {name}",
+    "switched": "已切換為 {name}",
+    "failed": "無法切換為 {name}，仍維持 {current}",
+    "retry": "重試"
   },
   "notFound": {
     "title": "找不到頁面",

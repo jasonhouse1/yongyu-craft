@@ -83,12 +83,13 @@ test("R2-03：zh 副本改一字、manifest 未更新 → FAIL；合法遞增 re
   const edited = structuredClone(zh); edited.nav.works = "作品集";
   await assert.rejects(localAuthority().verify(ZH_M, edited), /雜湊不符/);
   const h = await contentHash(edited);
-  const m2: PackManifest = { ...ZH_M, revision: 2, contentHash: h };
+  const next = ZH_M.revision + 1;
+  const m2: PackManifest = { ...ZH_M, revision: next, contentHash: h };
   await assert.rejects(localAuthority().verify(m2, edited), /受信任發布紀錄/); // 只改 manifest 不夠
-  const rec2: PublicationRecord = { ...PUBLICATION_RECORDS[0], revision: 2, contentHash: h };
+  const rec2: PublicationRecord = { ...PUBLICATION_RECORDS[0], revision: next, contentHash: h };
   const auth2 = createAuthority({ registry: R, reviewers: REVIEWERS, publications: [...PUBLICATION_RECORDS, rec2] });
   const p2 = await auth2.verify(m2, edited);
-  assert.equal(p2.manifest.revision, 2);
+  assert.equal(p2.manifest.revision, next);
 });
 
 test("R2-03：未審 en 不會被自動核准（正式設定下 draft 拒、即使改成 published 也無紀錄）", async () => {
@@ -216,7 +217,7 @@ test("R01 access：只收本 authority 的 public pack；偽造、錯 key、未�
   const zhPack = await auth.verify(ZH_M, zh);
   const sel = auth.selectPack({ "public|zh-TW": zhPack }, "public", "zh-TW");
   assert.equal(sel.private, false);
-  assert.match(sel.cacheKey, /^anonymous\|public\|zh-TW\|site\|r1\|sha256-/);
+  assert.equal(sel.cacheKey, `anonymous|public|zh-TW|site|r${ZH_M.revision}|${ZH_M.contentHash}`);
   assert.throws(() => auth.selectPack({ "public|zh-TW": { ...zhPack } }, "public", "zh-TW"), /偽造/);
   assert.throws(() => auth.selectPack({ "public|zh-TW": JSON.parse(JSON.stringify(zhPack)) }, "public", "zh-TW"), /偽造/);
   assert.throws(() => auth.selectPack({}, "public", "zh-TW"), /不存在/);
