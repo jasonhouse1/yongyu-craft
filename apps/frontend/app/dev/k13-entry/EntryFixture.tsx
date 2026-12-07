@@ -4,7 +4,7 @@ import { useState } from "react";
 import { LanguageEntry, type LocaleOption } from "@/components/i18n/LanguageEntry";
 
 const LABELS = {
-  open: "語言與選單", language: "語言", index: "目錄", close: "關閉", back: "返回",
+  languageOpen: "切換語言", language: "語言", indexOpen: "開啟目錄", index: "目錄", close: "關閉",
   switching: "正在切換為 {name}", switched: "已切換為 {name}", failed: "無法切換為 {name}，仍維持 {current}", retry: "重試",
 };
 const NAV = [
@@ -20,12 +20,12 @@ export function EntryFixture({ options, mode, variant }: { options: LocaleOption
   const [current, setCurrent] = useState(options[0]?.code ?? "zh-TW");
   const [log, setLog] = useState<string[]>([]);
   const dir = options.find((o) => o.code === current)?.dir ?? "ltr";
-  const onSwitch = async (code: string, signal: AbortSignal) => {
-    setLog((l) => [...l, `start ${code}`]);
+  // 兩段式：prepare 只模擬載入（無副作用），回傳的 commit 才套用
+  const prepare = async (code: string, signal: AbortSignal) => {
+    setLog((l) => [...l, `prepare ${code}`]);
     await wait(mode === "slow" ? 1800 : 250, signal);
     if (mode === "fail") throw new Error("fixture: pack 503");
-    setCurrent(code);
-    setLog((l) => [...l, `applied ${code}`]);
+    return () => { setCurrent(code); setLog((l) => [...l, `commit ${code}`]); };
   };
   return (
     <div lang={current} dir={dir} style={{ minHeight: "100vh", background: "#080706", color: "#F0EBE0" }}>
@@ -40,7 +40,7 @@ export function EntryFixture({ options, mode, variant }: { options: LocaleOption
             {NAV.map((n) => <a key={n.href} href={n.href} style={{ color: "#C8C4BE", fontSize: "0.85rem", letterSpacing: "0.15em" }}>{n.label}</a>)}
           </div>
           <LanguageEntry variant={variant} options={options} current={current} labels={LABELS} navItems={NAV}
-            onSwitch={onSwitch} />
+            prepare={prepare} />
         </div>
       </nav>
       <style>{`@media (max-width: 640px) { .k13-fixture-links { display: none !important; } }`}</style>

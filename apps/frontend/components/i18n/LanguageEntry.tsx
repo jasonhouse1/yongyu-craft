@@ -1,18 +1,20 @@
 "use client";
 /**
- * K13 混合 H 語言入口（#63 S2）。
- * - 桌機（>640px）A：不透明單欄 listbox。
- * - 手機（≤640px）B：portal 到 body 的底部面板，第一層兩個入口：目錄／語言。
- * - 後台 operate：工具列尺寸，桌機與手機都用 A 清單。
- * - 關閉狀態只顯示中性 glyph（無固定語言文字、無國旗）；glyph 為可替換 slot。
- * - 只吃「公開 DTO」（code/endonym/dir）；不接觸語言包、manifest 或權限資料（#64 R01）。
- *   可選清單由伺服器依 registry 發布門產生；少於 2 個可選語系時不顯示語言部分。
- * - 所有可見／報讀文字由呼叫端以 labels 傳入（已翻譯），本元件不硬編碼介面文字。
+ * K13 混合 H 語言入口（#63 S2；#64 R2 定向修正，對照 #62 V02）。
+ * - 桌機（>640px）A：語言 glyph → 不透明單欄 listbox（狀態列與重試鈕在 listbox 外）。
+ * - 手機（≤640px）H：第一層保留「兩個獨立入口」——語言 glyph 與「目錄」。兩者開啟同一個 portal 側欄
+ *   （編號目錄 01／02／03 ＋ 語言一節），各自聚焦到自己的段落；頁面原本的文字連結在手機收進目錄。
+ *   只有一個公開語系時：語言入口與語言一節隱藏，目錄保留。
+ * - 後台 operate：工具列尺寸，一律 A 清單，無目錄。
+ * - 關閉狀態只顯示中性 glyph（無固定語言文字、無國旗）；glyph 為可替換 slot（R2 圖示未定稿）。
+ * - 只吃「公開 DTO」（code/endonym/dir），不接觸語言包／manifest／權限資料。
+ * - 所有可見／報讀文字由呼叫端以 labels 傳入（已翻譯）。
+ * - 切換為兩段式：prepare（無副作用）→ 只有最後一次請求才會 commit（見 switch-controller）。
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { SwitchController, type SwitchRunner, type SwitchState } from "./switch-controller";
-import { DefaultGlyph } from "./glyph";
+import { SwitchController, type SwitchPreparer, type SwitchState } from "./switch-controller";
+import { DefaultGlyph, IndexGlyph } from "./glyph";
 import { formatText } from "../../lib/i18n/message";
 import s from "./LanguageEntry.module.css";
 
@@ -29,12 +31,15 @@ export interface NavItem {
 }
 
 export interface LanguageEntryLabels {
-  /** 關閉入口的可及名稱（例：「語言與選單」） */
-  readonly open: string;
+  /** 語言入口的可及名稱（例：「切換語言」） */
+  readonly languageOpen: string;
+  /** 語言段落標題（例：「語言」） */
   readonly language: string;
+  /** 目錄入口的可及名稱（例：「開啟目錄」） */
+  readonly indexOpen: string;
+  /** 目錄標題（例：「目錄」） */
   readonly index: string;
   readonly close: string;
-  readonly back: string;
   /** 可含 {name} */
   readonly switching: string;
   /** 可含 {name} */
@@ -44,21 +49,29 @@ export interface LanguageEntryLabels {
   readonly retry: string;
 }
 
+export interface LinkRenderProps {
+  readonly className: string;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+  readonly "aria-current"?: "page";
+}
+
 export interface LanguageEntryProps {
   readonly variant?: "site" | "operate";
   readonly options: readonly LocaleOption[];
   readonly current: string;
-  readonly onSwitch: SwitchRunner;
+  readonly prepare: SwitchPreparer;
   readonly labels: LanguageEntryLabels;
-  /** 手機 B 的「目錄」內容；未給則手機也只顯示語言 */
+  /** 手機目錄內容（通常＝頁面原本的導覽連結）；未給則無目錄入口 */
   readonly navItems?: readonly NavItem[];
-  /** 可替換的關閉狀態 glyph（R2 圖示定稿前用預設中性 glyph） */
+  /** 可替換的語言 glyph（R2 圖示定稿前用預設中性 glyph） */
   readonly glyph?: ReactNode;
-  readonly mobileQuery?: string;
+  readonly indexGlyph?: ReactNode;
   /** 自訂連結元件（例：next/link）；預設 <a> */
-  readonly renderLink?: (item: NavItem, props: { className: string; onClick: () => void }) => ReactNode;
+  readonly renderLink?: (item: NavItem, props: LinkRenderProps) => ReactNode;
 }
 
+/** 與 CSS 的 640px 斷點一致 */
 const MOBILE_QUERY = "(max-width: 640px)";
 
 function useMediaQuery(query: string): boolean {
@@ -72,20 +85,24 @@ function useMediaQuery(query: string): boolean {
 }
 
 const findName = (options: readonly LocaleOption[], code: string | null) => options.find((o) => o.code === code)?.endonym ?? code ?? "";
+const visible = (el: HTMLElement | null) => !!el && el.getClientRects().length > 0;
+const CloseIcon = () => (<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M1 1l12 12M13 1L1 13" /></svg>);
+
+type Surface = null | { kind: "panel" } | { kind: "drawer"; from: "lang" | "menu" };
 
 export function LanguageEntry(props: LanguageEntryProps) {
-  const { variant = "site", options, current, onSwitch, labels, navItems, glyph, mobileQuery = MOBILE_QUERY, renderLink } = props;
-  const isMobile = useMediaQuery(mobileQuery);
-  const sheetMode = variant === "site" && isMobile;
+  const { variant = "site", options, current, prepare, labels, navItems, glyph, indexGlyph, renderLink } = props;
+  const isMobile = useMediaQuery(MOBILE_QUERY);
   const hasLanguages = options.length >= 2;
-  const hasIndex = sheetMode && !!navItems?.length;
+  const hasIndex = variant === "site" && !!navItems?.length;
 
   const allowedKey = options.map((o) => o.code).join("|");
-  const runRef = useRef(onSwitch);
-  useEffect(() => { runRef.current = onSwitch; }, [onSwitch]);
+  const prepareRef = useRef(prepare);
+  useEffect(() => { prepareRef.current = prepare; }, [prepare]);
+  // 只依可選清單重建；current 變動用 sync 同步（重建會把進行中的成功切換誤判為取消）
+  const initialCurrent = useRef(current);
   const controller = useMemo(
-    () => new SwitchController(current, (c, sig) => runRef.current(c, sig), new Set(allowedKey ? allowedKey.split("|") : [current])),
-    // 只依可選清單重建；current 變動用 sync 同步（重建會把進行中的成功切換誤判為取消）
+    () => new SwitchController(initialCurrent.current, (c, sig) => prepareRef.current(c, sig), new Set(allowedKey ? allowedKey.split("|") : [initialCurrent.current])),
     [allowedKey],
   );
   useEffect(() => () => controller.dispose(), [controller]);
@@ -96,49 +113,71 @@ export function LanguageEntry(props: LanguageEntryProps) {
     () => controller.snapshot,
   );
 
-  const [open, setOpen] = useState(false);
-  const [view, setView] = useState<"root" | "index" | "language">("root");
+  const [surface, setSurface] = useState<Surface>(null);
+  const [focusCode, setFocusCode] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const langRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<"lang" | "menu">("lang");
   const uid = useId();
   const listId = `${uid}-list`;
-  const titleId = `${uid}-title`;
+  const langHeadId = `${uid}-lang`;
+  const indexHeadId = `${uid}-index`;
+  const drawerId = `${uid}-drawer`;
 
+  // 焦點歸還在「關閉已 commit、inert 已移除」之後才做（不能用 rAF：非離散事件觸發的關閉，rAF 可能早於 commit，
+  // 此時入口仍在 inert 內，focus() 會靜默失敗）。優先原本開啟的入口，不可見則改另一個。
+  const returnFocusRef = useRef(false);
   const close = useCallback((returnFocus = true) => {
-    controller.cancel();
-    setOpen(false);
-    setView("root");
-    if (returnFocus) requestAnimationFrame(() => triggerRef.current?.focus());
+    controller.cancel(); // 任何方式離開（Esc、關閉鈕、點外部、跨斷點）都取消待決切換
+    returnFocusRef.current = returnFocus;
+    setSurface(null);
+    setFocusCode(null);
   }, [controller]);
 
-  // 斷點切換時收起（避免 A/B 兩種表面同時存在）
-  useEffect(() => { if (open) close(false); }, [sheetMode]);
+  const openFrom = (from: "lang" | "menu") => {
+    openerRef.current = from;
+    if (variant === "operate" || (from === "lang" && !isMobile)) setSurface({ kind: "panel" });
+    else setSurface({ kind: "drawer", from });
+  };
+
+  // 開啟中跨越斷點：收起並把焦點還給仍可見的入口
+  const lastMobile = useRef(isMobile);
+  useEffect(() => {
+    if (lastMobile.current !== isMobile && surface) close(true);
+    lastMobile.current = isMobile;
+  }, [isMobile, surface, close]);
 
   // A：點外部關閉
   useEffect(() => {
-    if (!open || sheetMode) return;
+    if (surface?.kind !== "panel") return;
     const onDown = (e: PointerEvent) => { if (!rootRef.current?.contains(e.target as Node)) close(false); };
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
-  }, [open, sheetMode, close]);
+  }, [surface, close]);
 
-  // 開啟 A 時把焦點放在目前語系（roving tabindex）
+  // 開啟後的初始焦點
   useEffect(() => {
-    if (!open || sheetMode) return;
-    const sel = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]') ?? listRef.current?.querySelector<HTMLElement>('[role="option"]');
-    sel?.focus();
-  }, [open, sheetMode]);
+    if (!surface) return;
+    const scope = surface.kind === "panel" ? panelRef.current : drawerRef.current;
+    if (!scope) return;
+    const cur = scope.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') ?? scope.querySelector<HTMLElement>('[role="option"]');
+    const target = surface.kind === "drawer" && surface.from === "menu" ? scope.querySelector<HTMLElement>("[data-le-index] a") ?? cur : cur;
+    (target ?? scope.querySelector<HTMLElement>("button, a"))?.focus();
+  }, [surface, mounted]);
 
-  // B：modal——其他節點 inert、鎖捲動、焦點進入面板
+  // H 側欄：modal——其他節點 inert、鎖捲動（live region 不受影響）
   useEffect(() => {
-    if (!open || !sheetMode) return;
-    const host = sheetRef.current?.parentElement; // portal 容器
+    if (surface?.kind !== "drawer") return;
+    const host = drawerRef.current?.closest("[data-le-host]");
     const touched: Element[] = [];
     for (const el of Array.from(document.body.children)) {
-      if (el === host || el.hasAttribute("inert")) continue;
+      if (el === host || el.hasAttribute("data-le-live") || el.hasAttribute("inert")) continue;
       el.setAttribute("inert", "");
       touched.push(el);
     }
@@ -149,15 +188,15 @@ export function LanguageEntry(props: LanguageEntryProps) {
       for (const el of touched) el.removeAttribute("inert");
       html.style.overflow = prevOverflow;
     };
-  }, [open, sheetMode]);
+  }, [surface, mounted]);
 
   useEffect(() => {
-    if (!open || !sheetMode) return;
-    const target = view === "language"
-      ? sheetRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')
-      : sheetRef.current?.querySelector<HTMLElement>("[data-le-first]");
-    (target ?? sheetRef.current?.querySelector<HTMLElement>("button, a"))?.focus();
-  }, [open, sheetMode, view]);
+    if (surface || !returnFocusRef.current) return;
+    returnFocusRef.current = false;
+    const first = openerRef.current === "menu" ? menuRef.current : langRef.current;
+    const second = openerRef.current === "menu" ? langRef.current : menuRef.current;
+    (visible(first) ? first : visible(second) ? second : null)?.focus();
+  }, [surface]);
 
   const choose = useCallback(async (code: string) => {
     const name = findName(options, code);
@@ -189,25 +228,23 @@ export function LanguageEntry(props: LanguageEntryProps) {
         if (code) void choose(code);
         return;
       }
-      case "Escape":
-        e.preventDefault();
-        e.stopPropagation();
-        if (sheetMode) setView("root"); else close(true);
-        return;
-      case "Tab":
-        if (!sheetMode) close(false);
-        return;
     }
   };
 
-  const onSheetKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      if (view !== "root") setView("root"); else close(true);
-      return;
+  const onPanelKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    if (e.key === "Tab") {
+      // Tab 離開面板＝關閉（焦點自然往下一個元素）；面板內有重試鈕時讓 Tab 先走到它
+      const focusables = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button, [tabindex="0"]'));
+      const last = focusables[focusables.length - 1];
+      if ((!e.shiftKey && document.activeElement === last) || (e.shiftKey && document.activeElement === focusables[0])) close(false);
     }
+  };
+
+  const onDrawerKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") { e.preventDefault(); close(true); return; }
     if (e.key !== "Tab") return;
-    const f = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button, a[href], [tabindex="0"]')).filter((el) => !el.hasAttribute("disabled"));
+    const f = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('a[href], button, [tabindex="0"]')).filter((el) => !el.hasAttribute("disabled"));
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -216,118 +253,104 @@ export function LanguageEntry(props: LanguageEntryProps) {
 
   if (!hasLanguages && !hasIndex) return null;
 
-  const list = (
-    <ul
-      ref={listRef}
-      id={listId}
-      role="listbox"
-      aria-label={labels.language}
-      aria-busy={state.status === "pending" || undefined}
-      className={s.panel}
-      onKeyDown={onListKey}
-    >
+  const rovingCode = focusCode && options.some((o) => o.code === focusCode) ? focusCode : state.current;
+  const list = (labelledBy: string) => (
+    <ul id={listId} role="listbox" aria-labelledby={labelledBy} aria-busy={state.status === "pending" || undefined} className={s.list} onKeyDown={onListKey}>
       {options.map((o) => {
         const selected = o.code === state.current;
         return (
-          <li
-            key={o.code}
-            role="option"
-            aria-selected={selected}
-            tabIndex={selected ? 0 : -1}
-            data-code={o.code}
-            lang={o.code}
-            className={s.option}
-            onClick={() => void choose(o.code)}
-          >
+          <li key={o.code} role="option" aria-selected={selected} tabIndex={o.code === rovingCode ? 0 : -1} data-code={o.code} lang={o.code}
+            className={s.option} onClick={() => void choose(o.code)} onFocus={() => setFocusCode(o.code)}>
             <span className={s.mark} aria-hidden="true">{selected ? "✓" : ""}</span>
             <span className={s.endonym} dir={o.dir}>{o.endonym}</span>
             {state.pending === o.code && <span className={s.busy} aria-hidden="true">…</span>}
           </li>
         );
       })}
-      {state.status === "failed" && (
-        <li role="presentation" className={s.status}>
-          <span>{formatText(labels.failed, { name: findName(options, state.failed), current: findName(options, state.current) })}</span>
-          <button type="button" className={s.retry} onClick={() => state.failed && void choose(state.failed)}>{labels.retry}</button>
-        </li>
-      )}
     </ul>
   );
+  // 狀態列在 listbox 之外（listbox 只能含 option）
+  const status = state.status === "failed" ? (
+    <div className={s.status}>
+      <span>{formatText(labels.failed, { name: findName(options, state.failed), current: findName(options, state.current) })}</span>
+      <button type="button" className={s.retry} onClick={() => state.failed && void choose(state.failed)}>{labels.retry}</button>
+    </div>
+  ) : null;
 
-  const live = <p className={s.srOnly} role="status" aria-live="polite">{announce}</p>;
-
-  const sheet = open && sheetMode && typeof document !== "undefined" && createPortal(
-    <div>
+  const drawer = surface?.kind === "drawer" && mounted && createPortal(
+    <div data-le-host="">
       <div className={s.scrim} onClick={() => close(true)} onWheel={(e) => e.preventDefault()} aria-hidden="true" />
-      <div ref={sheetRef} className={s.sheet} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onSheetKey}>
-        <div className={s.sheetHead}>
-          {view === "root" ? (
-            <h2 id={titleId} className={s.sheetTitle}>{labels.open}</h2>
-          ) : (
-            <button type="button" className={s.close} aria-label={labels.back} onClick={() => setView("root")}>
-              <span aria-hidden="true">‹</span>
-            </button>
-          )}
-          {view !== "root" && <h2 id={titleId} className={s.sheetTitle}>{view === "index" ? labels.index : labels.language}</h2>}
-          <button type="button" className={s.close} aria-label={labels.close} onClick={() => close(true)}>
-            <span aria-hidden="true">×</span>
-          </button>
+      <div ref={drawerRef} id={drawerId} className={s.drawer} role="dialog" aria-modal="true" aria-labelledby={hasIndex ? indexHeadId : langHeadId} onKeyDown={onDrawerKey} data-lenis-prevent="">
+        <div className={s.drawerHead}>
+          <p id={hasIndex ? indexHeadId : undefined} className={s.eyebrow}>{hasIndex ? labels.index : ""}</p>
+          <button type="button" className={s.close} aria-label={labels.close} onClick={() => close(true)}><CloseIcon /></button>
         </div>
-        <div className={s.sheetBody}>
-          {view === "root" && (
-            <ul className={s.entries}>
-              {hasIndex && (
-                <li><button type="button" data-le-first className={s.entry} onClick={() => setView("index")}>{labels.index}</button></li>
-              )}
-              {hasLanguages && (
-                <li>
-                  <button type="button" {...(!hasIndex ? { "data-le-first": "" } : {})} className={s.entry} onClick={() => setView("language")}>
-                    <span>{labels.language}</span>
-                    <span className={s.entryValue} lang={state.current} dir={options.find((o) => o.code === state.current)?.dir}>{findName(options, state.current)}</span>
-                  </button>
-                </li>
-              )}
-            </ul>
-          )}
-          {view === "index" && navItems && (
-            <ul className={s.entries}>
-              {navItems.map((item, i) => {
-                const p = { className: s.navLink, onClick: () => close(false) };
-                return (
-                  <li key={item.href}>
-                    {renderLink ? renderLink(item, p) : (
-                      <a href={item.href} aria-current={item.current ? "page" : undefined} {...(i === 0 ? { "data-le-first": "" } : {})} {...p}>{item.label}</a>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {view === "language" && list}
-        </div>
-        {live}
+        {hasIndex && (
+          <ol className={s.index} data-le-index="">
+            {navItems!.map((item, i) => {
+              const children = (<><span className={s.num} aria-hidden="true">{String(i + 1).padStart(2, "0")}</span><span>{item.label}</span></>);
+              const p: LinkRenderProps = { className: s.indexLink, onClick: () => close(false), children, ...(item.current ? { "aria-current": "page" as const } : {}) };
+              return <li key={item.href}>{renderLink ? renderLink(item, p) : <a href={item.href} {...p} />}</li>;
+            })}
+          </ol>
+        )}
+        {hasLanguages && (
+          <section className={s.langSection} aria-labelledby={langHeadId}>
+            <p id={langHeadId} className={s.eyebrow}>{glyph ?? <DefaultGlyph className={s.glyph} />}<span>{labels.language}</span></p>
+            {status}
+            {list(langHeadId)}
+          </section>
+        )}
       </div>
     </div>,
     document.body,
   );
 
+  // live region：常駐、portal 到 body、不會被 inert，開關面板不會遺失播報
+  const live = mounted && createPortal(
+    <div data-le-live="" className={s.srOnly} role="status" aria-live="polite">{announce}</div>,
+    document.body,
+  );
+
   return (
     <div ref={rootRef} className={`${s.root} ${variant === "operate" ? s.operate : ""}`} data-le-variant={variant}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={s.trigger}
-        aria-label={labels.open}
-        aria-haspopup={sheetMode ? "dialog" : "listbox"}
-        aria-expanded={open}
-        aria-controls={open && !sheetMode ? listId : undefined}
-        onClick={() => (open ? close(true) : setOpen(true))}
-      >
-        {glyph ?? <DefaultGlyph className={s.glyph} />}
-      </button>
-      {open && !sheetMode && list}
-      {!sheetMode || !open ? live : null}
-      {sheet || null}
+      {hasLanguages && (
+        <button
+          ref={langRef}
+          type="button"
+          className={s.trigger}
+          aria-label={labels.languageOpen}
+          aria-haspopup={variant === "site" && isMobile ? "dialog" : "listbox"}
+          aria-expanded={!!surface && openerRef.current === "lang"}
+          aria-controls={surface?.kind === "panel" ? listId : surface?.kind === "drawer" ? drawerId : undefined}
+          onClick={() => (surface ? close(true) : openFrom("lang"))}
+        >
+          {glyph ?? <DefaultGlyph className={s.glyph} />}
+        </button>
+      )}
+      {hasIndex && (
+        <button
+          ref={menuRef}
+          type="button"
+          className={`${s.trigger} ${s.indexTrigger}`}
+          aria-label={labels.indexOpen}
+          aria-haspopup="dialog"
+          aria-expanded={!!surface && openerRef.current === "menu"}
+          aria-controls={surface?.kind === "drawer" ? drawerId : undefined}
+          onClick={() => (surface ? close(true) : openFrom("menu"))}
+        >
+          {indexGlyph ?? <IndexGlyph className={s.glyph} />}
+        </button>
+      )}
+      {surface?.kind === "panel" && (
+        <div ref={panelRef} className={s.panel} onKeyDown={onPanelKey}>
+          <p id={langHeadId} className={s.srOnly}>{labels.language}</p>
+          {list(langHeadId)}
+          {status}
+        </div>
+      )}
+      {drawer || null}
+      {live || null}
     </div>
   );
 }

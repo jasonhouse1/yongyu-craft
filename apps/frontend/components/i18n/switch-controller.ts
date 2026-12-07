@@ -3,7 +3,10 @@
  * - 最後一次點擊為準：新請求會中止前一個（AbortController），舊結果一律丟棄。
  * - 關閉入口＝取消待決切換（cancel），不套用。
  * - 失敗保留舊語言，記錄 failed 供重試；不默默套用部分結果。
- * - 切換本身由呼叫端提供的 run(code, signal) 執行（載入已核准公開 DTO、套用），本模組不碰語言包。
+ * - 兩段式（#64 R2 S2 提醒）：呼叫端的 prepare(code, signal) 只「準備」（載入、驗證，不得有對外副作用），
+ *   回傳 commit 函式；只有在該請求仍是最後一次、未被中止時，才同步呼叫 commit 套用。
+ *   舊請求即使 prepare 忽略 signal、晚到完成，其 commit 也不會被呼叫。
+ * - 本模組不碰語言包。
  */
 
 export type SwitchStatus = "idle" | "pending" | "failed";
@@ -16,7 +19,8 @@ export interface SwitchState {
   readonly status: SwitchStatus;
 }
 
-export type SwitchRunner = (code: string, signal: AbortSignal) => Promise<void>;
+/** 準備切換；不得有對外副作用。回傳的 commit 只在仍是最後一次請求時才會被呼叫一次 */
+export type SwitchPreparer = (code: string, signal: AbortSignal) => Promise<() => void>;
 
 export class SwitchController {
   private state: SwitchState;
@@ -24,11 +28,11 @@ export class SwitchController {
   private seq = 0;
   private readonly listeners = new Set<(s: SwitchState) => void>();
 
-  private readonly run: SwitchRunner;
+  private readonly prepare: SwitchPreparer;
   private readonly allowed: ReadonlySet<string>;
 
-  constructor(current: string, run: SwitchRunner, allowed: ReadonlySet<string>) {
-    this.run = run;
+  constructor(current: string, prepare: SwitchPreparer, allowed: ReadonlySet<string>) {
+    this.prepare = prepare;
     this.allowed = allowed;
     if (!allowed.has(current)) throw new Error(`目前語系不在可選清單：${current}`);
     this.state = Object.freeze({ current, pending: null, failed: null, status: "idle" });
@@ -62,16 +66,25 @@ export class SwitchController {
       return "cancelled";
     }
     this.set({ pending: code, failed: null, status: "pending" });
-    try {
-      await this.run(code, ctrl.signal);
-    } catch (err) {
-      if (id !== this.seq || ctrl.signal.aborted) return "cancelled";
+    const fail = (): SwitchOutcome => {
       this.inflight = null;
       this.set({ pending: null, failed: code, status: "failed" });
-      void err;
       return "failed";
+    };
+    let commit: unknown;
+    try {
+      commit = await this.prepare(code, ctrl.signal);
+    } catch {
+      if (id !== this.seq || ctrl.signal.aborted) return "cancelled";
+      return fail();
     }
-    if (id !== this.seq || ctrl.signal.aborted) return "cancelled";
+    if (id !== this.seq || ctrl.signal.aborted) return "cancelled"; // 舊請求：絕不呼叫 commit
+    if (typeof commit !== "function") return fail();
+    try {
+      commit(); // 同步套用；此刻仍是最後一次請求
+    } catch {
+      return fail();
+    }
     this.inflight = null;
     this.set({ current: code, pending: null, failed: null, status: "idle" });
     return "applied";

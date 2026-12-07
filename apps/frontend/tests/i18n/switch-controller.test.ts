@@ -1,18 +1,19 @@
 // K13 S2 切換狀態機測試：node --import ./tests/i18n/register.mjs --test tests/i18n/switch-controller.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SwitchController, type SwitchRunner } from "../../components/i18n/switch-controller";
+import { SwitchController, type SwitchPreparer } from "../../components/i18n/switch-controller";
 
 const ALLOWED = new Set(["zh-TW", "en", "ja-JP"]);
 
-/** 可手動決定成敗的 runner；尊重 AbortSignal */
-function deferredRunner() {
+/** 可手動決定成敗的 preparer；commits 記錄實際被套用的語系。ignoreAbort 模擬不理會 signal 的呼叫端 */
+function deferredRunner(ignoreAbort = false) {
   const calls: { code: string; resolve: () => void; reject: (e: Error) => void; signal: AbortSignal }[] = [];
-  const run: SwitchRunner = (code, signal) => new Promise<void>((resolve, reject) => {
-    calls.push({ code, resolve, reject, signal });
-    signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+  const commits: string[] = [];
+  const run: SwitchPreparer = (code, signal) => new Promise<() => void>((resolve, reject) => {
+    calls.push({ code, resolve: () => resolve(() => { commits.push(code); }), reject, signal });
+    if (!ignoreAbort) signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
   });
-  return { run, calls };
+  return { run, calls, commits };
 }
 
 test("成功切換：pending → applied，current 更新", async () => {
@@ -99,4 +100,32 @@ test("sync：外部確定語系時同步；待決中不覆寫；runner 內先同
   assert.equal(await p, "applied");
   assert.equal(c.snapshot.current, "ja-JP");
   assert.throws(() => c.sync("ar"), /不可選語系/);
+});
+
+test("兩段式：忽略 abort 的舊請求晚到完成，其 commit 絕不被呼叫（只套用最後一次）", async () => {
+  const { run, calls, commits } = deferredRunner(true);
+  const c = new SwitchController("zh-TW", run, ALLOWED);
+  const p1 = c.choose("en");
+  const p2 = c.choose("ja-JP");
+  calls[1].resolve();
+  assert.equal(await p2, "applied");
+  calls[0].resolve(); // 舊請求晚到
+  assert.equal(await p1, "cancelled");
+  assert.deepEqual(commits, ["ja-JP"]);
+  assert.equal(c.snapshot.current, "ja-JP");
+});
+
+test("兩段式：關閉後才完成的 prepare 不會套用；commit 拋錯＝失敗保留舊語言", async () => {
+  const { run, calls, commits } = deferredRunner(true);
+  const c = new SwitchController("zh-TW", run, ALLOWED);
+  const p = c.choose("en");
+  c.cancel();
+  calls[0].resolve();
+  assert.equal(await p, "cancelled");
+  assert.deepEqual(commits, []);
+  const bad = new SwitchController("zh-TW", async () => () => { throw new Error("apply failed"); }, ALLOWED);
+  assert.equal(await bad.choose("en"), "failed");
+  assert.equal(bad.snapshot.current, "zh-TW");
+  const notFn = new SwitchController("zh-TW", (async () => undefined) as unknown as SwitchPreparer, ALLOWED);
+  assert.equal(await notFn.choose("en"), "failed");
 });
