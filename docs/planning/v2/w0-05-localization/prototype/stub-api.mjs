@@ -5,6 +5,10 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 
 const PORT = Number(process.argv[2] || 3907);
+const HOST = "127.0.0.1"; // V06：只綁 loopback，不對區網開放
+// V06：CORS 只允許本機預覽前端（預設 :3911）；其他來源不回 Allow-Origin
+const ALLOWED = new Set((process.env.PROTO_ORIGINS || "http://localhost:3911,http://127.0.0.1:3911").split(","));
+const PROTO_FILES = new Set(["language-entry.proto.js", "checks.proto.js"]);
 const now = "2026-12-07T00:00:00.000Z";
 const base = { descriptionZh: "", materials: ["18K 金"], techniques: ["手工鍛造", "鑲嵌"], priceType: "inquiry", currency: "TWD",
   isAvailable: true, isCustomizable: true, images: [], createdAt: now, updatedAt: now, status: "published" };
@@ -22,19 +26,34 @@ const works = [
   { ...base, id: "w-shuidi", slug: "shuidi", titleZh: "水滴耳環", categoryId: "earring", isFeatured: false, coverImage: "", descriptionZh: "（原型樣例）" },
 ];
 
+const cors = (res) => (res.origin && ALLOWED.has(res.origin)
+  ? { "Access-Control-Allow-Origin": res.origin, "Vary": "Origin", "Access-Control-Allow-Headers": "content-type, x-admin-key", "Access-Control-Allow-Methods": "GET, OPTIONS" }
+  : { "Vary": "Origin" });
 const json = (res, code, body) => {
-  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "content-type, x-admin-key", "Access-Control-Allow-Methods": "GET, OPTIONS" });
+  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors(res) });
   res.end(JSON.stringify(body));
 };
+const PACK_LOCALES = new Set(["zh-TW","zh-CN","zh-HK","ja-JP","ko-KR","vi-VN","ms-MY","en","fr","de","ar"]);
 
 createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const p = url.pathname;
+  res.origin = req.headers.origin || null; // 每個回應各自記錄，避免延遲回應拿到別人的 Origin
   if (req.method === "OPTIONS") return json(res, 204, {});
-  if (p === "/proto/language-entry.proto.js") { // 只供本機注入原型；同目錄檔案
-    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
-    return res.end(readFileSync(new URL("./language-entry.proto.js", import.meta.url)));
+  const f = p.match(/^\/proto\/([\w.-]+\.js)$/);
+  if (f && PROTO_FILES.has(f[1])) { // 只供本機注入原型；白名單內的同目錄檔案
+    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", ...cors(res) });
+    return res.end(readFileSync(new URL(`./${f[1]}`, import.meta.url)));
+  }
+  const pk = p.match(/^\/proto\/pack\/([\w-]+)$/);
+  if (pk) { // V04：語言包 manifest mock；mode=ok|slow|fail
+    const mode = url.searchParams.get("mode") || "ok";
+    const send = () => {
+      if (mode === "fail") return json(res, 503, { error: "pack unavailable (mock)" });
+      if (!PACK_LOCALES.has(pk[1])) return json(res, 404, { error: "unpublished locale" });
+      return json(res, 200, { locale: pk[1], scope: "public", version: 3, hash: `sha256-mock-${pk[1]}`, status: "published" });
+    };
+    return setTimeout(send, mode === "slow" ? 1800 : 120);
   }
   if (req.method !== "GET") return json(res, 405, { error: "prototype stub is read-only" });
   const list = (items) => ({ items, total: items.length, page: 1, limit: Number(url.searchParams.get("limit") || 20) });
@@ -53,4 +72,4 @@ createServer((req, res) => {
   }
   if (p.startsWith("/api/campaigns")) return json(res, 200, { items: [] });
   return json(res, 404, { error: "not in prototype stub" });
-}).listen(PORT, () => console.log(`prototype stub API on :${PORT}`));
+}).listen(PORT, HOST, () => console.log(`prototype stub API on http://${HOST}:${PORT} (CORS: ${[...ALLOWED].join(" ")})`));
