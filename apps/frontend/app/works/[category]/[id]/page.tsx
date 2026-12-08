@@ -1,5 +1,6 @@
 import { getWork } from "@/lib/api";
 import { categoryLabel } from "@/lib/categories";
+import { buildWorkMetadata } from "@/lib/workMetadata";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,6 +11,21 @@ import WorkHeroVideo from "@/components/ui/WorkHeroVideo";
 import WorkGallery from "@/components/ui/WorkGallery";
 import { heroVideoFor } from "@/lib/heroVideos";
 import { workImageFor } from "@/lib/standInImages";
+import type { Metadata } from "next";
+
+// 每件作品獨立的 SEO／分享預覽：標題、描述、canonical 與 OG/Twitter 卡片。
+// 沒有這個時，每個作品頁都沿用全站通用的標題與預覽圖，分享到 LINE/IG 看不出是哪一件。
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ category: string; id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  // canonical 與分享圖規則集中在 buildWorkMetadata（純函式、可隔離測試）：
+  // 一律以查到的 work.categoryId/work.id 生成 canonical，不信任請求端 params。
+  const work = await getWork(id).catch(() => null);
+  return buildWorkMetadata(work);
+}
 
 export default async function WorkDetailPage({
   params,
