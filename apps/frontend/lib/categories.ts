@@ -19,3 +19,8 @@ export function categoryLabel(id: string): string {
   if (!id) return id;
   return CATEGORY_LABELS[id.toLowerCase()] ?? id;
 }
+
+// 後台下拉用：已知分類的 { id, label } 選項（英文 id ⇄ 中文顯示）。
+export const CATEGORY_OPTIONS: { id: string; label: string }[] = Object.entries(
+  CATEGORY_LABELS,
+).map(([id, label]) => ({ id, label }));

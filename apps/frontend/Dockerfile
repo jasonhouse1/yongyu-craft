@@ -42,4 +42,7 @@ COPY --from=builder /app/apps/frontend/messages ./messages
 COPY --from=builder /app/apps/frontend/lib/server/media/decoder.mjs ./lib/server/media/decoder.mjs
 
 EXPOSE 3000
-CMD ["node_modules/.bin/next", "start"]
+# Ensure the media upload directory exists inside the mounted Volume before starting.
+# The storage adapter never creates it; a freshly mounted Volume has no media/ subdir,
+# so uploads would fail with 503 until the directory exists. mkdir -p is idempotent.
+CMD ["sh", "-c", "mkdir -p \"${MEDIA_STORAGE_DIR:-/data/media}\" && exec node_modules/.bin/next start"]

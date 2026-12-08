@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 export default function AdminLayout({
   children,
@@ -9,6 +9,13 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+
+  // 作品檔案室自帶完整側欄 shell（.yy-studio），不套用這層頂部導覽。
+  if (pathname === "/admin/works") {
+    return <>{children}</>;
+  }
+
   return (
     <div
       style={{

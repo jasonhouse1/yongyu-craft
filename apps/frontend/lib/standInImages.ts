@@ -15,6 +15,17 @@ const STAND_IN_BY_TITLE: Record<string, string> = {
   水滴耳環: "/images/works/shuidi-earring.png",
 };
 
+/** 所有已知概念暫用圖路徑集合，用來判斷某個 URL 是否為 AI 示意圖。 */
+const STAND_IN_PATHS = new Set<string>(Object.values(STAND_IN_BY_TITLE));
+
+/**
+ * 判斷某個圖片 URL 是否為已知的 AI 概念示意圖。
+ * 用於 SEO/分享：即使 coverImage 有值，若它其實是示意圖路徑，也不得當成實拍照輸出。
+ */
+export function isConceptStandIn(url: string | null | undefined): boolean {
+  return !!url && STAND_IN_PATHS.has(url);
+}
+
 /** 作品沒有真實封面時回傳概念暫用圖路徑；沒有對應則回傳 ""（續用原佔位）。 */
 export function standInImageFor(work: { titleZh: string }): string {
   return STAND_IN_BY_TITLE[work.titleZh] ?? "";
