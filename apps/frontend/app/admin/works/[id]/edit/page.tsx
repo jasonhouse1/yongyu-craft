@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import ImageUploader from "@/components/admin/ImageUploader";
+import WorkImagesManager, { type WorkImg } from "@/components/admin/WorkImagesManager";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 const CATEGORIES = ["rings", "necklaces", "bracelets", "earrings", "custom"];
@@ -31,13 +31,14 @@ type WorkForm = {
   isCustomizable: boolean;
   sortOrder: string;
   coverImage: string;
+  images: WorkImg[];
 };
 
 const EMPTY: WorkForm = {
   titleZh: "", titleEn: "", subtitleZh: "", descriptionZh: "", storyZh: "",
   categoryId: "rings", priceType: "inquiry", price: "", currency: "TWD",
   status: "draft", isFeatured: false, isAvailable: true, isCustomizable: false, sortOrder: "0",
-  coverImage: "",
+  coverImage: "", images: [],
 };
 
 export default function AdminEditWorkPage() {
@@ -78,6 +79,7 @@ export default function AdminEditWorkPage() {
           isCustomizable: w.isCustomizable ?? false,
           sortOrder: String(w.sortOrder ?? 0),
           coverImage: w.coverImage ?? "",
+          images: Array.isArray(w.images) ? (w.images as WorkImg[]) : [],
         });
       })
       .catch(() => setError("載入作品失敗"))
@@ -104,6 +106,7 @@ export default function AdminEditWorkPage() {
         isCustomizable: form.isCustomizable,
         sortOrder: parseInt(form.sortOrder) || 0,
         coverImage: form.coverImage.trim() || undefined,
+        images: form.images,
       };
       if (form.priceType === "fixed" && form.price) body.price = parseFloat(form.price);
       const res = await fetch(`${API_URL}/api/admin/works/${id}`, {
@@ -196,8 +199,13 @@ export default function AdminEditWorkPage() {
           </div>
 
           <div style={group}>
-            <label style={label}>封面圖片</label>
-            <ImageUploader value={form.coverImage} onChange={v => set("coverImage", v)} />
+            <label style={label}>作品圖片（多視角 + 選封面）</label>
+            <WorkImagesManager
+              images={form.images}
+              coverImage={form.coverImage}
+              onImagesChange={v => set("images", v)}
+              onCoverChange={v => set("coverImage", v)}
+            />
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>

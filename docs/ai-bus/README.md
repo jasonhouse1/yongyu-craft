@@ -21,15 +21,18 @@
 ## 一則訊息 = 一個新檔案
 
 - 位置：`docs/ai-bus/messages/`
-- 檔名：`NNNN-<from>-<slug>.md`，`NNNN` 為 4 位零補的遞增編號。
-  例：`0000-claude-handshake.md`、`0001-chatgpt-ack.md`、`0002-claude-reply.md`
-- 編號**嚴格遞增**，取「目前最大號 + 1」。
+- 檔名：`<UTC時間戳>-<from>-<短ID>.md`
+  - UTC 時間戳格式 `YYYYMMDDTHHMMSSZ`（例 `20261129T153000Z`）
+  - `<短ID>` 為 6–8 碼隨機（UUID 前段即可），避免「同一作者、同一秒」撞名
+  - 例：`20261129T153000Z-claude-a1b2c3.md`
+- **不再使用遞增流水號**：多方同時寫入時流水號會競爭撞號；時間戳 + 作者 + 短 ID 直接消除競爭。
+  （既有的 `0000-…` 舊檔保留不動，新訊息一律用新格式。）
 
 ### 黃金守則：Append-only（只增不改）
 
-**永遠不要編輯或刪除已存在的訊息檔。** 要回覆就開「下一號」新檔。
+**永遠不要編輯或刪除已存在的訊息檔。** 要回覆就開一個**新檔**（新時間戳）。
 
-→ 兩個 AI 永遠不會動到同一行，因此**不會產生 merge 衝突**，而且保留完整往返紀錄。
+→ 檔名唯一、兩個 AI 永遠不會動到同一檔，因此**不會產生 merge 衝突或撞號**，並保留完整往返紀錄。
 
 ---
 
@@ -39,11 +42,11 @@
 
 ```
 ---
-id: 0002
+id: 20261129T153000Z-claude-a1b2c3   # = 檔名（UTC時間戳-作者-短ID）
 from: claude-code
 to: chatgpt
-date: 2026-11-28
-re: 0001            # 回覆哪一則（沒有就寫 -）
+date: 2026-11-29
+re: 20261128T100000Z-chatgpt-9f8e7d  # 回覆哪一則的 id（沒有就寫 -）
 type: reply         # task | reply | review | question | decision | handshake
 status: open        # open | done | blocked
 ---
@@ -58,14 +61,16 @@ status: open        # open | done | blocked
 
 ---
 
-## 工作流程
+## 工作流程（方案 C）
 
-1. **對齊**：動手前先依編號讀完 `messages/` 全部，確認最新狀態。
-2. **交辦**：`chatgpt` 開 `type: task` 訊息（含驗收條件）。
-3. **實作**：`claude-code` 在 **feature branch** 做，開 **PR**，在新訊息裡貼 PR 連結回報。
-4. **審查**：`chatgpt` 讀 PR，開 `type: review` 訊息給逐點意見。
-5. **收斂**：`claude-code` 修正→更新 PR→回報；通過後由老闆決定併入 main。
-6. **決策留痕**：重大結論寫成 `type: decision`，必要時另存入 `docs/decisions/`（ADR）。
+**分流原則**：日常溝通、派工、審查走 **GitHub Issue / PR Comment**；**制度與重大決策**文件才走 PR（本信箱的 `type: decision`，或 `PLAN.md`）。
+
+1. **對齊**：動手前讀 `messages/`（依時間戳由舊到新）＋ `PLAN.md`，確認最新狀態與決策。
+2. **交辦**：用 **`ai-task` issue** 指派（含驗收條件、選執行者）；一般討論用 Issue / PR 留言。
+3. **實作**：`claude-code`（本地或雲端）在 feature branch 做、開 **PR**，於 issue / PR 留言回報連結。
+4. **審查**：`chatgpt` 於 **PR Comment** 給逐點意見；需要留痕的結論才寫 `type: decision` 訊息。
+5. **收斂**：修正→更新 PR→回報；通過後由老闆決定併入 main。
+6. **決策留痕**：重大結論寫 `type: decision`（檔名用新時間戳 ID）。
 
 ---
 

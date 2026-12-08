@@ -1,6 +1,6 @@
 # Build context: monorepo root (repo root must be Docker build context)
 FROM node:20-alpine AS base
-RUN npm install -g pnpm@10
+RUN npm install -g pnpm@10.34.9
 
 # ── deps stage: install workspace dependencies ──────────────────────────────
 FROM base AS deps
@@ -14,6 +14,7 @@ FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/frontend/node_modules ./apps/frontend/node_modules
+COPY package.json pnpm-workspace.yaml ./
 COPY apps/frontend/ ./apps/frontend/
 ENV NEXT_TELEMETRY_DISABLED=1
 ARG NEXT_PUBLIC_API_URL
@@ -21,6 +22,10 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN pnpm --filter frontend build
 
 # ── runner stage ─────────────────────────────────────────────────────────────
+FROM builder AS media-test
+WORKDIR /app/apps/frontend
+CMD ["node", "--conditions=react-server", "--import", "tsx", "--test", "tests/media.test.ts"]
+
 FROM node:20-alpine AS runner
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -34,6 +39,10 @@ COPY --from=builder /app/apps/frontend/public ./public
 COPY --from=builder /app/apps/frontend/package.json ./package.json
 COPY --from=builder /app/apps/frontend/next.config.ts ./next.config.ts
 COPY --from=builder /app/apps/frontend/messages ./messages
+COPY --from=builder /app/apps/frontend/lib/server/media/decoder.mjs ./lib/server/media/decoder.mjs
 
 EXPOSE 3000
-CMD ["node_modules/.bin/next", "start"]
+# Ensure the media upload directory exists inside the mounted Volume before starting.
+# The storage adapter never creates it; a freshly mounted Volume has no media/ subdir,
+# so uploads would fail with 503 until the directory exists. mkdir -p is idempotent.
+CMD ["sh", "-c", "mkdir -p \"${MEDIA_STORAGE_DIR:-/data/media}\" && exec node_modules/.bin/next start"]

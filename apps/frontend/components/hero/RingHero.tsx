@@ -84,15 +84,26 @@ const defs = (
 export default function RingHero() {
   const [memberPath, setMemberPath] = useState('/member/login')
   const [mounted, setMounted] = useState(false)
+  const [isMobile, setIsMobile] = useState(false)
 
   useEffect(() => {
     if (localStorage.getItem('yyc_member_token')) setMemberPath('/member')
   }, [])
-  useEffect(() => setMounted(true), [])
+  useEffect(() => {
+    // Matches the .hero-split column breakpoint in globals.css (max-width: 768px).
+    setIsMobile(window.matchMedia('(max-width: 768px)').matches)
+    setMounted(true)
+  }, [])
 
   if (!mounted) {
     return <div className="hero-bg" style={{ height: '100vh', background: '#080706' }} aria-hidden />
   }
+
+  // Desktop lays the ring in a left slot, so the cinematic (scaled-up) phase is
+  // nudged +210px to sit screen-centred before it slides home. On phones the
+  // ring slot is already centred (column layout), so any offset would push the
+  // spinning ring off-centre — keep it at 0 so it stays centred throughout.
+  const introX = isMobile ? 0 : 210
 
   return (
     <MotionConfig reducedMotion="never">
@@ -115,7 +126,7 @@ export default function RingHero() {
         {/* Nav */}
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 1 }}
           style={{ position: 'absolute', top: '1.6rem', left: '2.6rem', zIndex: 30 }}>
-          <span style={{ fontFamily: 'var(--font-noto-serif-tc)', fontSize: '1rem', letterSpacing: '0.3em', color: '#C49A5A', fontWeight: 300 }}>YY</span>
+          <span style={{ fontFamily: 'var(--font-noto-serif-tc)', fontSize: '1rem', letterSpacing: '0.12em', color: '#C49A5A', fontWeight: 300 }}>YY</span>
         </motion.div>
         <motion.nav initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 1 }}
           style={{ position: 'absolute', top: '1.6rem', right: '2.6rem', zIndex: 30, display: 'flex', gap: '2.4rem' }}>
@@ -137,8 +148,8 @@ export default function RingHero() {
           {/* left slot — the ONE ring morphs from centre-huge to this emblem */}
           <div style={{ width: 'clamp(190px, 25vw, 330px)', flexShrink: 0, perspective: 1400, position: 'relative', zIndex: 10 }}>
             <motion.div
-              initial={{ x: 210, scale: 0.08, rotateY: 0 }}
-              animate={{ x: [210, 210, 0], scale: [0.08, 9, 1.5, 1.5, 1], rotateY: [0, 0, 360, 360] }}
+              initial={{ x: introX, scale: 0.08, rotateY: 0 }}
+              animate={{ x: [introX, introX, 0], scale: [0.08, 9, 1.5, 1.5, 1], rotateY: [0, 0, 360, 360] }}
               transition={{
                 x: { duration: 7.2, times: [0, 0.82, 0.96], ease: [0.5, 0, 0.3, 1] },
                 scale: { duration: 7.2, times: [0, 0.14, 0.28, 0.82, 0.96], ease: 'easeInOut' },

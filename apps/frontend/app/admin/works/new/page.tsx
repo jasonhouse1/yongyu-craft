@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import ImageUploader from "@/components/admin/ImageUploader";
+import WorkImagesManager, { type WorkImg } from "@/components/admin/WorkImagesManager";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -31,6 +31,7 @@ export default function AdminNewWorkPage() {
     status: "draft" as (typeof STATUSES)[number],
     isFeatured: false,
     coverImage: "",
+    images: [] as WorkImg[],
   });
 
   function set<K extends keyof typeof form>(k: K, v: (typeof form)[K]) {
@@ -52,6 +53,7 @@ export default function AdminNewWorkPage() {
         status: form.status,
         isFeatured: form.isFeatured,
         coverImage: form.coverImage.trim() || undefined,
+        images: form.images.length ? form.images : undefined,
       };
       if (form.priceType === "fixed" && form.price) {
         body.price = parseFloat(form.price);
@@ -114,8 +116,13 @@ export default function AdminNewWorkPage() {
           </div>
 
           <div style={group}>
-            <label style={label}>封面圖片</label>
-            <ImageUploader value={form.coverImage} onChange={v => set("coverImage", v)} />
+            <label style={label}>作品圖片（多視角 + 選封面）</label>
+            <WorkImagesManager
+              images={form.images}
+              coverImage={form.coverImage}
+              onImagesChange={v => set("images", v)}
+              onCoverChange={v => set("coverImage", v)}
+            />
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>

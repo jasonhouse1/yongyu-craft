@@ -1,0 +1,217 @@
+TAP version 13
+# Subtest: pre-body rejection: anonymous
+ok 1 - pre-body rejection: anonymous
+  ---
+  duration_ms: 123.060279
+  ...
+# Subtest: pre-body rejection: wrong credential
+ok 2 - pre-body rejection: wrong credential
+  ---
+  duration_ms: 12.287026
+  ...
+# Subtest: pre-body rejection: malformed cookie
+ok 3 - pre-body rejection: malformed cookie
+  ---
+  duration_ms: 10.909336
+  ...
+# Subtest: pre-body rejection: duplicate cookies
+ok 4 - pre-body rejection: duplicate cookies
+  ---
+  duration_ms: 10.889405
+  ...
+# Subtest: pre-body rejection: missing secret
+ok 5 - pre-body rejection: missing secret
+  ---
+  duration_ms: 6.016092
+  ...
+# Subtest: pre-body rejection: missing trusted origin
+ok 6 - pre-body rejection: missing trusted origin
+  ---
+  duration_ms: 3.711467
+  ...
+# Subtest: pre-body rejection: missing origin
+ok 7 - pre-body rejection: missing origin
+  ---
+  duration_ms: 17.654805
+  ...
+# Subtest: pre-body rejection: foreign origin
+ok 8 - pre-body rejection: foreign origin
+  ---
+  duration_ms: 4.639538
+  ...
+# Subtest: pre-body rejection: forged proxy origin
+ok 9 - pre-body rejection: forged proxy origin
+  ---
+  duration_ms: 16.504495
+  ...
+# Subtest: pre-body rejection: missing CSRF header
+ok 10 - pre-body rejection: missing CSRF header
+  ---
+  duration_ms: 15.833948
+  ...
+# Subtest: pre-body rejection: writes disabled
+ok 11 - pre-body rejection: writes disabled
+  ---
+  duration_ms: 8.5239
+  ...
+# Subtest: pre-body rejection: storage unconfigured
+ok 12 - pre-body rejection: storage unconfigured
+  ---
+  duration_ms: 7.488111
+  ...
+# Subtest: real png: upload, immediate GET/HEAD, disabled writes retain reads
+ok 13 - real png: upload, immediate GET/HEAD, disabled writes retain reads
+  ---
+  duration_ms: 655.708726
+  ...
+# Subtest: real jpeg: upload, immediate GET/HEAD, disabled writes retain reads
+ok 14 - real jpeg: upload, immediate GET/HEAD, disabled writes retain reads
+  ---
+  duration_ms: 500.146004
+  ...
+# Subtest: real webp: upload, immediate GET/HEAD, disabled writes retain reads
+ok 15 - real webp: upload, immediate GET/HEAD, disabled writes retain reads
+  ---
+  duration_ms: 533.594967
+  ...
+# Subtest: invalid input: HTML claiming PNG
+ok 16 - invalid input: HTML claiming PNG
+  ---
+  duration_ms: 25.034528
+  ...
+# Subtest: invalid input: SVG claiming PNG
+ok 17 - invalid input: SVG claiming PNG
+  ---
+  duration_ms: 7.301516
+  ...
+# Subtest: invalid input: truncated PNG
+ok 18 - invalid input: truncated PNG
+  ---
+  duration_ms: 388.713724
+  ...
+# Subtest: invalid input: empty file
+ok 19 - invalid input: empty file
+  ---
+  duration_ms: 5.772187
+  ...
+# Subtest: MIME must match real image, duplicate files and text fields rejected
+ok 20 - MIME must match real image, duplicate files and text fields rejected
+  ---
+  duration_ms: 37.065163
+  ...
+# Subtest: input byte boundary: exactly 10 MiB accepted; one byte over rejected
+ok 21 - input byte boundary: exactly 10 MiB accepted; one byte over rejected
+  ---
+  duration_ms: 880.686221
+  ...
+# Subtest: stream body cap (Content-Length=absent)
+ok 22 - stream body cap (Content-Length=absent)
+  ---
+  duration_ms: 6.109485
+  ...
+# Subtest: stream body cap (Content-Length=1)
+ok 23 - stream body cap (Content-Length=1)
+  ---
+  duration_ms: 10.868765
+  ...
+# Subtest: stream body cap (Content-Length=10551297)
+ok 24 - stream body cap (Content-Length=10551297)
+  ---
+  duration_ms: 2.201114
+  ...
+# Subtest: slow body timeout and client cancellation stop stream; capacity recovered
+ok 25 - slow body timeout and client cancellation stop stream; capacity recovered
+  ---
+  duration_ms: 46.612114
+  ...
+# Subtest: concurrency and rate limits span receive through storage
+ok 26 - concurrency and rate limits span receive through storage
+  ---
+  duration_ms: 14.713938
+  ...
+# Subtest: storage quota, readonly root, collision and abort preserve existing data and clean temp
+ok 27 - storage quota, readonly root, collision and abort preserve existing data and clean temp
+  ---
+  duration_ms: 29.681382
+  ...
+# Subtest: path and symlink boundaries, unknown ID, dedicated root required
+ok 28 - path and symlink boundaries, unknown ID, dedicated root required
+  ---
+  duration_ms: 203.94401
+  ...
+# Subtest: exclusive temporary collision preserves the pre-existing file and recovers the writer
+ok 29 - exclusive temporary collision preserves the pre-existing file and recovers the writer
+  ---
+  duration_ms: 22.698967
+  ...
+# Subtest: 5000 persistent entry limit accepts 4999 and counts retained temporary files
+ok 30 - 5000 persistent entry limit accepts 4999 and counts retained temporary files
+  ---
+  duration_ms: 3792.201308
+  ...
+# Subtest: real decoder strips appended content and privacy, handles EXIF orientation and transparency
+ok 31 - real decoder strips appended content and privacy, handles EXIF orientation and transparency
+  ---
+  duration_ms: 271.446648
+  ...
+# Subtest: animation, multi-page, huge pixel count rejected by actual decoder
+ok 32 - animation, multi-page, huge pixel count rejected by actual decoder
+  ---
+  duration_ms: 1480.677689
+  ...
+# Subtest: valid image with a hostile filename is published only under a new UUID
+ok 33 - valid image with a hostile filename is published only under a new UUID
+  ---
+  duration_ms: 183.88082
+  ...
+# Subtest: idle read deadlines cancel streams and recover every read slot
+ok 34 - idle read deadlines cancel streams and recover every read slot
+  ---
+  duration_ms: 110.495149
+  ...
+# Subtest: native decode cancellation waits for process exit; a subsequent decoder works
+ok 35 - native decode cancellation waits for process exit; a subsequent decoder works
+  ---
+  duration_ms: 272.946548
+  ...
+# Subtest: storage aborts after actual write and after atomic publication clean only own files
+ok 36 - storage aborts after actual write and after atomic publication clean only own files
+  ---
+  duration_ms: 17.172704
+  ...
+# Subtest: GET streams are bounded independently; HEAD never reads an image body
+ok 37 - GET streams are bounded independently; HEAD never reads an image body
+  ---
+  duration_ms: 200.264848
+  ...
+# Subtest: decoder output byte guard terminates actual child before resolving
+ok 38 - decoder output byte guard terminates actual child before resolving
+  ---
+  duration_ms: 138.18738
+  ...
+# {"measurement":"40MP two-decoder candidate limit","inputBytes":547738,"decoderRssKiB":[168656,168672],"elapsedMs":990,"outputBytes":[972,972],"parentRssBytes":120995840}
+# Subtest: 40 MP boundary: two decoders, resize, memory and elapsed measurements
+ok 39 - 40 MP boundary: two decoders, resize, memory and elapsed measurements
+  ---
+  duration_ms: 1625.34314
+  ...
+# {"measurement":"synthetic macro fixture","profile":"srgb","format":"png","width":2048,"height":1024,"inputBytes":1233371,"outputBytes":22494,"maxPixelError":0,"decoderRssKiB":130280,"elapsedMs":1644}
+# {"measurement":"synthetic macro fixture","profile":"srgb","format":"jpeg","width":2048,"height":1024,"inputBytes":1446459,"outputBytes":510320,"maxPixelError":0,"decoderRssKiB":154012,"elapsedMs":1308}
+# {"measurement":"synthetic macro fixture","profile":"srgb","format":"webp","width":2048,"height":1024,"inputBytes":22494,"outputBytes":22494,"maxPixelError":0,"decoderRssKiB":143860,"elapsedMs":1351}
+# {"measurement":"synthetic macro fixture","profile":"p3","format":"png","width":2048,"height":1024,"inputBytes":1179375,"outputBytes":47012,"maxPixelError":0,"decoderRssKiB":151700,"elapsedMs":2338}
+# {"measurement":"synthetic macro fixture","profile":"p3","format":"jpeg","width":2048,"height":1024,"inputBytes":1380184,"outputBytes":611396,"maxPixelError":0,"decoderRssKiB":154608,"elapsedMs":2495}
+# {"measurement":"synthetic macro fixture","profile":"p3","format":"webp","width":2048,"height":1024,"inputBytes":48736,"outputBytes":47012,"maxPixelError":0,"decoderRssKiB":165796,"elapsedMs":997}
+# Subtest: sRGB, P3 colour, fine detail and alpha compared with oriented colour-managed reference
+ok 40 - sRGB, P3 colour, fine detail and alpha compared with oriented colour-managed reference
+  ---
+  duration_ms: 12700.743976
+  ...
+1..40
+# tests 40
+# suites 0
+# pass 40
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 26473.109585
