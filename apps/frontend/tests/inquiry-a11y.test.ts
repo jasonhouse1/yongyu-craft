@@ -1,0 +1,86 @@
+import 'global-jsdom/register'
+import { test, before, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { createElement } from 'react'
+import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import InquiryForm from '../app/inquiry/_components/InquiryForm'
+
+// React 需要知道這是 act 測試環境。
+;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// 用 fetch stub 控制 submitInquiry 的成功/失敗/延遲，不連任何後端。
+type FetchResult = { ok: boolean; status: number; json: () => Promise<unknown> }
+let nextFetch: () => Promise<FetchResult>
+before(() => {
+  globalThis.fetch = (() => nextFetch()) as unknown as typeof fetch
+})
+afterEach(() => cleanup())
+
+const ok = async (): Promise<FetchResult> => ({ ok: true, status: 200, json: async () => ({ inquiryId: 'x', createdAt: 'now' }) })
+const fail = async (): Promise<FetchResult> => ({ ok: false, status: 500, json: async () => ({}) })
+
+async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(/您的名字/), '王小明')
+  await user.type(screen.getByLabelText(/Email/), 'a@b.co')
+}
+
+test('鍵盤送出成功後：焦點移到成功標題，且容器為 role=status（aria-live）', async () => {
+  nextFetch = ok
+  const user = userEvent.setup({ delay: null })
+  render(createElement(InquiryForm))
+  await fillRequired(user)
+  // 以鍵盤在 Email 欄按 Enter 觸發表單送出（純鍵盤路徑）。
+  await user.type(screen.getByLabelText(/Email/), '{Enter}')
+  const heading = await screen.findByRole('heading', { name: '感謝您的信任' })
+  await waitFor(() => assert.equal(document.activeElement, heading))
+  assert.equal(heading.getAttribute('tabindex'), '-1')
+  assert.ok(screen.getByRole('status'), '成功區塊應為 role=status')
+})
+
+test('送出失敗：顯示 role=alert，按鈕 aria-describedby 指向存在的錯誤 id', async () => {
+  nextFetch = fail
+  const user = userEvent.setup({ delay: null })
+  render(createElement(InquiryForm))
+  await fillRequired(user)
+  await user.click(screen.getByRole('button', { name: '開始對話' }))
+  const alertEl = await screen.findByRole('alert')
+  const btn = screen.getByRole('button')
+  const describedby = btn.getAttribute('aria-describedby')
+  assert.equal(describedby, 'inquiry-submit-error', '失敗時按鈕應 describedby 指向錯誤訊息')
+  // 該 id 實際存在，且正是那個 alert 元素。
+  assert.equal(document.getElementById('inquiry-submit-error'), alertEl)
+})
+
+test('成功後無錯誤 alert；idle 時按鈕不帶 aria-describedby（describedby 只在錯誤時出現）', async () => {
+  nextFetch = ok
+  const user = userEvent.setup({ delay: null })
+  render(createElement(InquiryForm))
+  // idle：按鈕尚無 describedby
+  assert.equal(screen.getByRole('button').getAttribute('aria-describedby'), null)
+  await fillRequired(user)
+  await user.click(screen.getByRole('button', { name: '開始對話' }))
+  await screen.findByRole('heading', { name: '感謝您的信任' })
+  assert.equal(screen.queryByRole('alert'), null, '成功後不應有錯誤 alert')
+})
+
+test('提交中：按鈕 disabled + aria-busy，防止重複送出', async () => {
+  let release!: (v: FetchResult) => void
+  nextFetch = () => new Promise<FetchResult>((r) => { release = r })
+  const user = userEvent.setup({ delay: null })
+  render(createElement(InquiryForm))
+  await fillRequired(user)
+  await user.click(screen.getByRole('button', { name: '開始對話' }))
+  const btn = screen.getByRole('button')
+  await waitFor(() => {
+    assert.equal(btn.hasAttribute('disabled'), true, '提交中按鈕應 disabled')
+    assert.equal(btn.getAttribute('aria-busy'), 'true', '提交中按鈕應 aria-busy=true')
+  })
+  // 釋放請求並等成功狀態收斂（避免 act 警告）。
+  release(await ok())
+  await screen.findByRole('heading', { name: '感謝您的信任' })
+})
+
+// 註：螢幕報讀器實際播報、以及 375/390px 視覺斷點，jsdom 無版面與 AT，標記為未在此驗證。
+// NOT_RUN: screen-reader actual announcement (requires real AT).
+// NOT_RUN: 375/390px responsive layout (jsdom has no layout engine).
