@@ -3,6 +3,13 @@ import { categoryLabel } from "@/lib/categories";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
 import WorksGallery from "@/components/works/WorksGallery";
+import type { Metadata } from "next";
+
+// 作品列表頁的 SEO／分享標題與描述（套用全站 %s | 永裕工藝 範本）。
+export const metadata: Metadata = {
+  title: "作品",
+  description: "永裕工藝手作金工精品作品集：戒指、項鍊、手環與客製珠寶，每一件都由師傅手工打造。",
+};
 
 export default async function WorksPage({
   searchParams,
