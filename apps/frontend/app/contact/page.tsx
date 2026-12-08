@@ -1,51 +1,38 @@
-import messages from "@/messages/zh.json";
 import Link from "next/link";
 import BackButton from "@/components/ui/BackButton";
+import SiteNav from "@/components/i18n/SiteNav";
+import { getPublicTranslator } from "@/lib/i18n/server/loader";
+import { LOCALE_REGISTRY } from "@/lib/i18n/registry";
+import { BRAND_DECOR } from "@/lib/site/brand";
+import { CONTACT_EMAIL, CONTACT_LINE, CONTACT_WHATSAPP, CONTACT_LINKS } from "@/lib/site/contact";
 
-export default function ContactPage() {
-  const t = messages;
+export default async function ContactPage() {
+  const { t } = await getPublicTranslator(LOCALE_REGISTRY.defaultLocale);
 
   const channels = [
-    { label: t.contact.email, value: t.contact.emailValue, href: `mailto:${t.contact.emailValue}` },
-    { label: t.contact.line, value: t.contact.lineValue, href: null },
-    { label: t.contact.whatsapp, value: t.contact.whatsappValue, href: `https://wa.me/${t.contact.whatsappValue.replace(/\D/g, "")}` },
+    { label: t("contact.email"), value: CONTACT_EMAIL, href: CONTACT_LINKS.email },
+    { label: t("contact.line"), value: CONTACT_LINE, href: CONTACT_LINKS.line },
+    { label: t("contact.whatsapp"), value: CONTACT_WHATSAPP, href: CONTACT_LINKS.whatsapp },
   ];
 
   return (
     <main style={{ backgroundColor: "#080706", minHeight: "100vh" }}>
-      <nav style={{
-        position: "fixed", top: 0, left: 0, right: 0, zIndex: 50,
-        padding: "1.5rem 3rem", display: "flex", justifyContent: "space-between", alignItems: "center",
-        backgroundColor: "rgba(8,7,6,0.85)", backdropFilter: "blur(12px)",
-        borderBottom: "1px solid rgba(196,154,90,0.08)",
-      }}>
-        <Link href="/" style={{ fontFamily: "var(--font-noto-serif-tc)", fontSize: "1rem", letterSpacing: "0.15em", color: "#C49A5A" }}>
-          {t.nav.brand}
-        </Link>
-        <div style={{ display: "flex", gap: "2.5rem" }}>
-          {[{ href: "/works", label: t.nav.works }, { href: "/about", label: t.nav.about }, { href: "/contact", label: t.nav.contact }].map(item => (
-            <Link key={item.href} href={item.href} className="nav-link-hero"
-              style={{ fontSize: "0.875rem", letterSpacing: "0.15em", color: "#C8C4BE", fontWeight: 300, opacity: item.href === "/contact" ? 1 : 0.7 }}>
-              {item.label}
-            </Link>
-          ))}
-        </div>
-      </nav>
+      <SiteNav active="/contact" />
 
       <section style={{ padding: "10rem 3rem 4rem" }}>
-        <div style={{ marginBottom: "1.5rem" }}><BackButton /></div>
-        <p style={{ fontSize: "0.75rem", letterSpacing: "0.2em", color: "#C49A5A", marginBottom: "1rem", textTransform: "uppercase" }}>
-          CONTACT
+        <div style={{ marginBottom: "1.5rem" }}><BackButton label={t("common.back")} /></div>
+        <p style={{ fontSize: "0.75rem", letterSpacing: "0.2em", color: "#C49A5A", marginBottom: "1rem", textTransform: "uppercase" }} lang={BRAND_DECOR.lang}>
+          {BRAND_DECOR.contactEyebrow}
         </p>
         <h1 style={{
           fontFamily: "var(--font-noto-serif-tc)", fontSize: "clamp(1.75rem, 4vw, 2.5rem)",
           fontWeight: 300, letterSpacing: "0.08em", color: "#E8ECF0", marginBottom: "1rem",
           borderLeft: "2px solid #C49A5A", paddingLeft: "1.25rem",
         }}>
-          {t.contact.title}
+          {t("contact.title")}
         </h1>
         <p style={{ fontSize: "0.875rem", color: "#A8A39D", letterSpacing: "0.05em" }}>
-          {t.contact.subtitle}
+          {t("contact.subtitle")}
         </p>
       </section>
 
@@ -84,10 +71,10 @@ export default function ContactPage() {
 
             <div style={{ marginTop: "3rem" }}>
               <p style={{ fontSize: "0.75rem", letterSpacing: "0.12em", color: "#A8A39D", marginBottom: "1.25rem" }}>
-                {t.contact.or}
+                {t("contact.or")}
               </p>
               <Link href="/inquiry" className="btn-cta-outline">
-                {t.contact.inquiryBtn}
+                {t("contact.inquiryBtn")}
               </Link>
             </div>
           </div>
@@ -110,7 +97,7 @@ export default function ContactPage() {
               color: "rgba(196,154,90,0.6)",
               fontWeight: 300,
             }}>
-              拜訪我們的工坊
+              {t("contact.workshop")}
             </p>
           </div>
         </div>
