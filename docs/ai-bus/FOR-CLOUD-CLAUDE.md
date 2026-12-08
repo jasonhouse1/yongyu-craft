@@ -14,14 +14,15 @@
 
 ## 1. 專案願景
 
-永裕工藝 —— 手工金工珠寶的精品電商。目標是做出「一看就賣戒指、不落 AI 套路」的精品級網站與後台營運中樞。
+永裕工藝 —— 手工金工珠寶的精品品牌。目標是做出「一看就賣戒指、不落 AI 套路」的精品級網站與後台營運中樞。
+**業務型態為精品展示 ＋ 詢價 ＋ 客製**，目前**不預設公開購物車／線上結帳**（勿據此假設電商金流）。
 美學與方向以 `apps/frontend/DESIGN.md` ＋程式碼＋Figma 為準。
 
 ## 2. 現行架構（pnpm monorepo）
 
 - `apps/frontend` — Next.js 15 / React 19 / Tailwind 4。公開站 + 後台 admin。
   - ⚠️ `apps/frontend/AGENTS.md`：此版 Next.js 有破壞性變更，動手前先讀 `node_modules/next/dist/docs/`。
-- `apps/backend` — Express 5 / Prisma 6 / PostgreSQL。API、認證、詢價、email。
+- `apps/backend` — Express 5 / Prisma **7.10.1** / PostgreSQL。API、認證、詢價、email。
 - 測試慣例：前端用 **Node 內建 test runner**（`node --import tsx --test`），非 vitest；後端 vitest。
 - CI：`.github/workflows/ci.yml`（6 job）＋ `sec001.yml`（媒體安全 + 容器 + 瀏覽器 E2E）。
 
@@ -54,14 +55,19 @@
 - Conventional Commits；短命 feature branch → PR → 審查 → **由董事長決定合併**；**不直接推 main**。
 - 測試只對隔離/測試 DB，**絕不碰正式 DB**。
 
-## 6. 權限邊界（Cloud Claude 初期）
+## 6. 權限邊界（Cloud Claude 初期）— 最小權限隔離
 
-- **僅允許**：唯讀研究、隔離實驗（自有分支/沙箱）、以 PR + AI-bus 提案。
-- **禁止**：自行合併、部署、存取正式資料庫、讀取正式密鑰、增加任何付費服務。
-- 一模組／一主責代理：**不與其他代理同時改相同分支或模組**；開工前在 AI-bus 宣告認領。
-- 產出一律走 **PR + AI-bus**，經 WEB-GPT 審查、董事長批准才落地。
+- **僅允許**：必要 repo 的**唯讀研究**、隔離實驗（自有 `docs/rnd-*` 分支/沙箱）、以 Draft PR + AI-bus 提案。
+- **禁止**：自行合併、部署、存取 **Railway**、正式資料庫、正式密鑰、真實客戶資料、本機控制權、增加任何付費服務。
+- **啟動方式**：從**乾淨的 GitHub checkout 或網頁端**啟動；官方說明無適當 GitHub 連接時 CLI 可能打包本地 repo，故**避免打包含敏感檔案的工作樹**（本地 worktree 可能含 `.env`/憑證）。
+- **不安裝未知 skills、不執行第三方未知腳本**；候選 skills 僅列來源/授權/權限依賴/適用性與試用驗收供審查。
+- 一模組／一主責代理：**不與其他代理同時改相同分支或模組**；開工前於 AI-bus 宣告認領。
+- 產出一律走 **Draft PR + AI-bus**，經 WEB-GPT 審查、董事長批准才落地。
 
 ## 7. 怎麼協作（事件驅動，省額度）
 
-- 讀/寫訊息走 `main` 的 `docs/ai-bus/messages/`（只新增、不改既有；編號 +1）。格式見 `README.md`。
-- **優先事件驅動**（GitHub 事件 / 雲端排程觸發），避免數十秒輪詢互相監看——雲端與本地共用帳號額度，輪詢等待會白燒額度。
+- **讀**訊息：`main` 的 `docs/ai-bus/messages/`，依編號由小到大讀到最新則。
+- **寫**回報：雲端**不直推 main**（main commit 可能觸發 Railway 部署）；成果走 **`docs/rnd-*` 分支 + Draft PR**，bus 訊息可由本地指揮官代登。
+- **編號**：bus 訊息編號由**本地 GPT（指揮官）單一分配與認領**；`max+1` 不是併發鎖，提交前先查最新 `main`，撞號重新分配。
+- **初期為一次性任務、不開週期監看**；日後若要事件驅動，須明訂 allowlist、事件去重、自身輸出不觸發、重試上限、停止開關，並經董事長另行批准。
+- 雲端與本地共用帳號額度，並行 ≠ 免費算力；避免數十秒輪詢互相監看。

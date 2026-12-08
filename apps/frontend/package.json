@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test:works": "node --import tsx --test tests/works-loader.test.ts",
     "test:a11y": "TSX_TSCONFIG_PATH=./tsconfig.test.json node --import tsx --test tests/inquiry-a11y.test.ts",
+    "test:seo": "node --import tsx --test tests/work-metadata.test.ts",
     "test:media": "node --conditions=react-server --import tsx --test tests/media.test.ts",
     "test:media:browser": "playwright test --config tests/playwright.config.ts"
   },
