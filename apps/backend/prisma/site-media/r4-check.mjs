@@ -243,7 +243,11 @@ await expectFail("DB-07 核定不可刪除（擁有者也不行）", "yy_owner",
 await expectFail("DB-07 送審後內容不可變", "yy_app", `UPDATE "site_media_versions" SET alt='改' WHERE id='v2'`, [], /immutable/);
 await expectFail("DB-07 非草稿不可刪", "yy_app", `DELETE FROM "site_media_versions" WHERE id='v4'`, [], /cannot be deleted|violates/);
 await expectFail("DB-10 公鑰本體不可改", "yy_owner", `UPDATE "site_media_approval_keys" SET "publicKey"='x' WHERE "keyId"='key-1'`, [], /immutable/);
-await expectOk("DB-10 公鑰可設退役時間（輪換）", "yy_owner", `UPDATE "site_media_approval_keys" SET "retiredAt"=(now() AT TIME ZONE 'UTC') WHERE "keyId"='key-1'`);
+await expectFail("R4-A 擁有者也不能繞過入口直接改鑰匙狀態", "yy_owner", `UPDATE "site_media_approval_keys" SET "retiredAt"=(now() AT TIME ZONE 'UTC') WHERE "keyId"='key-1'`, [], /set_key_status|key lock/);
+await expectFail("R4-A yy_app 不能呼叫鑰匙狀態入口", "yy_app", `SELECT site_media_set_key_status('key-1','revoke')`, [], /permission denied/);
+await expectFail("R4-A 未知動作被拒", "yy_owner", `SELECT site_media_set_key_status('key-1','delete')`, [], /P0422|unknown key action/);
+await expectOk("DB-10 公鑰經入口設退役時間（輪換）", "yy_owner", `SELECT site_media_set_key_status('key-1','retire')`);
+await expectFail("R4-A 重複退役被拒", "yy_owner", `SELECT site_media_set_key_status('key-1','retire')`, [], /P0422|already/);
 await expectFail("DB-10 退役鑰匙不能簽新核定", "yy_app",
   ...rollback("v2", 4, 4, approval({ action: "rollback", targetVersionId: "v2", contentHash: H("2"), generation: 4 }), ["ap5", "v6", "au5"]), /P0403|retired/);
 {

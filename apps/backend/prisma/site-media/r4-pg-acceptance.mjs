@@ -167,25 +167,66 @@ async function consistent(slot) {
   const after = await slotRow(slot);
   check(after.publishGeneration === s.publishGeneration + 1, "PG-03 世代只前進一次", `${s.publishGeneration}→${after.publishGeneration}`);
 
-  // (c) 鑰匙撤銷與發布交錯：撤銷提交後，該鑰匙的核定一律被拒；競態中已提交的發布在公開讀取時標示 keyRevoked
-  const slotK = "pg.three.k";
-  const [k1, k2] = await prepareSlot(slotK, 2);
-  await insertVersion(slotK, k1, 1, "submitted");
+  // (c) R4-A 雙向競態：撤銷與發布以鑰匙交易鎖序列化
+  const waitsOnLock = async (pid) => {
+    for (let i = 0; i < 50; i++) {
+      await sleep(100);
+      const w = await admin.query(`SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1`, [pid]);
+      if (w.rows[0]?.wait_event_type === "Lock") return true;
+    }
+    return false;
+  };
+  await admin.query(`SET ROLE yy_owner`);
+  await admin.query(`INSERT INTO "site_media_approval_keys"("keyId","publicKey","activatedAt") VALUES
+    ('key-r4a-1','MCowBQYDK2VwAyEA',(now() AT TIME ZONE 'UTC') - interval '1 hour'),
+    ('key-r4a-2','MCowBQYDK2VwAyEA',(now() AT TIME ZONE 'UTC') - interval '1 hour')`);
+  await admin.query(`RESET ROLE`);
   const ownerTx = await connect(adminUrl);
+  const pubConn = await connect(appUrl);
+  const pubPid = (await pubConn.query(`SELECT pg_backend_pid() p`)).rows[0].p;
+
+  // (c1) 撤銷先取鎖（未提交）→ 發布等待 → 撤銷提交 → 發布必須被拒
+  const slotA = "pg.three.ka";
+  const [ka] = await prepareSlot(slotA);
+  await insertVersion(slotA, ka, 1, "submitted");
   await ownerTx.query("BEGIN");
   await ownerTx.query(`SET LOCAL ROLE yy_owner`);
-  await ownerTx.query(`UPDATE "site_media_approval_keys" SET "revokedAt"=(now() AT TIME ZONE 'UTC') WHERE "keyId"='key-pg-race'`);
-  const racingP = errOf(publish(c1, slotK, k1, 0, 0, approval(slotK, k1, 0, { keyId: "key-pg-race" })));
-  const first = await Promise.race([racingP, sleep(5000).then(() => "timeout")]);
-  await ownerTx.query("COMMIT"); // 若發布在等鎖，提交後它會繼續（不會卡死測試）
-  const racing = first === "timeout" ? await racingP : first;
-  const pubRow = (await admin.query(`SELECT "keyRevoked" FROM site_media_read_published($1)`, [slotK])).rows[0];
-  check(racing !== null || pubRow?.keyRevoked === true,
-    "PG-03 撤銷交易進行中提交的發布，公開讀取會標示鑰匙已撤銷（由應用層拒絕顯示）", `${codeOf(racing)} / ${JSON.stringify(pubRow)}`);
-  const s2 = await slotRow(slotK);
-  await insertVersion(slotK, k2, 2, "submitted");
-  const late = await errOf(publish(c2, slotK, k2, s2.lockVersion, s2.publishGeneration, approval(slotK, k2, s2.publishGeneration, { keyId: "key-pg-race" })));
-  check(late?.code === "P0403", "PG-03 撤銷提交後，該鑰匙的新核定被拒（P0403）", codeOf(late));
+  await ownerTx.query(`SELECT site_media_set_key_status('key-r4a-1','revoke')`);
+  const p1 = errOf(publish(pubConn, slotA, ka, 0, 0, approval(slotA, ka, 0, { keyId: "key-r4a-1" })));
+  check(await waitsOnLock(pubPid), "R4-A 撤銷交易持鎖時，發布在鑰匙鎖上等待");
+  await ownerTx.query("COMMIT");
+  const e1 = await p1;
+  check(e1?.code === "P0403", "R4-A 撤銷先提交 → 等待中的發布被拒（P0403）", codeOf(e1));
+  const sA = await slotRow(slotA);
+  check(sA.publishedVersionId === null && sA.publishGeneration === 0, "R4-A 被拒的發布未推進世代、未取代版本");
+  const nA = (await admin.query(`SELECT count(*)::int n FROM "site_media_approvals" WHERE "keyId"='key-r4a-1'`)).rows[0].n;
+  check(nA === 0, "R4-A 被拒的發布未消耗 nonce／未留核定", String(nA));
+
+  // (c2) 發布先取鎖（未提交）→ 撤銷等待 → 發布提交 → 撤銷完成，該發布失去公開展示資格
+  const slotB = "pg.three.kb";
+  const [kb] = await prepareSlot(slotB);
+  await insertVersion(slotB, kb, 1, "submitted");
+  await pubConn.query("BEGIN");
+  await publish(pubConn, slotB, kb, 0, 0, approval(slotB, kb, 0, { keyId: "key-r4a-2" }));
+  const ownerPid = (await ownerTx.query(`SELECT pg_backend_pid() p`)).rows[0].p;
+  await ownerTx.query("BEGIN");
+  await ownerTx.query(`SET LOCAL ROLE yy_owner`);
+  const revP = errOf(ownerTx.query(`SELECT site_media_set_key_status('key-r4a-2','revoke')`));
+  check(await waitsOnLock(ownerPid), "R4-A 發布交易持鎖時，撤銷在鑰匙鎖上等待");
+  await pubConn.query("COMMIT");
+  const e2 = await revP;
+  await ownerTx.query("COMMIT");
+  check(e2 === null, "R4-A 發布提交後撤銷完成", codeOf(e2));
+  const pubRow = (await admin.query(`SELECT "keyRevoked" FROM site_media_read_published($1)`, [slotB])).rows[0];
+  check(pubRow?.keyRevoked === true, "R4-A 先提交的發布在撤銷後標示 keyRevoked（失去公開展示資格）", JSON.stringify(pubRow));
+
+  // (c3) 撤銷後新核定一律被拒；一般角色不能繞過入口直接改鑰匙狀態
+  const late = await errOf(publish(c2, slotA, ka, sA.lockVersion, 0, approval(slotA, ka, 0, { keyId: "key-r4a-1" })));
+  check(late?.code === "P0403", "R4-A 撤銷提交後，該鑰匙的新核定被拒（P0403）", codeOf(late));
+  const own = await connect(adminUrl);
+  await own.query(`SET ROLE yy_owner`);
+  const e3 = await errOf(own.query(`UPDATE "site_media_approval_keys" SET "retiredAt"=(now() AT TIME ZONE 'UTC') WHERE "keyId"='key-pg'`));
+  check(/set_key_status|key lock/.test(e3?.message ?? ""), "R4-A 擁有者直接改鑰匙狀態被拒（必經入口取鎖）", codeOf(e3));
 }
 
 // ── PG-05：SECURITY DEFINER 的 search_path、PUBLIC EXECUTE、角色繼承、越權 ──────
@@ -222,7 +263,7 @@ async function consistent(slot) {
 // ── PG-06：一般 runtime role 不得修改可信公鑰表 ──────────────────────────────
 for (const [name, sql] of [
   ["INSERT", `INSERT INTO "site_media_approval_keys"("keyId","publicKey","activatedAt") VALUES ('evil','MCowBQYDK2VwAyEA',now())`],
-  ["UPDATE 撤銷", `UPDATE "site_media_approval_keys" SET "revokedAt"=NULL WHERE "keyId"='key-pg-race'`],
+  ["UPDATE 撤銷", `UPDATE "site_media_approval_keys" SET "revokedAt"=NULL WHERE "keyId"='key-r4a-1'`],
   ["UPDATE 退役", `UPDATE "site_media_approval_keys" SET "retiredAt"=NULL`],
   ["DELETE", `DELETE FROM "site_media_approval_keys" WHERE "keyId"='key-pg'`],
   ["TRUNCATE", `TRUNCATE "site_media_approval_keys"`],
@@ -232,7 +273,7 @@ for (const [name, sql] of [
   check(/permission denied/.test(e?.message ?? ""), `PG-06 yy_app 不能 ${name} 公鑰／設定表`, codeOf(e));
 }
 {
-  const k = (await admin.query(`SELECT "revokedAt" IS NOT NULL r FROM "site_media_approval_keys" WHERE "keyId"='key-pg-race'`)).rows[0];
+  const k = (await admin.query(`SELECT "revokedAt" IS NOT NULL r FROM "site_media_approval_keys" WHERE "keyId"='key-r4a-1'`)).rows[0];
   check(k.r === true, "PG-06 公鑰撤銷狀態未被竄改");
 }
 

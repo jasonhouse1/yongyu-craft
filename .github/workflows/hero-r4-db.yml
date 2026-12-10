@@ -91,7 +91,11 @@ jobs:
         env:
           R4_APP_DATABASE_URL: postgresql://yy_app:r4ci-app-throwaway@localhost:5432/yy_r4ci
           R4_ADMIN_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        shell: bash
         run: |
+          set -euo pipefail   # 測試程序失敗不得被 tee 掩蓋（G2-R3 QA）
           cd apps/backend
-          pnpm exec vitest run src/modules/site-media/prisma-store.pg.test.ts --reporter=verbose 2>&1 | tee pg04.log
-          if grep -q "skipped" pg04.log; then echo "PG-04 tests were skipped"; exit 1; fi
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/modules/site-media/prisma-store.pg.test.ts --reporter=verbose 2>&1 | tee pg04.log
+          plain=$(cat pg04.log)
+          if grep -q "skipped" <<<"$plain"; then echo "PG-04 tests were skipped"; exit 1; fi
+          if ! grep -qE "Tests +3 passed \(3\)" <<<"$plain"; then echo "expected exactly 3 passed PG-04/08 tests"; exit 1; fi

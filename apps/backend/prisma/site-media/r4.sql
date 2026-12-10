@@ -337,6 +337,18 @@ CREATE TRIGGER media_assets_no_truncate BEFORE TRUNCATE ON "media_assets"
   FOR EACH STATEMENT EXECUTE FUNCTION site_media_append_only();
 
 -- 3b) 公鑰表：不可刪除、不可改鑰匙本體；只能設定（不能清除）退役／撤銷時間
+-- G2-R4 R4-A：鑰匙狀態鎖。advisory lock 命名空間 7340、鍵 hashtext(keyId)。
+-- 撤銷／退役取「排他」交易鎖；發布／回退在讀鑰匙狀態前取「共享」交易鎖。
+-- 語意：撤銷交易一旦提交，此後不會再有使用該鑰匙的發布交易成功提交；發布先提交者，事後撤銷使其失去公開展示資格。
+-- 鎖序固定「版位列 → 鑰匙鎖」；撤銷只取鑰匙鎖，不形成循環等待。
+CREATE OR REPLACE FUNCTION site_media_key_lock_held(p_key text) RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM pg_locks
+     WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND granted AND mode = 'ExclusiveLock'
+       AND classid = 7340::oid AND objid = (hashtext(p_key))::oid AND objsubid = 2)
+$$;
+
 CREATE OR REPLACE FUNCTION site_media_key_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -346,6 +358,11 @@ BEGIN
      OR (OLD."retiredAt" IS NOT NULL AND NEW."retiredAt" IS DISTINCT FROM OLD."retiredAt")
      OR (OLD."revokedAt" IS NOT NULL AND NEW."revokedAt" IS DISTINCT FROM OLD."revokedAt") THEN
     RAISE EXCEPTION 'approval key % is immutable except setting retiredAt/revokedAt once', OLD."keyId";
+  END IF;
+  IF (NEW."retiredAt" IS DISTINCT FROM OLD."retiredAt" OR NEW."revokedAt" IS DISTINCT FROM OLD."revokedAt")
+     AND NOT public.site_media_key_lock_held(OLD."keyId") THEN
+    RAISE EXCEPTION 'key status changes only via site_media_set_key_status (key lock required)'
+      USING ERRCODE = 'insufficient_privilege';
   END IF;
   RETURN NEW;
 END;
@@ -477,6 +494,8 @@ BEGIN
      OR (p->>'generation')::int IS DISTINCT FROM p_generation OR p->>'environment' IS DISTINCT FROM env THEN
     RAISE EXCEPTION 'approval does not match target/content/generation/environment' USING ERRCODE = 'P0403';
   END IF;
+  -- R4-A：先取共享鑰匙鎖，再讀最新已提交的鑰匙狀態（READ COMMITTED 下此句取新快照）
+  PERFORM pg_advisory_xact_lock_shared(7340, hashtext(coalesce(p->>'keyId', '')));
   SELECT * INTO k FROM "site_media_approval_keys" WHERE "keyId" = p->>'keyId';
   IF NOT FOUND OR k."revokedAt" IS NOT NULL OR k."activatedAt" > now_ts
      OR (k."retiredAt" IS NOT NULL AND k."retiredAt" <= now_ts) THEN
@@ -503,6 +522,25 @@ BEGIN
      (p->>'generation')::int, p->>'environment', p->>'keyId', p->>'approver', p->>'decisionRef',
      (p->>'issuedAt')::timestamptz AT TIME ZONE 'UTC', (p->>'expiresAt')::timestamptz AT TIME ZONE 'UTC',
      p->>'signature', now() AT TIME ZONE 'UTC');
+END;
+$$;
+
+-- R4-A：鑰匙撤銷／退役的唯一受控入口（由 yy_owner 執行；一般角色無權）
+CREATE OR REPLACE FUNCTION site_media_set_key_status(p_key text, p_action text) RETURNS void
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  IF p_action NOT IN ('retire', 'revoke') THEN
+    RAISE EXCEPTION 'unknown key action %', p_action USING ERRCODE = 'P0422';
+  END IF;
+  PERFORM pg_advisory_xact_lock(7340, hashtext(p_key));  -- 等進行中的發布交易結束
+  IF p_action = 'revoke' THEN
+    UPDATE "site_media_approval_keys" SET "revokedAt" = now() AT TIME ZONE 'UTC' WHERE "keyId" = p_key AND "revokedAt" IS NULL;
+  ELSE
+    UPDATE "site_media_approval_keys" SET "retiredAt" = now() AT TIME ZONE 'UTC' WHERE "keyId" = p_key AND "retiredAt" IS NULL;
+  END IF;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'key % not found or already %', p_key, p_action USING ERRCODE = 'P0422';
+  END IF;
 END;
 $$;
 
@@ -673,7 +711,9 @@ ALTER FUNCTION site_media_read_published(text) OWNER TO yy_media_publisher;
 REVOKE ALL ON FUNCTION site_media_ensure_slot(text), site_media_publish(text, text, int, int, jsonb, text, text, text),
   site_media_rollback(text, text, int, int, jsonb, text, text, text, text), site_media_takedown(text, int, text, text, text),
   site_media_read_published(text), site_media_check_approval(jsonb, text, text, text, text, int),
-  site_media_insert_approval(jsonb, text), site_media_check_slot(text) FROM PUBLIC;
+  site_media_insert_approval(jsonb, text), site_media_check_slot(text),
+  site_media_set_key_status(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION site_media_set_key_status(text, text) TO yy_owner;
 GRANT EXECUTE ON FUNCTION site_media_ensure_slot(text), site_media_publish(text, text, int, int, jsonb, text, text, text),
   site_media_rollback(text, text, int, int, jsonb, text, text, text, text), site_media_takedown(text, int, text, text, text),
   site_media_read_published(text) TO yy_app;
