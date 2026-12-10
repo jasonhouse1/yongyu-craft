@@ -1,0 +1,92 @@
+/**
+ * WO-HERO-SLOT-01 · B：路由。
+ * - 後台：Admin Key（沿用 adminAuthMiddleware）只代表「操作者」，稽核記為未驗證個人身分。
+ * - 發布／回退：另需可信個人身分（目前不存在 → 503）＋總監核定。
+ * - 所有寫入受 SITE_MEDIA_WRITES_ENABLED 控制，預設關閉。
+ * - 後台回應一律 no-store；公開讀取短快取，失敗回 204 讓前台用預設素材。
+ */
+import { randomUUID } from "node:crypto";
+import { Router, type NextFunction, type Request, type Response } from "express";
+import type { Router as ExpressRouter } from "express";
+import { adminAuthMiddleware } from "../../shared/middleware/admin-auth.middleware";
+import { httpAssetSource } from "./asset-source";
+import { loadApprovalKeyState } from "./hero-approval";
+import { prismaSiteMediaStore } from "./prisma-store";
+import {
+  createSiteMediaService,
+  identityUnavailable,
+  SiteMediaError,
+  type IdentityResolver,
+  type SiteMediaService,
+} from "./site-media.service";
+
+export function buildSiteMediaRouters(svc: SiteMediaService, resolveIdentity: IdentityResolver = identityUnavailable) {
+  const admin: ExpressRouter = Router();
+  admin.use(adminAuthMiddleware);
+  admin.use((_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
+  // 稽核身分：共用 Admin Key 無個人身分，誠實標示（G1 r1 裁決 2）
+  const actor = (_req: Request) => `admin-key:unverified:${randomUUID()}`;
+  const wrap = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) =>
+    fn(req, res).catch((e) => {
+      if (e instanceof SiteMediaError) {
+        res.status(e.status).json({ code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) });
+        return;
+      }
+      next(e);
+    });
+
+  admin.post("/assets", wrap(async (req, res) => {
+    const asset = await svc.registerAsset(actor(req), req.body?.storageKey);
+    res.status(201).json({ asset: { id: asset.id, width: asset.width, height: asset.height, hasAlpha: asset.hasAlpha, fileHash: asset.fileHash, provenance: asset.provenance } });
+  }));
+  admin.post("/assets/:id/provenance", wrap(async (req, res) => {
+    await svc.setProvenance(actor(req), String(req.params.id), req.body ?? {});
+    res.json({ ok: true });
+  }));
+  admin.get("/slots/hero.ring", wrap(async (_req, res) => {
+    res.json(await svc.readSlot());
+  }));
+  admin.get("/slots/hero.ring/preview", wrap(async (req, res) => {
+    const id = typeof req.query.versionId === "string" ? req.query.versionId : "";
+    res.json(await svc.preview(id));
+  }));
+  admin.put("/slots/hero.ring/draft", wrap(async (req, res) => {
+    res.json(await svc.saveDraft(actor(req), req.body ?? {}));
+  }));
+  admin.post("/slots/hero.ring/submit", wrap(async (req, res) => {
+    res.json(await svc.submit(actor(req), req.body ?? {}));
+  }));
+  admin.post("/slots/hero.ring/publish", wrap(async (req, res) => {
+    res.json(await svc.publish(await resolveIdentity(req), req.body ?? {}));
+  }));
+  admin.post("/slots/hero.ring/rollback", wrap(async (req, res) => {
+    res.json(await svc.rollback(await resolveIdentity(req), req.body ?? {}));
+  }));
+
+  const pub: ExpressRouter = Router();
+  pub.get("/hero.ring", async (_req, res) => {
+    const r = await svc.readPublic();
+    res.setHeader("Cache-Control", "public, max-age=60");
+    if (!r) {
+      res.status(204).end();
+      return;
+    }
+    res.json(r);
+  });
+
+  return { admin, pub };
+}
+
+/** 正式環境組裝：寫入預設關閉、身分不可用。 */
+export function createDefaultSiteMediaRouters() {
+  const svc = createSiteMediaService({
+    store: prismaSiteMediaStore,
+    assets: httpAssetSource(process.env.MEDIA_ORIGIN),
+    approvalKey: loadApprovalKeyState(process.env.HERO_APPROVAL_PUBLIC_KEY),
+    writesEnabled: process.env.SITE_MEDIA_WRITES_ENABLED === "true",
+  });
+  return buildSiteMediaRouters(svc, identityUnavailable);
+}
