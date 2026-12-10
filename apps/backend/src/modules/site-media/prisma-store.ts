@@ -95,7 +95,7 @@ const entryResult = (rows: EntryRow[]): PublishResult => {
 function txApi(db: Prisma.TransactionClient): SiteMediaTx {
   return {
     async lockSlot(slotKey) {
-      await db.$queryRaw`SELECT site_media_ensure_slot(${slotKey})`;
+      await db.$executeRaw`SELECT site_media_ensure_slot(${slotKey})`; // 函式回傳 void：用 executeRaw（queryRaw 無法反序列化 void 欄，CI PG-04 實測）
       const rows = await db.$queryRaw<SlotRec[]>`SELECT "slotKey", "draftVersionId", "publishedVersionId", "publishGeneration", "lockVersion" FROM "site_media_slots" WHERE "slotKey" = ${slotKey} FOR UPDATE`;
       if (rows.length !== 1) throw new Error("slot lock failed");
       return toSlot(rows[0]);
