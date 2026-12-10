@@ -1,0 +1,75 @@
+# WO-H02-K06-IDENTITY-01：員工身分資料模型 SQL 候選的真 PostgreSQL 驗收（隔離工作流程）
+#
+# - 只用 GitHub Actions 的拋棄式 PostgreSQL service container；不連 Railway、不連任何正式／共用資料庫。
+# - 不使用任何 repository secret；容器密碼是只存在於本 job 的一次性值。
+# - h02-pg-acceptance.mjs 有安全閥：只接受 host=localhost 且資料庫名完全等於 yy_h02ci。
+# - PostgreSQL 18＝正式環境同版（驗收依據），16 只作相容性參考。
+# - 只在指定 feature branch push 時觸發；不部署、不用 secrets、不呼叫 AI、只用 GitHub-hosted runner。
+# - 與 ci.yml 分開，失敗不影響既有 job。
+name: h02-identity-db
+
+on:
+  push:
+    branches: [feat/h02-k06-identity-mvp]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: h02-identity-db-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  identity-real-postgres:
+    name: identity on PostgreSQL ${{ matrix.pg }}${{ matrix.acceptance && ' (acceptance)' || ' (compat)' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pg: "18"
+            acceptance: true
+          - pg: "16"
+            acceptance: false
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_USER: h02ci_admin
+          POSTGRES_PASSWORD: h02ci-throwaway
+          POSTGRES_DB: yy_h02ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U h02ci_admin -d yy_h02ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: cd apps/backend && pnpm install
+
+      - name: H02-B identity data model (independent logins per role)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/staff-identity/h02-pg-acceptance.mjs | tee h02.log
+          if grep -q "^FAIL" h02.log; then echo "h02 acceptance has failures"; exit 1; fi
+          grep -E "^h02 驗收：[0-9]+/[0-9]+ 通過$" h02.log
