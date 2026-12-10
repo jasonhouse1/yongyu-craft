@@ -1,0 +1,56 @@
+{
+  "ring-solitaire": {
+    "width": 1600,
+    "height": 1600,
+    "bbox": {
+      "left": 0.2375,
+      "top": 0.2128125,
+      "right": 0.7625,
+      "bottom": 0.825
+    },
+    "center": {
+      "x": 0.5,
+      "y": 0.5625
+    },
+    "stone": {
+      "x": 0.5,
+      "y": 0.2690625
+    },
+    "hasAlpha": true
+  },
+  "ring-wide-band": {
+    "width": 2000,
+    "height": 1400,
+    "bbox": {
+      "left": 0.285,
+      "top": 0.22742857142857142,
+      "right": 0.765,
+      "bottom": 0.8582857142857142
+    },
+    "center": {
+      "x": 0.525,
+      "y": 0.5428571428571428
+    },
+    "stone": null,
+    "hasAlpha": true
+  },
+  "ring-offcenter": {
+    "width": 1800,
+    "height": 1500,
+    "bbox": {
+      "left": 0.17777777777777778,
+      "top": 0.221,
+      "right": 0.6,
+      "bottom": 0.8
+    },
+    "center": {
+      "x": 0.3888888888888889,
+      "y": 0.5466666666666666
+    },
+    "stone": {
+      "x": 0.3888888888888889,
+      "y": 0.26766666666666666
+    },
+    "hasAlpha": false
+  }
+}

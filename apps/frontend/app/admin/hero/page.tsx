@@ -40,7 +40,8 @@ type Tool = "bbox" | "center" | "stone";
 interface Asset { id: string; width: number; height: number; hasAlpha: boolean; provenance: string }
 interface Issue { code: string; path?: string; message?: string }
 interface Notice { kind: "ok" | "error"; text: string; issues?: Issue[] }
-interface Conflict { lockVersion: number; draftRevision: number | null }
+/** lockVersion 為 null：伺服器現況讀取失敗，狀態未知（不得另存，只能重新讀取）。 */
+interface Conflict { lockVersion: number | null; draftRevision: number | null }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- API 回應由伺服器定義，逐欄位防呆取用
 type ApiResult = { ok: boolean; status: number; body: any };
 
@@ -95,6 +96,8 @@ export default function HeroSlotAdminPage() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [cursor, setCursor] = useState<Point | null>(null);
+  /** 初次讀取版位完成前不得編輯（R6：避免使用者操作被稍後抵達的伺服器內容蓋掉）。 */
+  const [ready, setReady] = useState<"loading" | "ready" | "failed">("loading");
   const drag = useRef<Point | null>(null);
   const corner = useRef<Point | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -143,26 +146,30 @@ export default function HeroSlotAdminPage() {
 
   /** 讀伺服器版位現況；有草稿就把畫面還原成草稿內容並記快照。 */
   const loadFromServer = useCallback(async (): Promise<boolean> => {
+    // 先讀齊（版位＋草稿內容）再一次套用；任一步失敗都不改動畫面狀態（含衝突狀態與鎖版本）。
     const r = await api("/slots/hero.ring");
     if (!r.ok) {
       setNotice({ kind: "error", text: errText(r, "版位讀取失敗") });
       return false;
     }
-    setLockVersion(r.body?.slot?.lockVersion ?? 0);
-    setConflict(null);
+    const lv: number = r.body?.slot?.lockVersion ?? 0;
     const draft = r.body?.draft;
     const id: string | null = draft?.status === "draft" ? draft.id : null;
-    setDraftId(id);
     if (!id) {
+      setLockVersion(lv);
+      setDraftId(null);
       setSavedKey(null);
+      setConflict(null);
       return true;
     }
     const p = await api(`/slots/hero.ring/preview?versionId=${encodeURIComponent(id)}`);
     if (!p.ok) {
-      setSavedKey(null);
       setNotice({ kind: "error", text: errText(p, "草稿內容讀取失敗") });
       return false;
     }
+    setLockVersion(lv);
+    setDraftId(id);
+    setConflict(null);
     const a: Asset = p.body.asset;
     const m: HeroMetadata = p.body.version.metadata;
     const altText: string = p.body.version.alt ?? "";
@@ -185,7 +192,11 @@ export default function HeroSlotAdminPage() {
   }, [loadImage]);
 
   useEffect(() => {
-    void loadFromServer();
+    let live = true;
+    void loadFromServer().then((ok) => live && setReady(ok ? "ready" : "failed"));
+    return () => {
+      live = false;
+    };
   }, [loadFromServer]);
 
   // C-F05：效果開關與前提同步（無主石不得留著反光、無透明不得留著光掃）
@@ -206,7 +217,7 @@ export default function HeroSlotAdminPage() {
   const dirty = !draftId || currentKey === null || currentKey !== savedKey;
 
   async function onUpload(file: File) {
-    if (busy) return;
+    if (busy || ready !== "ready") return;
     setBusy(true);
     setNotice(null);
     try {
@@ -248,6 +259,7 @@ export default function HeroSlotAdminPage() {
   }
 
   function onPointerDown(e: React.PointerEvent<SVGSVGElement>) {
+    if (ready !== "ready") return;
     const p = assetPoint(e);
     if (!p) return;
     corner.current = null;
@@ -284,7 +296,7 @@ export default function HeroSlotAdminPage() {
     if (b.right - b.left >= 1 && b.bottom - b.top >= 1) setTool("center");
   }
   function onKeyDown(e: React.KeyboardEvent<SVGSVGElement>) {
-    if (!asset) return;
+    if (!asset || ready !== "ready") return;
     const c = cursor ?? { x: asset.width / 2, y: asset.height / 2 };
     const step = e.shiftKey ? 10 : 1;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
@@ -305,8 +317,8 @@ export default function HeroSlotAdminPage() {
     }
   }
 
-  async function saveDraft(lv: number = lockVersion) {
-    if (!asset || !metadata || busy) return;
+  async function saveDraft(lv: number | null = lockVersion) {
+    if (!asset || !metadata || busy || lv === null || ready !== "ready") return;
     const key = contentKey(asset.id, alt, metadata);
     setBusy(true);
     try {
@@ -334,6 +346,8 @@ export default function HeroSlotAdminPage() {
   async function openConflict() {
     const s = await api("/slots/hero.ring");
     if (!s.ok) {
+      // 讀取失敗仍要停在衝突狀態：存草稿、送審都擋住，只能重新讀取（R6）
+      setConflict({ lockVersion: null, draftRevision: null });
       setNotice({ kind: "error", text: errText(s, "版位已被他人更新，但重新讀取失敗") });
       return;
     }
@@ -346,7 +360,10 @@ export default function HeroSlotAdminPage() {
     if (busy) return;
     setBusy(true);
     try {
-      if (await loadFromServer()) setNotice({ kind: "ok", text: "已載入伺服器目前內容。" });
+      if (await loadFromServer()) {
+        setReady("ready");
+        setNotice({ kind: "ok", text: "已載入伺服器目前內容。" });
+      }
     } finally {
       setBusy(false);
     }
@@ -419,8 +436,9 @@ export default function HeroSlotAdminPage() {
     : null;
   const stoneInFrame = metadata?.stone ? toFrame(metadata, metadata.stone.x, metadata.stone.y) : null;
   const ringPx = metadata && asset ? Math.round(metadata.span * asset.width) : null;
-  const canSave = !!(asset && metadata && alt.trim()) && !busy && !conflict;
-  const canSubmit = !busy && !conflict && !!draftId && !dirty && asset?.provenance === "verified";
+  const canSave = !!(asset && metadata && alt.trim()) && !busy && !conflict && ready === "ready";
+  // 預覽圖片未成功載入時不得送審（R6）：審核者看不到的內容不能送出
+  const canSubmit = !busy && !conflict && ready === "ready" && !!draftId && !dirty && asset?.provenance === "verified" && !!imgUrl;
 
   return (
     <div className="yh">
@@ -433,7 +451,7 @@ export default function HeroSlotAdminPage() {
           <input
             type="file"
             accept="image/webp"
-            disabled={busy}
+            disabled={busy || ready !== "ready"}
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
@@ -445,6 +463,14 @@ export default function HeroSlotAdminPage() {
       </header>
 
       {!asset && noticeEl}
+      {ready === "loading" && <p className="yh-muted" role="status">正在讀取版位現況…讀取完成前無法上傳或編輯。</p>}
+      {ready === "failed" && (
+        <div className="yh-actions">
+          <button type="button" className="yh-btn" disabled={busy} onClick={reloadFromServer}>
+            重新讀取版位
+          </button>
+        </div>
+      )}
 
       {!asset ? (
         <div className="yh-empty">
@@ -601,14 +627,20 @@ export default function HeroSlotAdminPage() {
             {conflict && (
               <div className="yh-conflict" role="alert">
                 <p>
-                  你編輯期間，這個版位已被其他操作更新（伺服器目前{conflict.draftRevision !== null ? `有草稿第 ${conflict.draftRevision} 版` : "沒有草稿"}）。
-                  你畫面上的內容尚未存入。請選擇：
+                  {conflict.lockVersion === null ? (
+                    <>你編輯期間，這個版位已被其他操作更新，但目前讀不到伺服器現況。你畫面上的內容尚未存入；請先重新讀取。</>
+                  ) : (
+                    <>
+                      你編輯期間，這個版位已被其他操作更新（伺服器目前{conflict.draftRevision !== null ? `有草稿第 ${conflict.draftRevision} 版` : "沒有草稿"}）。
+                      你畫面上的內容尚未存入。請選擇：
+                    </>
+                  )}
                 </p>
                 <div className="yh-actions">
                   <button type="button" className="yh-btn" disabled={busy} onClick={reloadFromServer}>
                     載入伺服器內容（捨棄我的修改）
                   </button>
-                  <button type="button" className="yh-btn yh-btn--primary" disabled={busy || !metadata || !alt.trim()} onClick={() => void saveDraft(conflict.lockVersion)}>
+                  <button type="button" className="yh-btn yh-btn--primary" disabled={busy || conflict.lockVersion === null || !metadata || !alt.trim()} onClick={() => void saveDraft(conflict.lockVersion)}>
                     我已確認，以畫面內容另存新草稿
                   </button>
                 </div>
@@ -627,6 +659,7 @@ export default function HeroSlotAdminPage() {
             {!alt.trim() && metadata && <p className="yh-muted">填寫替代文字後才能存草稿。</p>}
             {draftId && dirty && metadata && <p className="yh-muted">畫面有未儲存的修改；請先存草稿，送審內容才會與畫面一致。</p>}
             {draftId && !dirty && asset.provenance !== "verified" && <p className="yh-muted">送審前須先核實素材來源。</p>}
+            {draftId && !dirty && !imgUrl && <p className="yh-muted">預覽圖片尚未載入成功，無法送審；請先重新讀取預覽。</p>}
           </aside>
         </div>
       )}

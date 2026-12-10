@@ -1,4 +1,4 @@
-// WO-HERO-SLOT-01 · R5-B：首屏主視覺後台（/admin/hero）可重跑的瀏覽器回歸＋視覺量測。
+// WO-HERO-SLOT-01 · R5-B／R6：首屏主視覺後台（/admin/hero）可重跑的瀏覽器回歸＋視覺量測。
 //
 // 只用合成素材與本機隔離啟動器（不連正式 DB、不用真商品照、不用真金鑰）。步驟：
 //   1) 產生合成戒型：  node apps/backend/src/modules/site-media/testing/synthetic-rings.mjs <OUT>
@@ -158,6 +158,22 @@ try {
   const after = await (await apiCall(`/slots/hero.ring/preview?versionId=${(await (await apiCall("/slots/hero.ring")).json()).draft.id}`)).json();
   check("C-F02.confirmed-overwrite", after.version.alt === "我確認要保留的畫面內容", after.version.alt);
 
+  // ── 4b. R6：409 後重新讀取失敗，仍停在衝突狀態（不得另存、不得送審），可重試 ─────────────
+  const slotGet = (r) => (r.request().method() === "GET" && new URL(r.request().url()).pathname.endsWith("/slots/hero.ring") ? r.abort() : r.continue());
+  await concurrentSave("第三次並行修改");
+  await altInput.fill("讀取失敗時的畫面修改");
+  await page.route("**/slots/hero.ring", slotGet);
+  await act(() => saveBtn.click(), /重新讀取失敗/);
+  check("R6-C2.conflict-kept-on-read-failure", /讀不到伺服器現況/.test(await text(page.locator(".yh-conflict"))));
+  check("R6-C2.save-submit-blocked", (await saveBtn.isDisabled()) && (await submitBtn.isDisabled()) && (await page.getByRole("button", { name: /以畫面內容另存新草稿/ }).isDisabled()));
+  await shot("45-conflict-read-failed");
+  await act(() => page.getByRole("button", { name: /載入伺服器內容/ }).click(), /版位讀取失敗/);
+  check("R6-C2.reload-failure-keeps-conflict", (await page.locator(".yh-conflict").count()) === 1 && (await altInput.inputValue()) === "讀取失敗時的畫面修改");
+  await page.unroute("**/slots/hero.ring", slotGet);
+  await page.getByRole("button", { name: /載入伺服器內容/ }).click();
+  await page.waitForSelector(".yh-conflict", { state: "detached" });
+  check("R6-C2.retry-resolves", (await altInput.inputValue()) === "第三次並行修改", await altInput.inputValue());
+
   // ── 5. C-F03：網路失敗不卡住 ───────────────────────────────────────────────────────
   await page.route("**/slots/hero.ring/draft", (r) => r.abort());
   await altInput.fill("網路失敗測試");
@@ -174,12 +190,30 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForSelector(".yh-imgerr");
   check("C-F04.no-stale-image", (await page.locator(".yh-canvas img").count()) === 0 && (await page.locator(".yh-frame img").count()) === 0);
-  check("C-F01.restore-snapshot-clean", await submitBtn.isEnabled());
+  check("R6-C3.submit-blocked-without-preview", (await submitBtn.isDisabled()) && /預覽圖片尚未載入成功/.test(await text(page.locator(".yh-side"))));
   await shot("60-preview-error");
   await page.unroute("**/assets/*/content");
   await page.getByRole("button", { name: "重新讀取預覽" }).click();
   await page.waitForSelector(".yh-canvas img");
   check("C-F04.retry-loads", (await page.locator(".yh-imgerr").count()) === 0);
+  check("C-F01.restore-snapshot-clean", await submitBtn.isEnabled());
+
+  // ── 6b. R6：初次讀取版位完成前不得上傳／編輯（避免被稍後抵達的伺服器內容覆蓋）──────────
+  const slowSlot = async (r) => {
+    if (r.request().method() === "GET" && new URL(r.request().url()).pathname.endsWith("/slots/hero.ring")) await new Promise((ok) => setTimeout(ok, 2000));
+    return r.continue();
+  };
+  await page.route("**/slots/hero.ring", slowSlot);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("text=正在讀取版位現況");
+  check("R6-C1.upload-blocked-while-loading", await page.locator('input[type="file"]').isDisabled());
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(900); // 版面淡入動畫結束再拍（路由延遲 2 秒，仍在讀取中）
+  await shot("65-initial-loading");
+  await page.waitForSelector(".yh-canvas img");
+  check("R6-C1.editable-after-load", (await page.locator('input[type="file"]').isEnabled()) && (await page.locator("text=正在讀取版位現況").count()) === 0);
+  await page.unroute("**/slots/hero.ring", slowSlot);
+  check("R6-C1.restored-clean", await submitBtn.isEnabled());
 
   // ── 7. 送審 ───────────────────────────────────────────────────────────────────────
   await act(() => submitBtn.click(), /已送審/);
@@ -233,6 +267,7 @@ try {
   console.log(JSON.stringify({ passed: result.passed, total: checks.length, failed: checks.filter((c) => !c.pass).map((c) => c.id), measures }, null, 2));
   if (!result.passed) process.exitCode = 1;
 } catch (e) {
+  console.error(String(e?.message ?? e).slice(0, 2000)); // 完整 Playwright call log，供除錯
   check("script.completed", false, String(e?.message ?? e).split(/\r?\n/)[0].slice(0, 200));
   fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify({ checks, passed: false }, null, 2));
   process.exitCode = 1;
