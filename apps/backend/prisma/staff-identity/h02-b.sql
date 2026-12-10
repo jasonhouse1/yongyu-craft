@@ -40,7 +40,7 @@ CREATE TABLE identity.staff_credential (
     id             TEXT PRIMARY KEY CHECK (id ~ '^crd_[A-Za-z0-9]{16,32}$'),
     staff_id       TEXT NOT NULL REFERENCES identity.staff(id) ON DELETE RESTRICT,
     kind           TEXT NOT NULL DEFAULT 'passkey' CHECK (kind = 'passkey'),
-    credential_id  TEXT NOT NULL UNIQUE CHECK (credential_id ~ '^[A-Za-z0-9_-]{16,1366}$'),  -- base64url
+    credential_id  TEXT NOT NULL UNIQUE CHECK (credential_id ~ '^[A-Za-z0-9_-]+$' AND length(credential_id) BETWEEN 16 AND 1366),  -- base64url
     public_key     BYTEA NOT NULL CHECK (octet_length(public_key) BETWEEN 32 AND 2048),        -- COSE
     algorithm      INTEGER NOT NULL CHECK (algorithm IN (-7, -8, -257)),                       -- ES256、EdDSA、RS256
     sign_count     BIGINT NOT NULL DEFAULT 0 CHECK (sign_count >= 0),
