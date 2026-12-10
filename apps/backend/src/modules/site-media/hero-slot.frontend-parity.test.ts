@@ -56,3 +56,37 @@ describe("前端對位換算 ↔ 後端契約一致", () => {
     expect(fe.localHints(m, size, false)).toContain("外框超出版位安全區");
   });
 });
+
+describe("前端幾何防呆（R5-A C-F05）", () => {
+  const size = { width: 1600, height: 1600 };
+  const ok = { bbox: { left: 200, top: 300, right: 1400, bottom: 1300 }, center: { x: 800, y: 800 }, stone: null };
+  it("正常幾何可推導，且 span 為正", () => {
+    expect(fe.geometryIssue(size, ok)).toBeNull();
+    expect(fe.deriveMetadata(size, ok, { sweep: false, glint: false }).span).toBeGreaterThan(0);
+  });
+  it("零寬／反向外框被擋（避免 toFrame 除零）", () => {
+    expect(fe.geometryIssue(size, { ...ok, bbox: { left: 500, top: 300, right: 500, bottom: 1300 } })).toMatch(/至少 1px/);
+    expect(fe.geometryIssue(size, { ...ok, bbox: { left: 900, top: 300, right: 400, bottom: 1300 } })).toMatch(/至少 1px/);
+    expect(fe.geometryIssue(size, { ...ok, bbox: { left: 200, top: 300, right: 1400, bottom: 300.5 } })).toMatch(/至少 1px/);
+  });
+  it("非有限數與超出素材被擋", () => {
+    expect(fe.geometryIssue(size, { ...ok, center: { x: Number.NaN, y: 800 } })).toMatch(/有效數字/);
+    expect(fe.geometryIssue(size, { ...ok, stone: { x: 800, y: Infinity } })).toMatch(/有效數字/);
+    expect(fe.geometryIssue(size, { ...ok, center: { x: 1601, y: 800 } })).toMatch(/超出素材/);
+    expect(fe.geometryIssue({ width: 0, height: 1600 }, ok)).toMatch(/尺寸無效/);
+  });
+});
+
+describe("前端提示涵蓋外框內點位（R5-A 回歸）", () => {
+  it("主石在外框外：後端拒絕且前端提示", () => {
+    const size = { width: 1600, height: 1600, hasAlpha: false };
+    const m = fe.deriveMetadata(
+      size,
+      { bbox: { left: 200, top: 400, right: 1400, bottom: 1500 }, center: { x: 800, y: 900 }, stone: { x: 800, y: 300 } },
+      { sweep: false, glint: false },
+    );
+    const codes = validateHeroDraft({ contractVersion: HERO_CONTRACT_VERSION, assetId: "a1", alt: "測試", metadata: m }, size).map((i) => i.code);
+    expect(codes).toContain("HERO_SLOT_POINT_OUTSIDE_BBOX");
+    expect(fe.localHints(m, size, false)).toContain("主石點不在外框內");
+  });
+});

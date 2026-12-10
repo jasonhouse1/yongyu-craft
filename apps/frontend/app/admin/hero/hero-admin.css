@@ -44,6 +44,15 @@
 .yh-bbox { fill: rgba(95, 179, 255, 0.08); stroke: #5fb3ff; stroke-width: 1.5; }
 .yh-mark--center line { stroke: #ff6b5f; stroke-width: 2; }
 .yh-mark--stone { fill: none; stroke: #f2d36b; stroke-width: 2; }
+.yh-mark--cursor line { stroke: #e5e5e5; stroke-width: 1; stroke-dasharray: 3 3; }
+.yh-overlay:focus { outline: none; }
+.yh-overlay:focus-visible { outline: 2px solid #c4a87a; outline-offset: 2px; }
+.yh-kbd { margin: 8px 0 0; font-size: 12px; color: #8a8a8a; font-variant-numeric: tabular-nums; }
+.yh-imgerr { position: absolute; inset: 0; display: grid; place-items: center; gap: 8px; text-align: center;
+  color: #ffb4ab; font-size: 13px; background: rgba(10, 10, 10, 0.85); z-index: 1; }
+.yh-conflict { border: 1px solid #7a5a2a; background: #1a140b; border-radius: 6px; padding: 12px 14px; font-size: 13px; color: #e8d9bf; }
+.yh-conflict p { margin: 0 0 10px; line-height: 1.6; }
+.yh-conflict .yh-actions { margin: 0; flex-direction: column; align-items: stretch; }
 
 .yh-px { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; margin: 14px 0 0; padding: 12px 14px;
   border: 1px solid #262626; border-radius: 6px; }
