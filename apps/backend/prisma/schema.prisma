@@ -267,3 +267,107 @@ model OutboxEvent {
   @@index([correlationId])
   @@map("outbox_events")
 }
+// ── WO-HERO-SLOT-01：首屏主視覺版位（hero.ring，圖片版）──────────────────────
+// 草案（G1 待總監核定）。migration SQL 只在本地產生，不套用到任何資料庫。
+
+/// 已轉存的素材檔。尺寸、透明度、雜湊由伺服器讀檔取得，不收瀏覽器自報。
+model MediaAsset {
+  id               String               @id @default(cuid())
+  storageKey       String               @unique
+  fileHash         String               /// 轉存後檔案 sha256
+  mimeType         String
+  byteSize         Int
+  width            Int
+  height           Int
+  hasAlpha         Boolean
+  provenance       MediaProvenance      @default(unverified)
+  provenanceRef    String?              /// 來源證據引用（工單、攝影紀錄等）
+  verifiedBy       String?
+  verifiedAt       DateTime?
+  createdBy        String
+  createdAt        DateTime             @default(now())
+  versions         SiteMediaVersion[]
+
+  @@map("media_assets")
+}
+
+enum MediaProvenance {
+  unverified
+  verified
+  rejected
+}
+
+/// 版位的每個版本。送審後內容不可變；修改即產生新 revision。
+model SiteMediaVersion {
+  id              String                 @id @default(cuid())
+  slotKey         String
+  revision        Int
+  kind            String                 @default("image")
+  assetId         String
+  asset           MediaAsset             @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  assetHash       String                 /// 建立時素材檔雜湊的快照
+  contractVersion String
+  alt             String
+  metadata        Json                   /// cx/cy/span/aspect/stone/bbox/effects，經契約驗證
+  contentHash     String                 /// 核定簽章綁定的內容雜湊
+  status          SiteMediaVersionStatus @default(draft)
+  createdBy       String
+  createdAt       DateTime               @default(now())
+
+  @@unique([slotKey, revision])
+  @@index([slotKey, status])
+  @@map("site_media_versions")
+}
+
+enum SiteMediaVersionStatus {
+  draft
+  submitted
+  published
+  superseded
+}
+
+/// 版位指標：草稿與已發布各指向一個版本；lockVersion 做併發控制（衝突回 409）。
+model SiteMediaSlot {
+  slotKey            String   @id
+  draftVersionId     String?
+  publishedVersionId String?
+  lockVersion        Int      @default(0)
+  updatedAt          DateTime @updatedAt
+
+  @@map("site_media_slots")
+}
+
+/// 已使用的總監核定（Ed25519 簽章）。nonce 唯一：用過即作廢，防重播。
+model SiteMediaApproval {
+  id              String   @id @default(cuid())
+  nonce           String   @unique
+  action          String   /// publish | rollback
+  slotKey         String
+  targetVersionId String
+  contentHash     String
+  approver        String
+  decisionRef     String
+  issuedAt        DateTime
+  expiresAt       DateTime
+  signature       String
+  consumedAt      DateTime @default(now())
+
+  @@index([slotKey])
+  @@map("site_media_approvals")
+}
+
+/// 稽核紀錄：只追加，不修改、不刪除（SQL 以觸發器強制）。
+model SiteMediaAudit {
+  id            String   @id @default(cuid())
+  slotKey       String
+  action        String   /// draft_saved | submitted | published | rolled_back | rejected
+  actor         String
+  fromVersionId String?
+  toVersionId   String?
+  approvalId    String?
+  reason        String?
+  createdAt     DateTime @default(now())
+
+  @@index([slotKey, createdAt])
+  @@map("site_media_audit")
+}
