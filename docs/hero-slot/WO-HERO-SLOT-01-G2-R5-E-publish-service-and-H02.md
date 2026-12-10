@@ -1,5 +1,8 @@
 # WO-HERO-SLOT-01 · G2-R5 R5-E：獨立發布服務隔離實作設計＋H02／K06 最小身分契約
 
+> **G2-R6 修訂（取代本文部分內容）**：§3 的公鑰來源已定為 r6 唯讀函式（方案 B）；§4「由後台簽發、程序記憶體去重」改為「H02 簽發、DB 持久去重」；§7 的 T1～T3 說法有誤（T2「仍需總監核定」不成立）。以 `WO-HERO-SLOT-01-G2-R6-ENTRY.md` §1、§3、§4 為準。
+
+
 > 性質：設計文件，**不含實作**。H02 全域實作需另開工作令核准；新服務、部署、費用仍 HOLD。
 > 依據：發布服務契約 v2（`WO-HERO-SLOT-01-G2-R3-publish-service-contract.md`）、
 > R4-C 身分盤點（`WO-HERO-SLOT-01-G2-R4-identity-inventory.md`）、SQL r5 候選（`apps/backend/prisma/site-media/r5.sql`）、
@@ -81,7 +84,7 @@
 - 由後台在 H02 session 驗證通過後簽發；**不轉送瀏覽器 cookie**。
 - 格式：Ed25519 簽章的短效權杖，欄位 `{ aud: "hero-publish" | "hero-takedown", sub: "user:<staffId>", perms: [...], mfaAt, iat, exp, jti }`。
 - `exp - iat ≤ 60 秒`；`aud` 必須等於接收程序；`jti` 在入口程序記憶體內 5 分鐘去重。
-- 簽章私鑰只在後台；入口程序只有公鑰。後台私鑰外洩的影響見 §7 威脅 T3：仍需總監核定才能發布。
+- ~~簽章私鑰只在後台~~（R6 改為只在 H02；後台不持有）。入口程序只有公鑰。外洩影響以 R6-ENTRY §4 T3 為準。
 - `sub` 一律 `user:` 前綴（r4 撤下入口要求 `p_actor LIKE 'user:%'`）；`x-admin-key` 永遠無法取得服務權杖。
 
 ## 5. H02／K06 最小身分契約
