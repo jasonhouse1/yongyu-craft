@@ -118,8 +118,14 @@ export class MemoryStore implements SiteMediaStore {
         if (!ok) throw new Error(`illegal status transition ${v.status} -> ${status}`);
         v.status = status;
       },
-      wasEverPublished: async (slotKey, versionId) =>
-        s().audit.some((a) => a.slotKey === slotKey && (a.action === "published" || a.action === "rolled_back") && a.toVersionId === versionId),
+      publishEvidence: async (slotKey, versionId) =>
+        s().audit
+          .filter((a) => a.slotKey === slotKey && (a.action === "published" || a.action === "rolled_back") && a.toVersionId === versionId)
+          .map((a) => {
+            const appr = [...s().approvals.values()].find((x) => x.id === a.approvalId);
+            const { id: _id, ...rec } = appr ?? ({} as ApprovalRec & { id: string });
+            return { action: a.action as "published" | "rolled_back", approval: appr ? { ...rec } : null };
+          }),
       insertApproval: async (a) => {
         trip("insertApproval");
         if (s().approvals.has(a.nonce)) throw new NonceConflictError();
@@ -139,6 +145,11 @@ export class MemoryStore implements SiteMediaStore {
     const version = slot?.publishedVersionId ? this.state.versions.get(slot.publishedVersionId) : undefined;
     const asset = version ? this.state.assets.get(version.assetId) : undefined;
     return version && asset ? { version: structuredClone(version), asset: { ...asset } } : null;
+  }
+
+  /** 測試用：模擬能寫資料表的人直接插入稽核（偽造歷史）。 */
+  forgeAudit(a: AuditRec) {
+    this.state.audit.push({ ...a, at: new Date() });
   }
 
   async readSlot(slotKey: string) {

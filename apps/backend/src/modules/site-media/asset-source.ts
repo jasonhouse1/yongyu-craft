@@ -11,6 +11,8 @@ import { inspectWebp, type WebpFacts } from "./webp";
 export const STORAGE_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.webp$/;
 export const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 export const FETCH_TIMEOUT_MS = 10_000;
+/** 同時抓檔上限（G2 F12）：避免多筆 20 MiB 素材同時進記憶體。 */
+export const MAX_CONCURRENT_FETCHES = 2;
 
 export class AssetSourceError extends Error {
   constructor(public readonly code: "HERO_ASSET_KEY_INVALID" | "HERO_ASSET_SOURCE_NOT_CONFIGURED" | "HERO_ASSET_FETCH_FAILED" | "HERO_ASSET_NOT_WEBP", message: string) {
@@ -52,10 +54,30 @@ export function factsFromBytes(bytes: Uint8Array): AssetBytes {
   return { ...facts, fileHash: createHash("sha256").update(bytes).digest("hex"), byteSize: bytes.length, mimeType: "image/webp" };
 }
 
-export function httpAssetSource(originRaw: string | undefined, fetchImpl: typeof fetch = fetch): AssetSource {
+/** 簡單號誌：超過上限的請求排隊等候。 */
+function semaphore(max: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (active >= max) await new Promise<void>((r) => waiting.push(r));
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      waiting.shift()?.();
+    }
+  };
+}
+
+export function httpAssetSource(originRaw: string | undefined, fetchImpl: typeof fetch = fetch, maxConcurrent = MAX_CONCURRENT_FETCHES): AssetSource {
   const origin = parseMediaOrigin(originRaw);
+  const limit = semaphore(maxConcurrent);
   return {
-    async load(storageKey) {
+    load: (storageKey) => limit(() => loadOne(storageKey)),
+  };
+  async function loadOne(storageKey: string): Promise<AssetBytes> {
+    {
       if (!STORAGE_KEY_PATTERN.test(storageKey)) throw new AssetSourceError("HERO_ASSET_KEY_INVALID", "素材檔名格式不正確");
       if (!origin) throw new AssetSourceError("HERO_ASSET_SOURCE_NOT_CONFIGURED", "未設定受控素材來源 MEDIA_ORIGIN");
       const url = new URL(`/media/${storageKey}`, origin);
@@ -71,15 +93,21 @@ export function httpAssetSource(originRaw: string | undefined, fetchImpl: typeof
       const reader = res.body.getReader();
       const parts: Uint8Array[] = [];
       let total = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.length;
-        if (total > MAX_ASSET_BYTES) {
-          await reader.cancel();
-          throw new AssetSourceError("HERO_ASSET_FETCH_FAILED", "素材檔過大");
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.length;
+          if (total > MAX_ASSET_BYTES) {
+            await reader.cancel().catch(() => undefined);
+            throw new AssetSourceError("HERO_ASSET_FETCH_FAILED", "素材檔過大");
+          }
+          parts.push(value);
         }
-        parts.push(value);
+      } catch (e) {
+        // G2 F10：收到標頭後逾時或串流中斷，一律轉為領域錯誤
+        if (e instanceof AssetSourceError) throw e;
+        throw new AssetSourceError("HERO_ASSET_FETCH_FAILED", "素材檔傳輸中斷");
       }
       const bytes = new Uint8Array(total);
       let o = 0;
@@ -88,6 +116,6 @@ export function httpAssetSource(originRaw: string | undefined, fetchImpl: typeof
         o += p.length;
       }
       return factsFromBytes(bytes);
-    },
-  };
+    }
+  }
 }

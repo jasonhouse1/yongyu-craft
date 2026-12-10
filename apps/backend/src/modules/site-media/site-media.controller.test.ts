@@ -4,20 +4,32 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadApprovalKeyState } from "./hero-approval";
 import { buildSiteMediaRouters } from "./site-media.controller";
 import { createSiteMediaService } from "./site-media.service";
+import type { SiteMediaStore } from "./store";
 import { MemoryStore } from "./testing/memory-store";
 
 const ADMIN = "test-admin-key-not-real";
-let base = "";
-let close: () => void;
+const servers: (() => void)[] = [];
 
-beforeAll(async () => {
-  process.env.ADMIN_SECRET_KEY = ADMIN;
-  // 與正式組裝相同的預設：寫入關閉、身分不可用、公鑰未設定
+/** 任何存取都記錄的資料層：用來證明「未啟用時不查新表」。 */
+function untouchableStore() {
+  const hits: string[] = [];
+  const store = new Proxy({} as SiteMediaStore, {
+    get: (_t, k) => {
+      hits.push(String(k));
+      return async () => { throw new Error(`table "site_media_slots" does not exist (${String(k)})`); };
+    },
+  });
+  return { store, hits };
+}
+
+async function mount(opts: { store: SiteMediaStore; readsEnabled: boolean; writesEnabled: boolean }) {
   const svc = createSiteMediaService({
-    store: new MemoryStore(),
+    store: opts.store,
     assets: { load: async () => { throw new Error("should not fetch"); } },
     approvalKey: loadApprovalKeyState(undefined),
-    writesEnabled: false,
+    readsEnabled: opts.readsEnabled,
+    writesEnabled: opts.writesEnabled,
+    log: () => undefined,
   });
   const { admin, pub } = buildSiteMediaRouters(svc);
   const app = express();
@@ -26,69 +38,94 @@ beforeAll(async () => {
   app.use("/api/site-media", pub);
   const server = app.listen(0);
   await new Promise((r) => server.once("listening", r));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  close = () => server.close();
+  servers.push(() => server.close());
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return (path: string, init: RequestInit = {}, key: string | null = ADMIN) =>
+    fetch(base + path, { ...init, headers: { "content-type": "application/json", ...(key ? { "x-admin-key": key } : {}), ...(init.headers ?? {}) } });
+}
+const codeOf = async (r: Response) => ((await r.json()) as { code: string }).code;
+
+beforeAll(() => {
+  process.env.ADMIN_SECRET_KEY = ADMIN;
 });
-afterAll(() => close?.());
+afterAll(() => servers.forEach((c) => c()));
 
-const call = (path: string, init: RequestInit = {}, key: string | null = ADMIN) =>
-  fetch(base + path, { ...init, headers: { "content-type": "application/json", ...(key ? { "x-admin-key": key } : {}), ...(init.headers ?? {}) } });
+const WRITES: [string, string, unknown][] = [
+  ["POST", "/api/admin/site-media/assets", { storageKey: "x" }],
+  ["POST", "/api/admin/site-media/assets/a1/provenance", { status: "verified", ref: "r" }],
+  ["PUT", "/api/admin/site-media/slots/hero.ring/draft", { lockVersion: 0, draft: {} }],
+  ["POST", "/api/admin/site-media/slots/hero.ring/submit", { lockVersion: 0, versionId: "v" }],
+  ["POST", "/api/admin/site-media/slots/hero.ring/publish", { lockVersion: 0, approval: {} }],
+  ["POST", "/api/admin/site-media/slots/hero.ring/rollback", { lockVersion: 0, sourceVersionId: "v", approval: {} }],
+];
 
-describe("路由（正式預設組態）", () => {
-  it("沒有 Admin Key → 401", async () => {
-    expect((await call("/api/admin/site-media/slots/hero.ring", {}, null)).status).toBe(401);
+describe("正式預設組態（讀寫皆關、資料表不存在）— G2 F07 零副作用", () => {
+  const { store, hits } = untouchableStore();
+  let call: Awaited<ReturnType<typeof mount>>;
+  beforeAll(async () => {
+    call = await mount({ store, readsEnabled: false, writesEnabled: false });
   });
-  it("錯誤 Admin Key → 401", async () => {
+
+  it("沒有／錯誤 Admin Key → 401", async () => {
+    expect((await call("/api/admin/site-media/slots/hero.ring", {}, null)).status).toBe(401);
     expect((await call("/api/admin/site-media/slots/hero.ring", {}, "wrong")).status).toBe(401);
   });
-  it("讀取版位可用，回應 no-store", async () => {
+  it("公開 GET → 204", async () => {
+    expect((await call("/api/site-media/hero.ring", {}, null)).status).toBe(204);
+  });
+  it("後台 GET（版位、預覽）→ 503 HERO_READS_DISABLED，no-store", async () => {
+    for (const p of ["/api/admin/site-media/slots/hero.ring", "/api/admin/site-media/slots/hero.ring/preview?versionId=x"]) {
+      const r = await call(p);
+      expect(r.status).toBe(503);
+      expect(r.headers.get("cache-control")).toBe("no-store");
+      expect(await codeOf(r)).toBe("HERO_READS_DISABLED");
+    }
+  });
+  it.each(WRITES)("%s %s → 503", async (method, path, body) => {
+    const r = await call(path, { method, body: JSON.stringify(body) });
+    expect(r.status).toBe(503);
+  });
+  it("以上所有請求都沒有碰到資料層", () => {
+    expect(hits).toEqual([]);
+  });
+});
+
+describe("讀取開、寫入關", () => {
+  let call: Awaited<ReturnType<typeof mount>>;
+  beforeAll(async () => {
+    call = await mount({ store: new MemoryStore(), readsEnabled: true, writesEnabled: false });
+  });
+  it("後台讀取 200 no-store；公開 204（尚無發布）", async () => {
     const r = await call("/api/admin/site-media/slots/hero.ring");
     expect(r.status).toBe(200);
     expect(r.headers.get("cache-control")).toBe("no-store");
+    expect((await call("/api/site-media/hero.ring", {}, null)).status).toBe(204);
   });
-  it.each([
-    ["POST", "/api/admin/site-media/assets", { storageKey: "x" }],
-    ["POST", "/api/admin/site-media/assets/a1/provenance", { status: "verified", ref: "r" }],
-    ["PUT", "/api/admin/site-media/slots/hero.ring/draft", { lockVersion: 0, draft: {} }],
-    ["POST", "/api/admin/site-media/slots/hero.ring/submit", { lockVersion: 0, versionId: "v" }],
-    ["POST", "/api/admin/site-media/slots/hero.ring/publish", { lockVersion: 0, approval: {} }],
-    ["POST", "/api/admin/site-media/slots/hero.ring/rollback", { lockVersion: 0, sourceVersionId: "v", approval: {} }],
-  ])("%s %s → 503 寫入未啟用（不抓檔、不寫入）", async (method, path, body) => {
+  it.each(WRITES)("%s %s → 503 HERO_WRITES_DISABLED", async (method, path, body) => {
     const r = await call(path, { method, body: JSON.stringify(body) });
     expect(r.status).toBe(503);
-    expect(((await r.json()) as { code: string }).code).toBe("HERO_WRITES_DISABLED");
-    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await codeOf(r)).toBe("HERO_WRITES_DISABLED");
   });
-  it("前端傳 approvedBy 或任何身分欄位都無法放行發布", async () => {
+});
+
+describe("寫入開，但沒有可信個人身分（G2 F08）", () => {
+  let call: Awaited<ReturnType<typeof mount>>;
+  beforeAll(async () => {
+    call = await mount({ store: new MemoryStore(), readsEnabled: true, writesEnabled: true });
+  });
+  it.each([
+    ["/api/admin/site-media/assets/a1/provenance", { status: "verified", ref: "r" }],
+    ["/api/admin/site-media/slots/hero.ring/publish", { lockVersion: 0, approval: {} }],
+    ["/api/admin/site-media/slots/hero.ring/rollback", { lockVersion: 0, sourceVersionId: "v", approval: {} }],
+  ])("POST %s → 503 HERO_IDENTITY_UNAVAILABLE", async (path, body) => {
+    const r = await call(path, { method: "POST", body: JSON.stringify(body) });
+    expect(r.status).toBe(503);
+    expect(await codeOf(r)).toBe("HERO_IDENTITY_UNAVAILABLE");
+  });
+  it("前端自帶 approvedBy／identity 欄位無效", async () => {
     const r = await call("/api/admin/site-media/slots/hero.ring/publish", {
       method: "POST", body: JSON.stringify({ lockVersion: 0, approval: {}, approvedBy: "director", identity: { canPublishHero: true } }),
     });
     expect(r.status).toBe(503);
-  });
-  it("公開讀取：無發布版本 → 204", async () => {
-    const r = await fetch(`${base}/api/site-media/hero.ring`);
-    expect(r.status).toBe(204);
-  });
-});
-
-describe("寫入開啟但身分不可用", () => {
-  it("發布仍 503 HERO_PUBLISH_IDENTITY_UNAVAILABLE", async () => {
-    const svc = createSiteMediaService({
-      store: new MemoryStore(), assets: { load: async () => { throw new Error("x"); } },
-      approvalKey: loadApprovalKeyState(undefined), writesEnabled: true,
-    });
-    const { admin } = buildSiteMediaRouters(svc);
-    const app = express();
-    app.use(express.json());
-    app.use("/a", admin);
-    const server = app.listen(0);
-    await new Promise((r) => server.once("listening", r));
-    const port = (server.address() as AddressInfo).port;
-    const r = await fetch(`http://127.0.0.1:${port}/a/slots/hero.ring/publish`, {
-      method: "POST", headers: { "content-type": "application/json", "x-admin-key": ADMIN }, body: JSON.stringify({ lockVersion: 0, approval: {} }),
-    });
-    server.close();
-    expect(r.status).toBe(503);
-    expect(((await r.json()) as { code: string }).code).toBe("HERO_PUBLISH_IDENTITY_UNAVAILABLE");
   });
 });

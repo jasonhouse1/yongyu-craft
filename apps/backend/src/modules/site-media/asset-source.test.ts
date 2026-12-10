@@ -68,4 +68,26 @@ describe("受控素材來源", () => {
     const { f } = stub(() => new Response(Buffer.from("<html>"), { status: 200 }));
     expect(await code(httpAssetSource("https://media.example", f).load(KEY))).toBe("HERO_ASSET_NOT_WEBP");
   });
+
+  it("G2 F10：收到標頭後串流中斷 → FETCH_FAILED（不外漏原始錯誤）", async () => {
+    const broken = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(webp.subarray(0, 10)); },
+      pull(c) { c.error(new Error("socket hang up")); },
+    });
+    const { f } = stub(() => new Response(broken, { status: 200 }));
+    expect(await code(httpAssetSource("https://media.example", f).load(KEY))).toBe("HERO_ASSET_FETCH_FAILED");
+  });
+
+  it("G2 F12：同時抓檔不超過上限", async () => {
+    let active = 0, peak = 0;
+    const f = (async () => {
+      active++; peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 20));
+      active--;
+      return new Response(webp, { status: 200 });
+    }) as unknown as typeof fetch;
+    const src = httpAssetSource("https://media.example", f, 2);
+    await Promise.all(Array.from({ length: 6 }, () => src.load(KEY)));
+    expect(peak).toBe(2);
+  });
 });

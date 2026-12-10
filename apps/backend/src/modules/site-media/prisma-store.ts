@@ -24,7 +24,12 @@ const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestErr
 const toVersion = (v: {
   id: string; slotKey: string; revision: number; kind: string; assetId: string; assetHash: string; contractVersion: string;
   alt: string; metadata: unknown; contentHash: string; status: string; createdBy: string; createdAt: Date;
-}): VersionRec => ({ ...v, kind: "image", metadata: v.metadata as HeroMetadata, status: v.status as VersionRec["status"] });
+}): VersionRec => {
+  // G2 F04：不以硬編掩蓋不合法的資料庫值
+  if (v.kind !== "image") throw new Error(`site_media_versions.kind 不合法：${v.kind}`);
+  if (!["draft", "submitted", "published", "superseded"].includes(v.status)) throw new Error(`site_media_versions.status 不合法：${v.status}`);
+  return { ...v, kind: "image", metadata: v.metadata as HeroMetadata, status: v.status as VersionRec["status"] };
+};
 
 const toSlot = (s: { slotKey: string; draftVersionId: string | null; publishedVersionId: string | null; lockVersion: number }): SlotRec => ({
   slotKey: s.slotKey, draftVersionId: s.draftVersionId, publishedVersionId: s.publishedVersionId, lockVersion: s.lockVersion,
@@ -72,9 +77,23 @@ function txApi(db: Prisma.TransactionClient): SiteMediaTx {
     async setVersionStatus(id, status) {
       await db.siteMediaVersion.update({ where: { id }, data: { status } });
     },
-    async wasEverPublished(slotKey, versionId) {
-      const n = await db.siteMediaAudit.count({ where: { slotKey, toVersionId: versionId, action: { in: ["published", "rolled_back"] } } });
-      return n > 0;
+    async publishEvidence(slotKey, versionId) {
+      const rows = await db.siteMediaAudit.findMany({
+        where: { slotKey, toVersionId: versionId, action: { in: ["published", "rolled_back"] } },
+        select: { action: true, approvalId: true },
+      });
+      const ids = rows.map((r) => r.approvalId).filter((x): x is string => !!x);
+      const approvals = ids.length ? await db.siteMediaApproval.findMany({ where: { id: { in: ids } } }) : [];
+      return rows.map((r) => {
+        const a = approvals.find((x) => x.id === r.approvalId);
+        return {
+          action: r.action as "published" | "rolled_back",
+          approval: a
+            ? { nonce: a.nonce, action: a.action as "publish" | "rollback", slotKey: a.slotKey, targetVersionId: a.targetVersionId, contentHash: a.contentHash,
+                approver: a.approver, decisionRef: a.decisionRef, issuedAt: a.issuedAt, expiresAt: a.expiresAt, signature: a.signature }
+            : null,
+        };
+      });
     },
     async insertApproval(a) {
       try {

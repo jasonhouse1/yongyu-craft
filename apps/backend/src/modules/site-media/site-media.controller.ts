@@ -2,7 +2,9 @@
  * WO-HERO-SLOT-01 · B：路由。
  * - 後台：Admin Key（沿用 adminAuthMiddleware）只代表「操作者」，稽核記為未驗證個人身分。
  * - 發布／回退：另需可信個人身分（目前不存在 → 503）＋總監核定。
- * - 所有寫入受 SITE_MEDIA_WRITES_ENABLED 控制，預設關閉。
+ * - 讀取受 SITE_MEDIA_READS_ENABLED、寫入受 SITE_MEDIA_WRITES_ENABLED 控制，預設皆關閉；
+ *   讀取關閉時不查任何新表（公開 204、後台 503）。
+ * - 來源核實、發布、回退需可信個人身分（目前不存在 → 503）。
  * - 後台回應一律 no-store；公開讀取短快取，失敗回 204 讓前台用預設素材。
  */
 import { randomUUID } from "node:crypto";
@@ -27,8 +29,8 @@ export function buildSiteMediaRouters(svc: SiteMediaService, resolveIdentity: Id
     res.setHeader("Cache-Control", "no-store");
     next();
   });
-  // 稽核身分：共用 Admin Key 無個人身分，誠實標示（G1 r1 裁決 2）
-  const actor = (_req: Request) => `admin-key:unverified:${randomUUID()}`;
+  // 共用 Admin Key 不是個人身分：這只是「請求關聯碼」，用來把同一請求的稽核串起來（G2 F14）
+  const actor = (_req: Request) => `admin-key:request:${randomUUID()}`;
   const wrap = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) =>
     fn(req, res).catch((e) => {
       if (e instanceof SiteMediaError) {
@@ -43,7 +45,7 @@ export function buildSiteMediaRouters(svc: SiteMediaService, resolveIdentity: Id
     res.status(201).json({ asset: { id: asset.id, width: asset.width, height: asset.height, hasAlpha: asset.hasAlpha, fileHash: asset.fileHash, provenance: asset.provenance } });
   }));
   admin.post("/assets/:id/provenance", wrap(async (req, res) => {
-    await svc.setProvenance(actor(req), String(req.params.id), req.body ?? {});
+    await svc.setProvenance(await resolveIdentity(req), String(req.params.id), req.body ?? {});
     res.json({ ok: true });
   }));
   admin.get("/slots/hero.ring", wrap(async (_req, res) => {
@@ -80,12 +82,13 @@ export function buildSiteMediaRouters(svc: SiteMediaService, resolveIdentity: Id
   return { admin, pub };
 }
 
-/** 正式環境組裝：寫入預設關閉、身分不可用。 */
+/** 正式環境組裝：讀寫預設關閉、身分不可用。 */
 export function createDefaultSiteMediaRouters() {
   const svc = createSiteMediaService({
     store: prismaSiteMediaStore,
     assets: httpAssetSource(process.env.MEDIA_ORIGIN),
     approvalKey: loadApprovalKeyState(process.env.HERO_APPROVAL_PUBLIC_KEY),
+    readsEnabled: process.env.SITE_MEDIA_READS_ENABLED === "true",
     writesEnabled: process.env.SITE_MEDIA_WRITES_ENABLED === "true",
   });
   return buildSiteMediaRouters(svc, identityUnavailable);

@@ -24,6 +24,13 @@ const isControl = (c: number) => c <= 0x1f || (c >= 0x7f && c <= 0x9f) || c === 
 const safeText = (max: number) =>
   z.string().min(1).max(max).refine((v) => ![...v].some((ch) => isControl(ch.codePointAt(0) ?? 0)), "不可含控制字元");
 
+/** 時間必須是 Date#toISOString() 的標準形（例如 2026-12-10T07:00:00.000Z），
+ * 這樣存進資料庫的 DateTime 還原後能逐字重建簽章訊息，供事後重驗（G2 F03）。 */
+const canonicalIso = z.string().datetime().refine((v) => {
+  const t = Date.parse(v);
+  return Number.isFinite(t) && new Date(t).toISOString() === v;
+}, "時間須為標準 ISO 格式（含毫秒與 Z）");
+
 export const ApprovalSchema = z
   .object({
     action: z.enum(["publish", "rollback"]),
@@ -31,8 +38,8 @@ export const ApprovalSchema = z
     targetVersionId: safeText(64),
     contentHash: z.string().regex(/^[0-9a-f]{64}$/),
     nonce: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
-    issuedAt: z.string().datetime(),
-    expiresAt: z.string().datetime(),
+    issuedAt: canonicalIso,
+    expiresAt: canonicalIso,
     decisionRef: safeText(200),
     approver: safeText(64),
     signature: z.string().regex(/^[A-Za-z0-9+/=_-]{40,200}$/),
@@ -149,4 +156,36 @@ export function verifyApproval(input: unknown, key: KeyObject | null, expect: Ap
   }
   if (expect.nonceUsed) return fail(ApprovalErrorCode.REPLAYED, "此核定已使用過");
   return { ok: true, approval: a };
+}
+
+/** 已存核定紀錄（時間為 Date）。 */
+export interface StoredApproval {
+  action: "publish" | "rollback";
+  slotKey: string;
+  targetVersionId: string;
+  contentHash: string;
+  nonce: string;
+  issuedAt: Date;
+  expiresAt: Date;
+  decisionRef: string;
+  approver: string;
+  signature: string;
+}
+
+/**
+ * 事後重驗已存核定的簽章（不檢查時效與 nonce：那些在當初消耗時已驗）。
+ * 用途：證明「曾發布」歷史不是由能寫資料表的人偽造（偽造需要總監私鑰）。
+ */
+export function verifyStoredApprovalSignature(rec: StoredApproval, key: KeyObject | null): boolean {
+  if (!key || key.type !== "public" || key.asymmetricKeyType !== "ed25519") return false;
+  const { signature, issuedAt, expiresAt, ...rest } = rec;
+  if (!(issuedAt instanceof Date) || !(expiresAt instanceof Date)) return false;
+  const unsigned = { ...rest, issuedAt: issuedAt.toISOString(), expiresAt: expiresAt.toISOString() };
+  const parsed = ApprovalSchema.safeParse({ ...unsigned, signature });
+  if (!parsed.success) return false;
+  try {
+    return verify(null, Buffer.from(approvalMessage(unsigned)), key, Buffer.from(signature, "base64"));
+  } catch {
+    return false;
+  }
 }

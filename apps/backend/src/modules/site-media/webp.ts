@@ -3,6 +3,7 @@
  *
  * 不只讀檔頭：走完整個 RIFF 區塊序列，確認長度一致、恰好一張靜態影像、無動畫，
  * 並從影像區塊本身（不只 VP8X 畫布）取得寬高與透明度。
+ * 這是「結構驗證」不是完整解碼：拒絕截斷、資料不足、旗標與區塊不一致、重複區塊。
  * 限制：後端沒有影像解碼器，不做逐像素解碼；像素層的完整性由前端媒體服務在轉存時（sharp）保證，
  * 後端以檔案雜湊確認拿到的就是那份轉存結果。
  */
@@ -22,6 +23,11 @@ export interface WebpFacts {
 
 const MAX_DIMENSION = 16383;
 const ALLOWED_METADATA = new Set(["ICCP", "EXIF", "XMP "]);
+/** VP8L 標頭 5 bytes 之後至少要有實際編碼資料（sharp 產生的最小 1×1 圖約 12 bytes）。 */
+const MIN_VP8L_PAYLOAD = 8;
+/** VP8X 旗標位元 */
+const FLAG = { ICC: 0x20, ALPHA: 0x10, EXIF: 0x08, XMP: 0x04, ANIM: 0x02 } as const;
+const RESERVED_FLAGS = 0xc1;
 
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -52,6 +58,7 @@ function walkChunks(b: Uint8Array): Chunk[] {
 
 function readVp8l(b: Uint8Array, c: Chunk) {
   if (c.size < 5 || b[c.start] !== 0x2f) throw new WebpError("VP8L 簽章錯誤");
+  if (c.size < MIN_VP8L_PAYLOAD) throw new WebpError("VP8L 影像資料不完整");
   const bits = u32(b, c.start + 1);
   const width = (bits & 0x3fff) + 1;
   const height = ((bits >>> 14) & 0x3fff) + 1;
@@ -63,6 +70,9 @@ function readVp8l(b: Uint8Array, c: Chunk) {
 function readVp8(b: Uint8Array, c: Chunk) {
   if (c.size < 10) throw new WebpError("VP8 區塊過短");
   const s = c.start;
+  // frame tag：bit 5..23 為第一分割區大小，必須落在區塊內
+  const firstPartition = (b[s] | (b[s + 1] << 8) | (b[s + 2] << 16)) >>> 5;
+  if (firstPartition === 0 || 10 + firstPartition > c.size) throw new WebpError("VP8 影像資料不完整");
   if ((b[s] & 1) !== 0) throw new WebpError("VP8 第一幀不是關鍵幀");
   if (b[s + 3] !== 0x9d || b[s + 4] !== 0x01 || b[s + 5] !== 0x2a) throw new WebpError("VP8 起始碼錯誤");
   return { width: (b[s + 6] | (b[s + 7] << 8)) & 0x3fff, height: (b[s + 8] | (b[s + 9] << 8)) & 0x3fff };
@@ -83,7 +93,8 @@ export function inspectWebp(bytes: Uint8Array): WebpFacts {
   } else if (first.id === "VP8X") {
     if (first.size < 10) throw new WebpError("VP8X 區塊過短");
     const flags = b[first.start];
-    if (flags & 0x02) throw new WebpError("不接受動畫 WebP");
+    if (flags & FLAG.ANIM) throw new WebpError("不接受動畫 WebP");
+    if (flags & RESERVED_FLAGS) throw new WebpError("VP8X 保留位元非零");
     const canvasW = u24(b, first.start + 4) + 1;
     const canvasH = u24(b, first.start + 7) + 1;
     const rest = chunks.slice(1);
@@ -95,6 +106,18 @@ export function inspectWebp(bytes: Uint8Array): WebpFacts {
         throw new WebpError(`未知區塊 ${c.id}`);
       }
     }
+    const seen = new Set<string>();
+    for (const c of rest) {
+      if (seen.has(c.id)) throw new WebpError(`區塊 ${c.id} 重複`);
+      seen.add(c.id);
+    }
+    // 旗標必須與實際區塊一致（不信單一來源）
+    const want = (bit: number, id: string) => {
+      if (((flags & bit) !== 0) !== seen.has(id)) throw new WebpError(`VP8X 旗標與 ${id.trim()} 區塊不一致`);
+    };
+    want(FLAG.ICC, "ICCP");
+    want(FLAG.EXIF, "EXIF");
+    want(FLAG.XMP, "XMP ");
     const img = images[0];
     const alphChunks = rest.filter((c) => c.id === "ALPH");
     if (alphChunks.length > 1) throw new WebpError("ALPH 區塊重複");
@@ -102,8 +125,9 @@ export function inspectWebp(bytes: Uint8Array): WebpFacts {
     if (alphChunks.length && rest.indexOf(alphChunks[0]) > rest.indexOf(img)) throw new WebpError("ALPH 須在影像之前");
     const v = img.id === "VP8L" ? readVp8l(b, img) : { ...readVp8(b, img), alpha: alphChunks.length === 1 };
     if (v.width !== canvasW || v.height !== canvasH) throw new WebpError("影像尺寸與畫布不符");
-    const flagAlpha = (flags & 0x10) !== 0;
-    facts = { width: v.width, height: v.height, hasAlpha: flagAlpha && v.alpha, format: img.id === "VP8L" ? "lossless" : "lossy" };
+    const flagAlpha = (flags & FLAG.ALPHA) !== 0;
+    if (flagAlpha !== v.alpha) throw new WebpError("VP8X 透明旗標與影像不一致");
+    facts = { width: v.width, height: v.height, hasAlpha: v.alpha, format: img.id === "VP8L" ? "lossless" : "lossy" };
   } else {
     throw new WebpError("區塊結構不是單張靜態 WebP");
   }

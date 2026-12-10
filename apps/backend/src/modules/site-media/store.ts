@@ -72,6 +72,11 @@ export interface AuditRec {
   reason?: string | null;
 }
 
+export interface PublishEvidence {
+  action: "published" | "rolled_back";
+  approval: ApprovalRec | null;
+}
+
 /** nonce 已存在（唯一索引衝突）。 */
 export class NonceConflictError extends Error {
   constructor() {
@@ -96,8 +101,11 @@ export interface SiteMediaTx {
   maxRevision(slotKey: string): Promise<number>;
   insertVersion(v: Omit<VersionRec, "id" | "createdAt">): Promise<VersionRec>;
   setVersionStatus(id: string, status: VersionStatus): Promise<void>;
-  /** 該版本是否曾被發布（查稽核歷史，不看目前狀態）。 */
-  wasEverPublished(slotKey: string, versionId: string): Promise<boolean>;
+  /**
+   * 該版本的發布證據：稽核中 action 為 published／rolled_back 且 toVersionId 為此版本的紀錄，連同其核定。
+   * 服務層會逐筆以總監公鑰重驗核定簽章（G2 F03），所以單純寫入一筆稽核不足以偽造歷史。
+   */
+  publishEvidence(slotKey: string, versionId: string): Promise<PublishEvidence[]>;
   /** 寫入已用核定；nonce 重複時拋 NonceConflictError。回傳核定紀錄 ID。 */
   insertApproval(a: ApprovalRec): Promise<string>;
   insertAudit(a: AuditRec): Promise<void>;
