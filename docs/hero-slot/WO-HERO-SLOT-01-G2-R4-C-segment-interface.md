@@ -1,6 +1,6 @@
 # WO-HERO-SLOT-01 · G2-R4 R4-E：C 段後台對位工具——介面契約與進度
 
-> 狀態：**C 段開工（介面契約＋隔離守門）**。UI 尚未實作；實作時需邊做邊在瀏覽器實機驗證（CLAUDE.md「視覺工作交本地 Claude」）。
+> 狀態：**C 段工具完成第一版（UI＋隔離啟動器＋視覺驗收）**。只用合成素材、測試身分、記憶體庫；未接正式資料庫。
 > 限制（G2-R3 裁定）：只用合成素材、隔離測試身分、測試介面；不得把模擬身分帶入正式組裝；D 段前台 SSR 仍 HOLD。
 
 ## 1. 工具要做什麼
@@ -36,8 +36,32 @@
 | `production-assembly.test.ts`：從 `server.ts` 走完整匯入圖，出現 `testing/` 或測試檔即失敗 | 已建；以裸匯入、具名匯入、動態 import 三種寫法反證皆能抓到 |
 | 合成素材 | 以 sharp 產生（不同戒型、透明背景），不用真實商品照 |
 
-## 5. 下一步（待核准後）
+## 5. 實作（G2-R4 C 段續）
 
-1. 前端 `apps/frontend/app/admin/hero/`：上傳、點選、版位框即時預覽、錯誤清單、存草稿／送審。設計沿用後台既有 atelier 風格（DESIGN.md）。
-2. 本機 dev 啟動器：後端以 MemoryStore＋testIdentityResolver＋暫存私有目錄啟動，只綁 localhost。
-3. 視覺驗收：多種合成戒型在 1440×900 截圖比對，版位內戒圈圓心偏差 ≤1px（G1 R1 要求）。
+| 項目 | 位置 |
+|---|---|
+| 後台對位頁 | `apps/frontend/app/admin/hero/page.tsx`、`hero-admin.css`；後台導覽新增「主視覺」 |
+| 前端換算（鏡像契約） | `apps/frontend/lib/hero-slot.ts` |
+| 前後端一致性測試 | `apps/backend/src/modules/site-media/hero-slot.frontend-parity.test.ts`（常數、toFrame、擺放、驗證結果一致） |
+| 本機隔離啟動器 | `apps/backend/src/modules/site-media/testing/dev-server.ts`：只綁 127.0.0.1；NODE_ENV=production 或有 DATABASE_URL 即拒絕啟動；記憶體庫＋暫存私有目錄；固定測試身分；發布環境 null（發布停用） |
+| 合成素材產生器 | `apps/backend/src/modules/site-media/testing/synthetic-rings.mjs`：三種戒型（單鑽透明底、寬版無主石、偏心不透明底）＋真值 JSON |
+
+功能：上傳 WebP；滑鼠拖外框、點圓心、點主石；像素欄位精修（0.5px）；版位框即時預覽（錨點十字、安全區虛線、換算後外框，超界轉紅）；即時提示；替代文字；光掃／反光開關（依透明度與主石自動停用）；來源核實；存草稿（409 自動重讀）；送審；伺服器 issues 逐條顯示 code／path；重複上傳友善訊息。
+
+## 6. 視覺驗收（Playwright＋系統 Chrome 無頭，1440×900，乾淨啟動器狀態）
+
+| 戒型 | 畫布 | 圓心偏差 dx／dy（CSS px，實際渲染矩形量測） | 存草稿 |
+|---|---|---|---|
+| ring-solitaire | 1600×1600 透明 | 0.008／0.005 | 第 1 版 ✓ |
+| ring-wide-band | 2000×1400 透明 | 0.000／0.016 | 第 2 版 ✓ |
+| ring-offcenter | 1800×1500 不透明 | −0.002／0.009 | 第 3 版 ✓ |
+
+三種戒型在版位內戒圈圓心皆落在同一錨點，偏差 < 0.02px（要求 ≤ 1px），戒指可見寬一律等於版位寬 360px。
+另驗：核實來源 → 送審成功；外框拉到 0 → 伺服器回 400 `HERO_SLOT_BBOX_OUT_OF_SAFE_AREA` 並在動作鈕旁顯示；同圖重傳 → 409 友善訊息。
+唯一非預期請求：`404 GET /api/campaigns/active`（全站元件呼叫，隔離啟動器沒有活動路由；正式環境不受影響）。
+
+## 7. 未做／限制
+
+- 發布、回退、撤下不在 C 段 UI（需 H02 個人身分＋總監核定）。
+- 正式組裝仍為 `identityUnavailable`：在正式環境此頁的素材預覽、來源核實會得到 503，屬預期。
+- D 段前台 SSR 仍 HOLD。
