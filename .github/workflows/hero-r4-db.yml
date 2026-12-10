@@ -2,19 +2,16 @@
 #
 # - 只用 GitHub Actions 的拋棄式 PostgreSQL service container；不連 Railway、不連任何正式／共用資料庫。
 # - 不使用任何 repository secret；容器密碼是僅存在於本 job 的一次性值。
-# - r4-check.mjs 有安全閥：只接受 host=localhost 且資料庫名含 "r4ci" 的連線。
+# - r4-check.mjs 有安全閥：只接受 host=localhost 且資料庫名「完全等於」yy_r4ci 的連線。
+# - PostgreSQL 18 = 正式環境同版（驗收依據）；16 只作相容性參考（G2-R3 R3-A）。
+# - 只在指定 feature branch push 時觸發；無部署、無 secrets、無 AI 呼叫、只用 GitHub-hosted runner。
 # - 檢查內容：r4.sql 以 yy_owner 安裝，DB-01..10 與 R2 負例全部以非 owner 的 yy_app 身分執行。
-# - 與 ci.yml 分開，失敗不影響既有六個 job；只在 site-media 相關檔案變動時觸發，或手動觸發。
+# - 與 ci.yml 分開，失敗不影響既有六個 job。
 name: hero-r4-db
 
 on:
-  workflow_dispatch:
-  pull_request:
-    branches: [main]
-    paths:
-      - "apps/backend/prisma/site-media/**"
-      - "apps/backend/src/modules/site-media/**"
-      - ".github/workflows/hero-r4-db.yml"
+  push:
+    branches: [feat/wo-hero-slot-01-image]
 
 permissions:
   contents: read
@@ -25,11 +22,20 @@ concurrency:
 
 jobs:
   r4-real-postgres:
+    name: r4 on PostgreSQL ${{ matrix.pg }}${{ matrix.acceptance && ' (acceptance)' || ' (compat)' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pg: "18"
+            acceptance: true
+          - pg: "16"
+            acceptance: false
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.pg }}
         env:
           POSTGRES_USER: r4ci_admin
           POSTGRES_PASSWORD: r4ci-throwaway

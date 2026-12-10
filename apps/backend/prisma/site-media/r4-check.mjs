@@ -14,14 +14,15 @@ const require = createRequire(join(here, "../../package.json"));
  * - 預設：PGlite（本機預檢，非驗收）。
  * - 設定 R4_DATABASE_URL：連真 PostgreSQL（G2-R2 R2-E；僅限 CI 拋棄式 service container）。
  *   該連線必須是可建立角色的管理帳號（只用來安裝與切換身分）；所有負例仍以非 owner 的 yy_app 身分執行。
- *   安全閥：主機必須是 localhost／127.0.0.1，且資料庫名稱須含 "r4ci"，避免誤連正式或共用資料庫。
+ *   安全閥：主機必須是 localhost／127.0.0.1，且資料庫名稱必須「完全等於」yy_r4ci（G2-R3 R3-A），避免誤連正式或共用資料庫。
  */
+export const R4_TEST_DB = "yy_r4ci";
 const url = process.env.R4_DATABASE_URL;
 let db;
 if (url) {
   const u = new URL(url);
-  if (!["localhost", "127.0.0.1"].includes(u.hostname) || !u.pathname.includes("r4ci")) {
-    console.error("R4_DATABASE_URL 只允許本機拋棄式測試資料庫（host=localhost、資料庫名含 r4ci）");
+  if (!["localhost", "127.0.0.1"].includes(u.hostname) || decodeURIComponent(u.pathname) !== "/" + R4_TEST_DB) {
+    console.error(`R4_DATABASE_URL 只允許本機拋棄式測試資料庫（host=localhost、資料庫名＝${R4_TEST_DB}）`);
     process.exit(2);
   }
   const { default: pg } = await import(require.resolve("pg"));
