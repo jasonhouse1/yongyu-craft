@@ -453,12 +453,15 @@ export function createSiteMediaService(deps: SiteMediaDeps) {
     /**
      * 公開圖片（A+ 公開端點）：只回「已發布＋已核實＋發布事件可證明＋bytes 雜湊與登錄相符」的素材；
      * 任一不符回 null（前台用預設圖）。私有庫中其他素材（未核實、草稿）一律不可經此取得。
+     * G2-R3 PG-08：必須指定 revision（公開 DTO 的 src 會帶 ?r=），與當下已發布版本不符即回 null，
+     * 避免 metadata 與圖片分屬不同發布世代而錯配對位參數。
      */
-    async readPublicImage(): Promise<Uint8Array | null> {
+    async readPublicImage(revision: number | null): Promise<Uint8Array | null> {
       if (!deps.readsEnabled || !deps.media) return null;
+      if (revision === null || !Number.isSafeInteger(revision) || revision < 1) return null;
       try {
         const r = await deps.store.readPublished(SLOT);
-        if (!r || r.version.status !== "published" || consistencyIssue(r.version, r.asset)) return null;
+        if (!r || r.version.status !== "published" || r.version.revision !== revision || consistencyIssue(r.version, r.asset)) return null;
         if (!r.event || !legitimate(await keyring(), r.version, r.event)) return null;
         const bytes = await deps.media.store.get(r.asset.storageKey);
         if (!bytes || bytes.length !== r.asset.byteSize || `${r.asset.fileHash}.webp` !== r.asset.storageKey) return null;

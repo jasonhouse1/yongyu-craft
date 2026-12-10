@@ -96,8 +96,9 @@ export function buildSiteMediaRouters(svc: SiteMediaService, resolveIdentity: Id
     }
     res.json(r);
   });
-  pub.get("/hero.ring/image", async (_req, res) => {
-    const bytes = await svc.readPublicImage();
+  pub.get("/hero.ring/image", async (req, res) => {
+    const raw = typeof req.query.r === "string" && /^[1-9][0-9]{0,8}$/.test(req.query.r) ? Number(req.query.r) : null;
+    const bytes = await svc.readPublicImage(raw);
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     if (!bytes) {

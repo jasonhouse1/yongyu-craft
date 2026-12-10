@@ -574,10 +574,10 @@ describe("G2-R2 R2-C 私有素材庫（A+）", () => {
     withMedia();
     const pending = upload(2);
     await svc.uploadAsset("admin-key:u", pending.bytes);
-    expect(await svc.readPublicImage()).toBeNull(); // 尚無發布：私有庫裡的未核實素材拿不到
+    expect(await svc.readPublicImage((await svc.readPublic())?.revision ?? 1)).toBeNull(); // 尚無發布：私有庫裡的未核實素材拿不到
     const live = upload(3);
     await publishUploaded(live.bytes);
-    expect(Buffer.from((await svc.readPublicImage())!)).toEqual(Buffer.from(live.bytes));
+    expect(Buffer.from((await svc.readPublicImage((await svc.readPublic())?.revision ?? 1))!)).toEqual(Buffer.from(live.bytes));
     expect((await svc.readPublic())!.src).toBe("/api/site-media/hero.ring/image?r=1");
   });
 
@@ -586,13 +586,13 @@ describe("G2-R2 R2-C 私有素材庫（A+）", () => {
     const live = upload(4);
     const asset = await publishUploaded(live.bytes);
     files.set(asset.storageKey, new Uint8Array(5));
-    expect(await svc.readPublicImage()).toBeNull();
+    expect(await svc.readPublicImage((await svc.readPublic())?.revision ?? 1)).toBeNull();
     files.set(asset.storageKey, live.bytes);
     const off = createSiteMediaService({ store, assets, environment: ENV, readsEnabled: false, writesEnabled: true, media: { store: { put: async () => "", get: async () => live.bytes }, sanitize: async (b) => b } });
-    expect(await off.readPublicImage()).toBeNull();
+    expect(await off.readPublicImage(1)).toBeNull();
     const lock = (await svc.readSlot()).slot!.lockVersion;
     await svc.takedown(publisher, { lockVersion: lock, reason: "撤下" });
-    expect(await svc.readPublicImage()).toBeNull();
+    expect(await svc.readPublicImage((await svc.readPublic())?.revision ?? 1)).toBeNull();
   });
 
   it("授權預覽內容需個人身分（目前不存在 → 503）；有核實權限才可讀", async () => {
@@ -610,5 +610,21 @@ describe("G2-R2 R2-C 私有素材庫（A+）", () => {
     const p = await svc.preview(v1.versionId);
     expect(p.src).toBe(`/api/admin/site-media/assets/${v1.asset.id}/content`);
     expect(p.src).not.toContain("/media/");
+  });
+
+  it("G2-R3 PG-08：圖片必須指定與當下發布相符的 revision；換版後舊 revision 拿不到新圖", async () => {
+    withMedia();
+    const first = upload(6);
+    await publishUploaded(first.bytes);
+    const r1 = (await svc.readPublic())!.revision;
+    expect(await svc.readPublicImage(null)).toBeNull();
+    expect(await svc.readPublicImage(0)).toBeNull();
+    expect(Buffer.from((await svc.readPublicImage(r1))!)).toEqual(Buffer.from(first.bytes));
+    const second = upload(7);
+    await publishUploaded(second.bytes);
+    const r2 = (await svc.readPublic())!.revision;
+    expect(r2).not.toBe(r1);
+    expect(await svc.readPublicImage(r1)).toBeNull(); // 舊 metadata 的請求不會拿到新圖
+    expect(Buffer.from((await svc.readPublicImage(r2))!)).toEqual(Buffer.from(second.bytes));
   });
 });
