@@ -5,7 +5,8 @@
 # - r4-check.mjs 有安全閥：只接受 host=localhost 且資料庫名「完全等於」yy_r4ci 的連線。
 # - PostgreSQL 18 = 正式環境同版（驗收依據）；16 只作相容性參考（G2-R3 R3-A）。
 # - 只在指定 feature branch push 時觸發；無部署、無 secrets、無 AI 呼叫、只用 GitHub-hosted runner。
-# - 檢查內容：r4.sql 以 yy_owner 安裝，DB-01..10 與 R2 負例全部以非 owner 的 yy_app 身分執行。
+# - 檢查內容：r4.sql 以 yy_owner 安裝，DB-01..10 與 R2 負例全部以非 owner 的 yy_app 身分執行；
+#   PG-01..08 多連線、交易競態、實際 Prisma 路徑（G2-R3 R3-B）。
 # - 與 ci.yml 分開，失敗不影響既有六個 job。
 name: hero-r4-db
 
@@ -70,10 +71,27 @@ jobs:
           R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
         run: node apps/backend/prisma/site-media/r4-check.mjs
 
+      - name: Multi-connection acceptance PG-01/02/03/05/06/07 (as yy_app logins)
+        env:
+          R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        run: node apps/backend/prisma/site-media/r4-pg-acceptance.mjs
+
       - name: Generate Prisma client
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
         run: cd apps/backend && pnpm db:generate
 
-      - name: site-media unit tests
+      - name: site-media tests incl. real Prisma path PG-04/PG-08 (runtime role yy_app)
+        env:
+          R4_APP_DATABASE_URL: postgresql://yy_app:r4ci-app-throwaway@localhost:5432/yy_r4ci
+          R4_ADMIN_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
         run: cd apps/backend && pnpm exec vitest run src/modules/site-media
+
+      - name: Guard — real-DB Prisma tests must not be skipped
+        env:
+          R4_APP_DATABASE_URL: postgresql://yy_app:r4ci-app-throwaway@localhost:5432/yy_r4ci
+          R4_ADMIN_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        run: |
+          cd apps/backend
+          pnpm exec vitest run src/modules/site-media/prisma-store.pg.test.ts --reporter=verbose 2>&1 | tee pg04.log
+          if grep -q "skipped" pg04.log; then echo "PG-04 tests were skipped"; exit 1; fi
