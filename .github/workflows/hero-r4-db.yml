@@ -114,3 +114,16 @@ jobs:
           node apps/backend/prisma/site-media/r5-pg-acceptance.mjs | tee r5.log
           if grep -q "^FAIL" r5.log; then echo "r5 acceptance has failures"; exit 1; fi
           grep -E "^r5 驗收：[0-9]+/[0-9]+ 通過$" r5.log   # 摘要行必須存在（上方已確保沒有 FAIL）
+
+      - name: r5.sql candidate is unchanged (r6 builds on it)
+        run: echo "d6bb4ac3177be131e8cb12bd097e51ef14330bec753f5252cdecb6d79097b624  apps/backend/prisma/site-media/r5.sql" | sha256sum -c -
+
+      - name: SQL r6 candidate — publish-service read contract + one-time service tokens (independent logins)
+        env:
+          R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/site-media/r6-pg-acceptance.mjs | tee r6.log
+          if grep -q "^FAIL" r6.log; then echo "r6 acceptance has failures"; exit 1; fi
+          grep -E "^r6 驗收：[0-9]+/[0-9]+ 通過$" r6.log
