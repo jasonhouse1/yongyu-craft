@@ -175,6 +175,19 @@ await expectFail("DB-10 撤銷鑰匙的核定被拒", "yy_app", ...publish("v1",
 await expectFail("DB-03 過期核定被拒", "yy_app", ...publish("v1", 0, 0, approval({ issuedAt: iso(new Date(now.getTime() - 3 * 86400e3)), expiresAt: iso(new Date(now.getTime() - 86400e3)) }), ["ap1", "au1"]), /P0403|expired/);
 await expectFail("DB-02 舊 lockVersion → 409", "yy_app", ...publish("v1", 7, 0, approval(), ["ap1", "au1"]), /P0409|slot changed/);
 await expectFail("DB-08 內容雜湊不符被拒", "yy_app", ...publish("v1", 0, 0, approval({ contentHash: H("f") }), ["ap1", "au1"]), /P0403/);
+// G2-R3 PG-05：search_path 劫持——yy_app 以暫存表遮蔽設定表，入口函式不得讀到假環境
+try {
+  await txAs("yy_app", [
+    [`CREATE TEMP TABLE "site_media_settings"(id boolean, environment text) ON COMMIT DROP`],
+    [`INSERT INTO pg_temp."site_media_settings" VALUES (true, 'evil')`],
+    [`GRANT ALL ON pg_temp."site_media_settings" TO PUBLIC`], // 攻擊者擁有暫存表，可自行授權給發布者
+    ...[publish("v1", 0, 0, approval({ environment: "evil" }), ["apE", "auE"])],
+  ]);
+  bad("PG-05 暫存表劫持 search_path 應被擋卻成功發布");
+} catch (e) {
+  /P0403|does not match/.test(e.message + " " + (e.code ?? "")) ? ok("PG-05 暫存表無法劫持入口函式的 search_path")
+    : bad("PG-05 search_path 劫持", e.message);
+}
 const nonce1 = "nonce-publish-v1-0001";
 const r1 = await expectOk("DB-04 合法發布 v1", "yy_app", ...publish("v1", 0, 0, approval({ nonce: nonce1 }), ["ap1", "au1"]));
 if (r1) (r1.rows[0].lockVersion === 1 && r1.rows[0].publishGeneration === 1) ? ok("發布後 lock=1、世代=1") : bad("發布回傳值", JSON.stringify(r1.rows[0]));

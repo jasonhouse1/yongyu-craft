@@ -208,12 +208,12 @@ ALTER TABLE "site_media_audit" ADD CONSTRAINT "site_media_audit_slot_fkey"
 
 -- 是否在發布入口內（入口函式為 SECURITY DEFINER，current_user 即其擁有者）
 CREATE OR REPLACE FUNCTION site_media_is_publisher() RETURNS boolean
-  LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
+  LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT current_user::text = 'yy_media_publisher'
 $$;
 
 CREATE OR REPLACE FUNCTION site_media_append_only() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = 'insufficient_privilege';
 END;
@@ -231,7 +231,7 @@ CREATE TRIGGER site_media_approvals_no_truncate BEFORE TRUNCATE ON "site_media_a
 
 -- 1b) 發布類稽核、核定只能由發布入口寫入
 CREATE OR REPLACE FUNCTION site_media_audit_insert_guard() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF NEW.action IN ('published', 'rolled_back', 'taken_down') AND NOT site_media_is_publisher() THEN
     RAISE EXCEPTION 'audit action % only via publish entry points', NEW.action USING ERRCODE = 'insufficient_privilege';
@@ -243,7 +243,7 @@ CREATE TRIGGER site_media_audit_insert_guard BEFORE INSERT ON "site_media_audit"
   FOR EACH ROW EXECUTE FUNCTION site_media_audit_insert_guard();
 
 CREATE OR REPLACE FUNCTION site_media_approval_insert_guard() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF NOT site_media_is_publisher() THEN
     RAISE EXCEPTION 'approvals only via publish entry points' USING ERRCODE = 'insufficient_privilege';
@@ -256,7 +256,7 @@ CREATE TRIGGER site_media_approvals_insert_guard BEFORE INSERT ON "site_media_ap
 
 -- 2) 版本：身分不可變；送審後內容不可變；狀態只能往前；受保護轉換限發布入口
 CREATE OR REPLACE FUNCTION site_media_version_guard() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     IF OLD.status <> 'draft' THEN RAISE EXCEPTION 'non-draft version % cannot be deleted', OLD.id; END IF;
@@ -292,7 +292,7 @@ CREATE TRIGGER site_media_versions_no_truncate BEFORE TRUNCATE ON "site_media_ve
   FOR EACH STATEMENT EXECUTE FUNCTION site_media_append_only();
 
 CREATE OR REPLACE FUNCTION site_media_version_insert_guard() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF site_media_is_publisher() THEN
     -- 發布入口只插入回退複本：直接 published 且必有來源
@@ -311,7 +311,7 @@ CREATE TRIGGER site_media_versions_insert_guard BEFORE INSERT ON "site_media_ver
 
 -- 3) 素材：事實不可變；新登錄一律 unverified；已被發布版本使用時核實狀態鎖定
 CREATE OR REPLACE FUNCTION media_asset_guard() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NEW.provenance <> 'unverified' THEN RAISE EXCEPTION 'new asset must be unverified'; END IF;
@@ -338,7 +338,7 @@ CREATE TRIGGER media_assets_no_truncate BEFORE TRUNCATE ON "media_assets"
 
 -- 3b) 公鑰表：不可刪除、不可改鑰匙本體；只能設定（不能清除）退役／撤銷時間
 CREATE OR REPLACE FUNCTION site_media_key_guard() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'approval keys cannot be deleted'; END IF;
   IF NEW."keyId" <> OLD."keyId" OR NEW."publicKey" <> OLD."publicKey" OR NEW.algorithm <> OLD.algorithm
@@ -357,7 +357,7 @@ CREATE TRIGGER site_media_keys_no_truncate BEFORE TRUNCATE ON "site_media_approv
 
 -- 4) 版位：發布指標與世代只能由發布入口改；新版位只能由入口建立（指標為空）
 CREATE OR REPLACE FUNCTION site_media_slot_guard() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'slots cannot be deleted'; END IF;
   IF TG_OP = 'INSERT' THEN
@@ -385,7 +385,7 @@ CREATE TRIGGER site_media_slots_no_truncate BEFORE TRUNCATE ON "site_media_slots
 
 -- 5) R2-03 提交時不變量（DEFERRABLE INITIALLY DEFERRED：容許交易中間狀態）
 CREATE OR REPLACE FUNCTION site_media_check_slot(p_slot text) RETURNS void
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   s "site_media_slots"%ROWTYPE;
   v "site_media_versions"%ROWTYPE;
@@ -425,7 +425,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION site_media_invariants_trg() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   PERFORM site_media_check_slot(CASE WHEN TG_OP = 'DELETE' THEN OLD."slotKey" ELSE NEW."slotKey" END);
   RETURN NULL;
@@ -437,7 +437,7 @@ CREATE CONSTRAINT TRIGGER site_media_versions_invariants AFTER INSERT OR UPDATE 
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION site_media_invariants_trg();
 
 CREATE OR REPLACE FUNCTION media_asset_invariants_trg() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE k text;
 BEGIN
   FOR k IN SELECT DISTINCT "slotKey" FROM "site_media_versions" WHERE "assetId" = NEW.id AND status = 'published' LOOP
@@ -452,6 +452,8 @@ CREATE CONSTRAINT TRIGGER media_assets_invariants AFTER UPDATE ON "media_assets"
 
 -- ═══════════════════════════ 發布入口（受控交易）═══════════════════════════
 -- 共同規則：SECURITY DEFINER、固定 search_path、擁有者 yy_media_publisher。
+-- G2-R3 PG-05：所有函式的 search_path 都把 pg_temp 明列在最後。未明列時 PostgreSQL 會「先」查 pg_temp 的表，
+-- yy_app（預設有 TEMP 權限）可用同名暫存表遮蔽設定／公鑰表並自行授權，劫持 SECURITY DEFINER 入口（已以負例重現）。
 -- 呼叫者：yy_app（只有 EXECUTE）。應用層須先驗 Ed25519 簽章與個人身分。
 -- 失敗一律 RAISE（整筆交易回滾）；SQLSTATE：
 --   'P0409' 鎖版本／世代衝突；'P0403' 核定不符；'P0422' 狀態不允許。
@@ -460,7 +462,7 @@ CREATE CONSTRAINT TRIGGER media_assets_invariants AFTER UPDATE ON "media_assets"
 CREATE OR REPLACE FUNCTION site_media_check_approval(
   p jsonb, p_action text, p_slot text, p_target text, p_content_hash text, p_generation int
 ) RETURNS void
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   env text;
   k "site_media_approval_keys"%ROWTYPE;
@@ -491,7 +493,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION site_media_insert_approval(p jsonb, p_id text) RETURNS void
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   INSERT INTO "site_media_approvals"
     (id, nonce, action, "slotKey", "targetVersionId", "contentHash", generation, environment, "keyId",
@@ -506,7 +508,7 @@ $$;
 
 -- 建立版位（取代 yy_app 直接 INSERT）
 CREATE OR REPLACE FUNCTION site_media_ensure_slot(p_slot text) RETURNS void
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   INSERT INTO "site_media_slots" ("slotKey") VALUES (p_slot) ON CONFLICT ("slotKey") DO NOTHING;
 END;
@@ -517,7 +519,7 @@ CREATE OR REPLACE FUNCTION site_media_publish(
   p_slot text, p_version text, p_expected_lock int, p_expected_generation int,
   p_approval jsonb, p_approval_id text, p_audit_id text, p_actor text
 ) RETURNS TABLE ("lockVersion" int, "publishGeneration" int)
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   s "site_media_slots"%ROWTYPE;
   v "site_media_versions"%ROWTYPE;
@@ -554,7 +556,7 @@ CREATE OR REPLACE FUNCTION site_media_rollback(
   p_slot text, p_source text, p_expected_lock int, p_expected_generation int,
   p_approval jsonb, p_approval_id text, p_copy_id text, p_audit_id text, p_actor text
 ) RETURNS TABLE ("lockVersion" int, "publishGeneration" int)
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   s "site_media_slots"%ROWTYPE;
   src "site_media_versions"%ROWTYPE;
@@ -608,7 +610,7 @@ $$;
 CREATE OR REPLACE FUNCTION site_media_takedown(
   p_slot text, p_expected_lock int, p_audit_id text, p_actor text, p_reason text
 ) RETURNS TABLE ("lockVersion" int, "publishGeneration" int)
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   s "site_media_slots"%ROWTYPE;
 BEGIN
@@ -639,7 +641,7 @@ RETURNS TABLE (
   "versionId" text, revision int, alt text, metadata jsonb, "contentHash" text, "contractVersion" text,
   "storageKey" text, "fileHash" text, "assetHash" text, provenance "MediaProvenance",
   "rollbackSourceVersionId" text, "eventAction" text, "approval" jsonb, "publicKey" text, "keyRevoked" boolean)
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT v.id, v.revision, v.alt, v.metadata, v."contentHash", v."contractVersion",
          a."storageKey", a."fileHash", v."assetHash", a.provenance,
          v."rollbackSourceVersionId", au.action,
