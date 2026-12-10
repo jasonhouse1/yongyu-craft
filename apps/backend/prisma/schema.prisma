@@ -313,8 +313,12 @@ model SiteMediaVersion {
   status          SiteMediaVersionStatus @default(draft)
   createdBy       String
   createdAt       DateTime               @default(now())
+  slot            SiteMediaSlot          @relation("SlotVersions", fields: [slotKey], references: [slotKey], onDelete: Restrict)
+  draftOf         SiteMediaSlot[]        @relation("SlotDraft")
+  publishedOf     SiteMediaSlot[]        @relation("SlotPublished")
 
   @@unique([slotKey, revision])
+  @@unique([id, slotKey]) /// 供版位指標做「同版位」複合外鍵
   @@index([slotKey, status])
   @@map("site_media_versions")
 }
@@ -328,11 +332,15 @@ enum SiteMediaVersionStatus {
 
 /// 版位指標：草稿與已發布各指向一個版本；lockVersion 做併發控制（衝突回 409）。
 model SiteMediaSlot {
-  slotKey            String   @id
+  slotKey            String             @id
   draftVersionId     String?
   publishedVersionId String?
-  lockVersion        Int      @default(0)
-  updatedAt          DateTime @updatedAt
+  lockVersion        Int                @default(0)
+  updatedAt          DateTime           @updatedAt
+  versions           SiteMediaVersion[] @relation("SlotVersions")
+  /// 複合外鍵：指標只能指向「同一版位」的既有版本
+  draftVersion       SiteMediaVersion?  @relation("SlotDraft", fields: [draftVersionId, slotKey], references: [id, slotKey], onDelete: Restrict)
+  publishedVersion   SiteMediaVersion?  @relation("SlotPublished", fields: [publishedVersionId, slotKey], references: [id, slotKey], onDelete: Restrict)
 
   @@map("site_media_slots")
 }

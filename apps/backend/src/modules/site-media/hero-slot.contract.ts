@@ -25,14 +25,20 @@ export const FRAME_HEIGHT = 1.18;
 export const RING_CENTER_Y = 0.68;
 /** 安全區容差（W 單位）：手動點選的誤差。超出即拒絕，不自動裁切。 */
 export const SAFE_AREA_TOLERANCE = 0.03;
-/** 伺服器量得的長寬比與送入 aspect 的允許相對誤差。 */
-export const ASPECT_RELATIVE_TOLERANCE = 0.005;
+/**
+ * aspect 與 span 都是「由伺服器事實／外框推導」的值，只容許序列化捨入誤差，
+ * 不是寬鬆比對：aspect 須等於伺服器量得的高÷寬，span 須等於外框可見寬。
+ */
+export const DERIVED_VALUE_TOLERANCE = 1e-6;
 
 export const HeroSlotErrorCode = {
   INVALID_NUMBER: "HERO_SLOT_INVALID_NUMBER",
   SPAN_OUT_OF_RANGE: "HERO_SLOT_SPAN_OUT_OF_RANGE",
   POINT_OUT_OF_RANGE: "HERO_SLOT_POINT_OUT_OF_RANGE",
   ASPECT_MISMATCH: "HERO_SLOT_ASPECT_MISMATCH",
+  ASSET_FACTS_INVALID: "HERO_SLOT_ASSET_FACTS_INVALID",
+  SPAN_BBOX_MISMATCH: "HERO_SLOT_SPAN_BBOX_MISMATCH",
+  POINT_OUTSIDE_BBOX: "HERO_SLOT_POINT_OUTSIDE_BBOX",
   BBOX_INVALID: "HERO_SLOT_BBOX_INVALID",
   BBOX_OUT_OF_SAFE_AREA: "HERO_SLOT_BBOX_OUT_OF_SAFE_AREA",
   STONE_OUT_OF_SAFE_AREA: "HERO_SLOT_STONE_OUT_OF_SAFE_AREA",
@@ -141,11 +147,16 @@ export function validateHeroDraft(input: unknown, asset: ServerAssetFacts): Hero
     add(HeroSlotErrorCode.POINT_OUT_OF_RANGE, "metadata.stone", "主石點必須在 0–1");
   }
 
-  if (!(asset.width > 0 && asset.height > 0)) {
-    add(HeroSlotErrorCode.ASPECT_MISMATCH, "metadata.aspect", "素材尺寸不明");
+  const factsOk =
+    Number.isSafeInteger(asset.width) && asset.width > 0 &&
+    Number.isSafeInteger(asset.height) && asset.height > 0 &&
+    typeof asset.hasAlpha === "boolean";
+  if (!factsOk) {
+    add(HeroSlotErrorCode.ASSET_FACTS_INVALID, "asset", "伺服器素材事實無效（寬高須為正整數）");
+    return issues;
   } else {
     const real = asset.height / asset.width;
-    if (!(m.aspect > 0) || Math.abs(m.aspect - real) / real > ASPECT_RELATIVE_TOLERANCE) {
+    if (!(m.aspect > 0) || Math.abs(m.aspect - real) / real > DERIVED_VALUE_TOLERANCE) {
       add(HeroSlotErrorCode.ASPECT_MISMATCH, "metadata.aspect", `aspect 須等於轉存後圖片的高÷寬（${real.toFixed(4)}）`);
     }
   }
@@ -154,6 +165,17 @@ export function validateHeroDraft(input: unknown, asset: ServerAssetFacts): Hero
   const bboxOk = [b.left, b.top, b.right, b.bottom].every(inUnit) && b.left < b.right && b.top < b.bottom;
   if (!bboxOk) {
     add(HeroSlotErrorCode.BBOX_INVALID, "metadata.bbox", "外框須在 0–1，且左 < 右、上 < 下");
+  } else {
+    if (Math.abs(m.span - (b.right - b.left)) > DERIVED_VALUE_TOLERANCE) {
+      add(HeroSlotErrorCode.SPAN_BBOX_MISMATCH, "metadata.span", "span 必須等於外框可見寬（右 − 左）");
+    }
+    const inside = (x: number, y: number) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+    if (!inside(m.cx, m.cy)) {
+      add(HeroSlotErrorCode.POINT_OUTSIDE_BBOX, "metadata.cx", "戒圈中心必須位於戒指外框內");
+    }
+    if (m.stone && !inside(m.stone.x, m.stone.y)) {
+      add(HeroSlotErrorCode.POINT_OUTSIDE_BBOX, "metadata.stone", "主石點必須位於戒指外框內");
+    }
   }
   if (m.effects.sweep && !asset.hasAlpha) {
     add(HeroSlotErrorCode.SWEEP_REQUIRES_ALPHA, "metadata.effects.sweep", "光掃只適用含透明背景的素材");
@@ -163,7 +185,7 @@ export function validateHeroDraft(input: unknown, asset: ServerAssetFacts): Hero
   }
 
   // 以下換算需要有效的 span / aspect
-  if (issues.some((i) => i.code === HeroSlotErrorCode.SPAN_OUT_OF_RANGE || i.code === HeroSlotErrorCode.ASPECT_MISMATCH)) {
+  if (issues.some((i) => i.code === HeroSlotErrorCode.SPAN_OUT_OF_RANGE || i.code === HeroSlotErrorCode.ASPECT_MISMATCH || i.code === HeroSlotErrorCode.SPAN_BBOX_MISMATCH)) {
     return issues;
   }
   if (bboxOk) {

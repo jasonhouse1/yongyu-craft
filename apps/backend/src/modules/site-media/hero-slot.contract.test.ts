@@ -110,8 +110,8 @@ describe("草稿驗證", () => {
   });
 
   it("外框超出安全區時拒絕，不自動裁切", () => {
-    // 戒指可見寬只占 span 的一半區域，卻把外框畫到整張圖：換算後遠超版位
-    const m = { ...squareCentered.metadata, bbox: { left: 0.05, top: 0.05, right: 0.95, bottom: 0.95 } };
+    // 可見寬與 span 一致，但外框高度遠超戒指比例：換算後超出版位上下
+    const m = { ...squareCentered.metadata, bbox: { left: 0.3, top: 0.05, right: 0.7, bottom: 0.95 } };
     const issues = validateHeroDraft(draft(m), squareCentered.asset);
     expect(codes(issues)).toContain(HeroSlotErrorCode.BBOX_OUT_OF_SAFE_AREA);
   });
@@ -143,6 +143,37 @@ describe("草稿驗證", () => {
       .toContain(HeroSlotErrorCode.VALIDATION_ERROR);
     const m = { ...squareCentered.metadata, width: 1000 } as unknown as HeroMetadata;
     expect(codes(validateHeroDraft(draft(m), squareCentered.asset))).toContain(HeroSlotErrorCode.VALIDATION_ERROR);
+  });
+});
+
+describe("G1 覆核重現的漏洞（必須拒絕）", () => {
+  it("外框可見寬與 span 不一致（可見寬只有 0.5W）", () => {
+    const m = { ...squareCentered.metadata, bbox: { left: 0.4, top: 0.268, right: 0.6, bottom: 0.7 } };
+    expect(codes(validateHeroDraft(draft(m), squareCentered.asset))).toContain(HeroSlotErrorCode.SPAN_BBOX_MISMATCH);
+  });
+  it("主石點在外框外", () => {
+    const m = { ...squareCentered.metadata, stone: { x: 0.5, y: 0.25 } };
+    expect(codes(validateHeroDraft(draft(m), squareCentered.asset))).toContain(HeroSlotErrorCode.POINT_OUTSIDE_BBOX);
+  });
+  it("戒圈中心在外框外", () => {
+    const m = { ...squareCentered.metadata, cx: 0.25 };
+    expect(codes(validateHeroDraft(draft(m), squareCentered.asset))).toContain(HeroSlotErrorCode.POINT_OUTSIDE_BBOX);
+  });
+  it.each([
+    { width: 1000, height: Number.POSITIVE_INFINITY },
+    { width: 1000, height: Number.NaN },
+    { width: 1000.5, height: 1000 },
+    { width: 0, height: 1000 },
+    { width: -1000, height: -1000 },
+  ])("素材事實無效：%o", (dims) => {
+    expect(codes(validateHeroDraft(draft(squareCentered.metadata), { ...dims, hasAlpha: true })))
+      .toEqual([HeroSlotErrorCode.ASSET_FACTS_INVALID]);
+  });
+  it("aspect 只容許捨入誤差，不接受 ±0.5% 的寬鬆比對", () => {
+    const m = { ...wideOffset.metadata, aspect: 0.625 * 1.004 };
+    expect(codes(validateHeroDraft(draft(m), wideOffset.asset))).toContain(HeroSlotErrorCode.ASPECT_MISMATCH);
+    const ok = { ...wideOffset.metadata, aspect: 0.6250000001 };
+    expect(validateHeroDraft(draft(ok), wideOffset.asset)).toEqual([]);
   });
 });
 
