@@ -5,14 +5,15 @@
  * - 讀取受 SITE_MEDIA_READS_ENABLED、寫入受 SITE_MEDIA_WRITES_ENABLED 控制，預設皆關閉；
  *   讀取關閉時不查任何新表（公開 204、後台 503）。
  * - 來源核實、發布、回退需可信個人身分（目前不存在 → 503）。
- * - 後台回應一律 no-store；公開讀取短快取，失敗回 204 讓前台用預設素材。
+ * - 後台與公開回應一律 no-store（G2-R2 R2-04：G2 驗收期間；正式快取策略另行驗收），
+ *   公開讀取失敗回 204 讓前台用預設素材。
+ * - 緊急撤下：可信個人身分即可，不需替代素材與核定。
  */
 import { randomUUID } from "node:crypto";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { adminAuthMiddleware } from "../../shared/middleware/admin-auth.middleware";
 import { httpAssetSource } from "./asset-source";
-import { loadApprovalKeyState } from "./hero-approval";
 import { prismaSiteMediaStore } from "./prisma-store";
 import {
   createSiteMediaService,
@@ -67,11 +68,14 @@ export function buildSiteMediaRouters(svc: SiteMediaService, resolveIdentity: Id
   admin.post("/slots/hero.ring/rollback", wrap(async (req, res) => {
     res.json(await svc.rollback(await resolveIdentity(req), req.body ?? {}));
   }));
+  admin.post("/slots/hero.ring/takedown", wrap(async (req, res) => {
+    res.json(await svc.takedown(await resolveIdentity(req), req.body ?? {}));
+  }));
 
   const pub: ExpressRouter = Router();
   pub.get("/hero.ring", async (_req, res) => {
     const r = await svc.readPublic();
-    res.setHeader("Cache-Control", "public, max-age=60");
+    res.setHeader("Cache-Control", "no-store");
     if (!r) {
       res.status(204).end();
       return;
@@ -87,7 +91,8 @@ export function createDefaultSiteMediaRouters() {
   const svc = createSiteMediaService({
     store: prismaSiteMediaStore,
     assets: httpAssetSource(process.env.MEDIA_ORIGIN),
-    approvalKey: loadApprovalKeyState(process.env.HERO_APPROVAL_PUBLIC_KEY),
+    // 核定公鑰來自資料庫公鑰表（owner 管理、支援輪換）；環境識別須與 site_media_settings 一致
+    environment: /^[a-z][a-z0-9-]{1,31}$/.test(process.env.HERO_ENVIRONMENT ?? "") ? process.env.HERO_ENVIRONMENT! : null,
     readsEnabled: process.env.SITE_MEDIA_READS_ENABLED === "true",
     writesEnabled: process.env.SITE_MEDIA_WRITES_ENABLED === "true",
   });

@@ -4,15 +4,19 @@ import {
   APPROVAL_MAX_TTL_MS,
   ApprovalErrorCode,
   approvalMessage,
-  loadApprovalKeyState,
+  buildKeyring,
   loadApprovalPublicKey,
   verifyApproval,
+  verifyStoredApprovalSignature,
   type Approval,
+  type ApprovalKeyRow,
 } from "./hero-approval";
 
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
-const key = loadApprovalPublicKey(pem);
+const ACTIVATED = new Date("2026-01-01T00:00:00Z");
+const row = (over: Partial<ApprovalKeyRow> = {}): ApprovalKeyRow => ({ keyId: "key-1", publicKey: pem, activatedAt: ACTIVATED, retiredAt: null, revokedAt: null, ...over });
+const key = buildKeyring([row()]);
 const now = new Date("2026-12-10T08:00:00Z");
 const hash = "c".repeat(64);
 
@@ -20,6 +24,9 @@ function signed(over: Partial<Omit<Approval, "signature">> = {}, signer = privat
   const unsigned = {
     action: "publish" as const,
     slotKey: "hero.ring",
+    generation: 3,
+    environment: "ci",
+    keyId: "key-1",
     targetVersionId: "v_2",
     contentHash: hash,
     nonce: "nonce_abcdefghijklmnop",
@@ -31,7 +38,7 @@ function signed(over: Partial<Omit<Approval, "signature">> = {}, signer = privat
   };
   return { ...unsigned, signature: sign(null, Buffer.from(approvalMessage(unsigned)), signer).toString("base64") };
 }
-const expect0 = { action: "publish" as const, slotKey: "hero.ring", targetVersionId: "v_2", contentHash: hash, now, nonceUsed: false };
+const expect0 = { action: "publish" as const, slotKey: "hero.ring", targetVersionId: "v_2", contentHash: hash, generation: 3, environment: "ci", now, nonceUsed: false };
 const code = (r: ReturnType<typeof verifyApproval>) => (r.ok ? "OK" : r.code);
 
 describe("發布核定", () => {
@@ -121,18 +128,49 @@ describe("發布核定", () => {
     expect(code(verifyApproval(tooEarly, key, expect0))).toBe(ApprovalErrorCode.EXPIRED);
   });
 
-  it("公鑰設定錯誤時明確停用（不拋錯）", () => {
-    expect(loadApprovalKeyState(undefined).error).toBe(ApprovalErrorCode.NOT_CONFIGURED);
-    expect(loadApprovalKeyState("not-a-key").error).toBe(ApprovalErrorCode.KEY_INVALID);
+  it("公鑰表中格式錯誤或非 Ed25519 的列被略過（fail-closed）", () => {
     const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "pem" }).toString();
-    expect(loadApprovalKeyState(rsa).error).toBe(ApprovalErrorCode.KEY_INVALID);
-    expect(loadApprovalKeyState(pem).error).toBeNull();
+    expect(buildKeyring([row({ publicKey: "not-a-key" }), row({ keyId: "key-rsa", publicKey: rsa })]).size).toBe(0);
+    expect(code(verifyApproval(signed(), buildKeyring([]), expect0))).toBe(ApprovalErrorCode.NOT_CONFIGURED);
   });
 
   it("公鑰也接受 base64 DER，且拒絕非 Ed25519", () => {
     const der = publicKey.export({ type: "spki", format: "der" }).toString("base64");
-    expect(code(verifyApproval(signed(), loadApprovalPublicKey(der), expect0))).toBe("OK");
+    expect(code(verifyApproval(signed(), buildKeyring([row({ publicKey: der })]), expect0))).toBe("OK");
     const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "pem" }).toString();
     expect(() => loadApprovalPublicKey(rsa)).toThrow();
+  });
+});
+
+describe("G2-R2：核定綁定世代／環境與公鑰輪換", () => {
+  it("版位已再發布過（世代不同）→ 舊核定失效", () => {
+    expect(code(verifyApproval(signed(), key, { ...expect0, generation: 4 }))).toBe(ApprovalErrorCode.STALE_GENERATION);
+  });
+  it("跨環境使用被拒絕", () => {
+    expect(code(verifyApproval(signed(), key, { ...expect0, environment: "production" }))).toBe(ApprovalErrorCode.WRONG_ENVIRONMENT);
+  });
+  it("世代、環境、keyId 都在簽章內：竄改即簽章無效", () => {
+    const a = signed();
+    expect(code(verifyApproval({ ...a, generation: 4 }, key, { ...expect0, generation: 4 }))).toBe(ApprovalErrorCode.BAD_SIGNATURE);
+    expect(code(verifyApproval({ ...a, environment: "staging" }, key, { ...expect0, environment: "staging" }))).toBe(ApprovalErrorCode.BAD_SIGNATURE);
+    const two = buildKeyring([row(), row({ keyId: "key-2" })]);
+    expect(code(verifyApproval({ ...a, keyId: "key-2" }, two, expect0))).toBe(ApprovalErrorCode.BAD_SIGNATURE);
+  });
+  it("未知、尚未啟用、已退役、已撤銷的鑰匙不能簽新核定", () => {
+    expect(code(verifyApproval(signed({ keyId: "key-x" }), key, expect0))).toBe(ApprovalErrorCode.KEY_UNKNOWN);
+    expect(code(verifyApproval(signed(), buildKeyring([row({ activatedAt: new Date("2026-12-10T07:30:00Z") })]), expect0))).toBe(ApprovalErrorCode.KEY_UNKNOWN);
+    expect(code(verifyApproval(signed(), buildKeyring([row({ retiredAt: new Date("2026-12-10T07:59:00Z") })]), expect0))).toBe(ApprovalErrorCode.KEY_UNKNOWN);
+    expect(code(verifyApproval(signed(), buildKeyring([row({ revokedAt: new Date("2026-12-10T07:59:00Z") })]), expect0))).toBe(ApprovalErrorCode.KEY_UNKNOWN);
+  });
+  it("歷史重驗：退役鑰匙仍可驗退役前簽的核定（即使現在已過期）；撤銷的鑰匙一律不可信", () => {
+    const a = signed();
+    const stored = { ...a, issuedAt: new Date(a.issuedAt), expiresAt: new Date(a.expiresAt) };
+    const retired = buildKeyring([row({ retiredAt: new Date("2026-12-10T07:30:00Z") })]);
+    expect(verifyStoredApprovalSignature(stored, retired)).toBe(true);
+    const retiredBefore = buildKeyring([row({ retiredAt: new Date("2026-12-10T06:00:00Z") })]);
+    expect(verifyStoredApprovalSignature(stored, retiredBefore)).toBe(false);
+    const revoked = buildKeyring([row({ revokedAt: new Date("2026-12-20T00:00:00Z") })]);
+    expect(verifyStoredApprovalSignature(stored, revoked)).toBe(false);
+    expect(verifyStoredApprovalSignature({ ...stored, contentHash: "d".repeat(64) }, key)).toBe(false);
   });
 });

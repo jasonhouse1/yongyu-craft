@@ -6,13 +6,18 @@
  *   - 私鑰只在總監端（本機指揮台），不進 repo、不進伺服器。
  *   - 伺服器只放公鑰（環境變數 HERO_APPROVAL_PUBLIC_KEY，PEM 或 base64 DER）。
  *   - 沒設定公鑰時，發布／回退一律拒絕（fail-closed）。
- * 核定綁定：動作、版位、目標版本、完整內容雜湊、一次性 nonce、到期時間、裁決引用。
- * 任何一項不符（例如版本內容被改過）即失效；nonce 用過即作廢，防止重播。
+ * 核定綁定：動作、版位、目標版本、完整內容雜湊、一次性 nonce、到期時間、裁決引用，
+ * 以及（v2，G2-R2 R2-04）發布世代、目標環境、簽章公鑰識別 keyId。
+ * 任何一項不符（例如版本內容被改過、版位已再發布過、跨環境）即失效；nonce 用過即作廢。
+ *
+ * 公鑰輪換（G2-R2 R2-02）：公鑰以 keyId 識別，來源為資料庫公鑰表（只有 owner 可寫）。
+ * - 新核定：鑰匙須已啟用、未退役、未撤銷。
+ * - 歷史核定重驗：退役的鑰匙仍可驗「退役前簽的」核定；撤銷（外洩）的鑰匙一律不可信。
  */
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import { z } from "zod";
 
-export const APPROVAL_DOMAIN = "yongyu-hero-approval/v1";
+export const APPROVAL_DOMAIN = "yongyu-hero-approval/v2";
 /** 核定最長有效期。 */
 export const APPROVAL_MAX_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** 簽發時間允許比伺服器時鐘快的上限（雙方時鐘誤差）。 */
@@ -35,6 +40,9 @@ export const ApprovalSchema = z
   .object({
     action: z.enum(["publish", "rollback"]),
     slotKey: safeText(64),
+    generation: z.number().int().min(0).max(2_000_000_000),
+    environment: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
+    keyId: z.string().regex(/^[A-Za-z0-9_-]{4,64}$/),
     targetVersionId: safeText(64),
     contentHash: z.string().regex(/^[0-9a-f]{64}$/),
     nonce: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
@@ -50,11 +58,14 @@ export type Approval = z.infer<typeof ApprovalSchema>;
 export const ApprovalErrorCode = {
   NOT_CONFIGURED: "HERO_APPROVAL_NOT_CONFIGURED",
   KEY_INVALID: "HERO_APPROVAL_KEY_INVALID",
+  KEY_UNKNOWN: "HERO_APPROVAL_KEY_UNKNOWN",
   CLOCK_INVALID: "HERO_APPROVAL_CLOCK_INVALID",
   MALFORMED: "HERO_APPROVAL_MALFORMED",
   BAD_SIGNATURE: "HERO_APPROVAL_BAD_SIGNATURE",
   EXPIRED: "HERO_APPROVAL_EXPIRED",
   TARGET_MISMATCH: "HERO_APPROVAL_TARGET_MISMATCH",
+  STALE_GENERATION: "HERO_APPROVAL_STALE_GENERATION",
+  WRONG_ENVIRONMENT: "HERO_APPROVAL_WRONG_ENVIRONMENT",
   STALE_CONTENT: "HERO_APPROVAL_STALE_CONTENT",
   REPLAYED: "HERO_APPROVAL_REPLAYED",
 } as const;
@@ -69,6 +80,9 @@ export function approvalMessage(a: Omit<Approval, "signature">): string {
     APPROVAL_DOMAIN,
     a.action,
     a.slotKey,
+    a.generation,
+    a.environment,
+    a.keyId,
     a.targetVersionId,
     a.contentHash,
     a.nonce,
@@ -89,20 +103,45 @@ export function loadApprovalPublicKey(raw: string | undefined): KeyObject | null
   return key;
 }
 
-/**
- * 讀取公鑰，永不拋錯：未設定 → NOT_CONFIGURED；格式錯誤或非 Ed25519 → KEY_INVALID。
- * 兩者都讓發布／回退端點明確停用。
- */
-export function loadApprovalKeyState(
-  raw: string | undefined,
-): { key: KeyObject; error: null } | { key: null; error: typeof ApprovalErrorCode.NOT_CONFIGURED | typeof ApprovalErrorCode.KEY_INVALID } {
-  try {
-    const key = loadApprovalPublicKey(raw);
-    return key ? { key, error: null } : { key: null, error: ApprovalErrorCode.NOT_CONFIGURED };
-  } catch {
-    return { key: null, error: ApprovalErrorCode.KEY_INVALID };
-  }
+/** 一把核定公鑰與其生命週期。 */
+export interface ApprovalKeyEntry {
+  keyId: string;
+  key: KeyObject;
+  activatedAt: Date;
+  retiredAt: Date | null;
+  revokedAt: Date | null;
 }
+export interface Keyring {
+  get(keyId: string): ApprovalKeyEntry | undefined;
+  readonly size: number;
+}
+/** 公鑰表的一列（publicKey 為 SPKI DER base64 或 PEM）。 */
+export interface ApprovalKeyRow {
+  keyId: string;
+  publicKey: string;
+  activatedAt: Date;
+  retiredAt: Date | null;
+  revokedAt: Date | null;
+}
+
+/** 由公鑰表建立鑰匙圈；格式錯誤或非 Ed25519 的列略過（等同不存在，fail-closed）。 */
+export function buildKeyring(rows: readonly ApprovalKeyRow[]): Keyring {
+  const map = new Map<string, ApprovalKeyEntry>();
+  for (const r of rows) {
+    try {
+      const key = loadApprovalPublicKey(r.publicKey);
+      if (key) map.set(r.keyId, { keyId: r.keyId, key, activatedAt: r.activatedAt, retiredAt: r.retiredAt, revokedAt: r.revokedAt });
+    } catch {
+      /* 略過無效列 */
+    }
+  }
+  return { get: (id) => map.get(id), size: map.size };
+}
+
+const usableForNew = (k: ApprovalKeyEntry, issued: number, now: number) =>
+  !k.revokedAt && k.activatedAt.getTime() <= issued && k.activatedAt.getTime() <= now && (!k.retiredAt || k.retiredAt.getTime() > now);
+const usableForHistory = (k: ApprovalKeyEntry, issued: number) =>
+  !k.revokedAt && k.activatedAt.getTime() <= issued && (!k.retiredAt || k.retiredAt.getTime() > issued);
 
 export interface ApprovalExpectation {
   action: Approval["action"];
@@ -110,6 +149,10 @@ export interface ApprovalExpectation {
   targetVersionId: string;
   /** 伺服器依目標版本目前內容重新計算的雜湊。 */
   contentHash: string;
+  /** 版位目前的發布世代（每次發布／回退／撤下 +1）。 */
+  generation: number;
+  /** 本伺服器所屬環境。 */
+  environment: string;
   now: Date;
   /** nonce 是否已被使用（由資料層查詢；實際作廢須與發布同一交易寫入）。 */
   nonceUsed: boolean;
@@ -117,12 +160,18 @@ export interface ApprovalExpectation {
 
 export type ApprovalResult = { ok: true; approval: Approval } | { ok: false; code: ApprovalErrorCode; message: string };
 
-export function verifyApproval(input: unknown, key: KeyObject | null, expect: ApprovalExpectation): ApprovalResult {
-  const fail = (code: ApprovalErrorCode, message: string): ApprovalResult => ({ ok: false, code, message });
-  if (!key) return fail(ApprovalErrorCode.NOT_CONFIGURED, "伺服器未設定核定公鑰，發布與回退一律停用");
-  if (key.type !== "public" || key.asymmetricKeyType !== "ed25519") {
-    return fail(ApprovalErrorCode.KEY_INVALID, "核定公鑰設定無效，發布與回退一律停用");
+const sigOk = (a: Approval, key: KeyObject) => {
+  const { signature, ...unsigned } = a;
+  try {
+    return verify(null, Buffer.from(approvalMessage(unsigned)), key, Buffer.from(signature, "base64"));
+  } catch {
+    return false;
   }
+};
+
+export function verifyApproval(input: unknown, keyring: Keyring | null, expect: ApprovalExpectation): ApprovalResult {
+  const fail = (code: ApprovalErrorCode, message: string): ApprovalResult => ({ ok: false, code, message });
+  if (!keyring || keyring.size === 0) return fail(ApprovalErrorCode.NOT_CONFIGURED, "伺服器未設定核定公鑰，發布與回退一律停用");
   const now = expect.now instanceof Date ? expect.now.getTime() : Number.NaN;
   if (!Number.isFinite(now)) return fail(ApprovalErrorCode.CLOCK_INVALID, "伺服器時間無效");
 
@@ -130,16 +179,13 @@ export function verifyApproval(input: unknown, key: KeyObject | null, expect: Ap
   if (!parsed.success) return fail(ApprovalErrorCode.MALFORMED, "核定格式不正確");
   const a = parsed.data;
 
-  const { signature, ...unsigned } = a;
-  let sigOk = false;
-  try {
-    sigOk = verify(null, Buffer.from(approvalMessage(unsigned)), key, Buffer.from(signature, "base64"));
-  } catch {
-    sigOk = false;
-  }
-  if (!sigOk) return fail(ApprovalErrorCode.BAD_SIGNATURE, "核定簽章無效");
-
   const issued = Date.parse(a.issuedAt);
+  const entry = keyring.get(a.keyId);
+  if (!entry || entry.key.type !== "public" || entry.key.asymmetricKeyType !== "ed25519" || !usableForNew(entry, issued, now)) {
+    return fail(ApprovalErrorCode.KEY_UNKNOWN, "簽章公鑰不存在、未啟用、已退役或已撤銷");
+  }
+  if (!sigOk(a, entry.key)) return fail(ApprovalErrorCode.BAD_SIGNATURE, "核定簽章無效");
+
   const expires = Date.parse(a.expiresAt);
   if (
     !Number.isFinite(issued) || !Number.isFinite(expires) ||
@@ -151,6 +197,8 @@ export function verifyApproval(input: unknown, key: KeyObject | null, expect: Ap
   if (a.action !== expect.action || a.slotKey !== expect.slotKey || a.targetVersionId !== expect.targetVersionId) {
     return fail(ApprovalErrorCode.TARGET_MISMATCH, "核定的動作、版位或目標版本不符");
   }
+  if (a.environment !== expect.environment) return fail(ApprovalErrorCode.WRONG_ENVIRONMENT, "核定屬於其他環境");
+  if (a.generation !== expect.generation) return fail(ApprovalErrorCode.STALE_GENERATION, "版位已再發布過，原核定失效");
   if (a.contentHash !== expect.contentHash) {
     return fail(ApprovalErrorCode.STALE_CONTENT, "目標版本內容已變更，原核定失效");
   }
@@ -164,6 +212,9 @@ export interface StoredApproval {
   slotKey: string;
   targetVersionId: string;
   contentHash: string;
+  generation: number;
+  environment: string;
+  keyId: string;
   nonce: string;
   issuedAt: Date;
   expiresAt: Date;
@@ -173,19 +224,15 @@ export interface StoredApproval {
 }
 
 /**
- * 事後重驗已存核定的簽章（不檢查時效與 nonce：那些在當初消耗時已驗）。
- * 用途：證明「曾發布」歷史不是由能寫資料表的人偽造（偽造需要總監私鑰）。
+ * 事後重驗已存核定的簽章（不檢查「現在」是否過期與 nonce：那些在消耗時已驗，DB 亦以消耗時點約束）。
+ * 鑰匙須在簽發時有效；撤銷的鑰匙一律不可信（G2-R2 R2-02）。
  */
-export function verifyStoredApprovalSignature(rec: StoredApproval, key: KeyObject | null): boolean {
-  if (!key || key.type !== "public" || key.asymmetricKeyType !== "ed25519") return false;
-  const { signature, issuedAt, expiresAt, ...rest } = rec;
+export function verifyStoredApprovalSignature(rec: StoredApproval, keyring: Keyring | null): boolean {
+  if (!keyring) return false;
+  const { issuedAt, expiresAt, ...rest } = rec;
   if (!(issuedAt instanceof Date) || !(expiresAt instanceof Date)) return false;
-  const unsigned = { ...rest, issuedAt: issuedAt.toISOString(), expiresAt: expiresAt.toISOString() };
-  const parsed = ApprovalSchema.safeParse({ ...unsigned, signature });
-  if (!parsed.success) return false;
-  try {
-    return verify(null, Buffer.from(approvalMessage(unsigned)), key, Buffer.from(signature, "base64"));
-  } catch {
-    return false;
-  }
+  const entry = keyring.get(rec.keyId);
+  if (!entry || !usableForHistory(entry, issuedAt.getTime())) return false;
+  const parsed = ApprovalSchema.safeParse({ ...rest, issuedAt: issuedAt.toISOString(), expiresAt: expiresAt.toISOString() });
+  return parsed.success && sigOk(parsed.data, entry.key);
 }

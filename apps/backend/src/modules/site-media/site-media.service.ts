@@ -5,13 +5,22 @@
  * - readsEnabled：資料表建立並驗收前，公開讀取直接回 null（不查表）、後台讀取 503（G2 F07）。
  * - writesEnabled：DB 角色與權限證據完成前，所有寫入 503 HERO_WRITES_DISABLED（G1 r3）。
  * - 可信個人身分：來源核實、發布、回退都需要（G2 F08）；目前不存在 → 503。
- * 發布／回退另需總監 Ed25519 核定（hero-approval.ts）。
+ * 發布／回退另需總監 Ed25519 核定（hero-approval.ts v2：綁定世代、環境、keyId）。
  *
  * 鎖定順序（G2 F02）：所有寫入流程一律「先鎖版位列，再讀／改素材與版本」。
+ * 權限邊界（G2-R2 R2-01）：發布狀態、指標、世代、核定與發布類稽核只經 store 的
+ * publish／rollback／takedown 入口（對應 SQL r4 SECURITY DEFINER 函式）寫入。
  */
-import type { KeyObject } from "node:crypto";
 import { AssetSourceError, type AssetBytes, type AssetSource } from "./asset-source";
-import { ApprovalErrorCode, verifyApproval, verifyStoredApprovalSignature, type ApprovalResult } from "./hero-approval";
+import {
+  ApprovalErrorCode,
+  buildKeyring,
+  verifyApproval,
+  verifyStoredApprovalSignature,
+  type Approval,
+  type ApprovalResult,
+  type Keyring,
+} from "./hero-approval";
 import {
   HERO_SLOT_KEY,
   heroContentHash,
@@ -22,10 +31,12 @@ import {
 } from "./hero-slot.contract";
 import {
   DuplicateAssetError,
+  EntryRejectedError,
   NonceConflictError,
+  type ApprovalRec,
   type AssetRec,
+  type PublishEvidence,
   type SiteMediaStore,
-  type SiteMediaTx,
   type VersionRec,
 } from "./store";
 
@@ -52,7 +63,8 @@ export const identityUnavailable: IdentityResolver = async () => null;
 export interface SiteMediaDeps {
   store: SiteMediaStore;
   assets: AssetSource;
-  approvalKey: { key: KeyObject | null; error: string | null };
+  /** 本伺服器所屬環境（核定須綁定同一環境）。未設定 → 發布／回退停用。 */
+  environment: string | null;
   readsEnabled: boolean;
   writesEnabled: boolean;
   now?: () => Date;
@@ -127,7 +139,7 @@ export function createSiteMediaService(deps: SiteMediaDeps) {
   };
 
   /** 發布／回退前的共同重驗：重新抓檔的事實須與登錄事實逐項相符（G2 F11）。 */
-  const recheck = async (tx: SiteMediaTx, v: VersionRec, fresh: AssetBytes) => {
+  const recheck = async (tx: { getAsset(id: string): Promise<AssetRec | null> }, v: VersionRec, fresh: AssetBytes) => {
     const asset = await tx.getAsset(v.assetId);
     const issue = consistencyIssue(v, asset);
     if (issue) throw new SiteMediaError(issue === "HERO_VERSION_CORRUPT" ? 409 : 422, issue, "版本或素材未通過發布前重驗");
@@ -142,50 +154,56 @@ export function createSiteMediaService(deps: SiteMediaDeps) {
     const status = r.code === ApprovalErrorCode.NOT_CONFIGURED || r.code === ApprovalErrorCode.KEY_INVALID || r.code === ApprovalErrorCode.CLOCK_INVALID ? 503 : 403;
     return new SiteMediaError(status, r.code, r.message);
   };
+  /** 資料庫入口的拒絕轉成 API 錯誤（DB 是最後一道防線，服務層檢查通過後仍可能被擋）。 */
+  const entryFailure = (e: unknown): never => {
+    if (e instanceof NonceConflictError) throw new SiteMediaError(403, ApprovalErrorCode.REPLAYED, "此核定已使用過");
+    if (e instanceof EntryRejectedError) {
+      if (e.kind === "conflict") throw new SiteMediaError(409, "HERO_SLOT_VERSION_CONFLICT", "版位已被他人更新，請重新載入");
+      if (e.kind === "approval") throw new SiteMediaError(403, "HERO_APPROVAL_REJECTED", "資料庫拒絕此核定或操作者");
+      throw new SiteMediaError(422, "HERO_ENTRY_STATE_INVALID", "目前狀態不允許此操作");
+    }
+    throw e;
+  };
 
   const requirePublisher = (identity: TrustedIdentity | null) => {
     requireWrites();
     const id = requireIdentity(identity, "canPublishHero");
-    if (!deps.approvalKey.key) {
-      throw new SiteMediaError(503, deps.approvalKey.error ?? ApprovalErrorCode.NOT_CONFIGURED, "核定公鑰未設定或無效，發布與回退停用");
-    }
+    if (!deps.environment) throw new SiteMediaError(503, "HERO_ENVIRONMENT_NOT_CONFIGURED", "未設定環境識別，發布與回退停用");
     return id;
   };
+  const keyring = async (): Promise<Keyring> => buildKeyring(await deps.store.approvalKeys());
+  /** 發布／回退用：沒有任何可用公鑰時明確停用（fail-closed）。 */
+  const publishKeyring = async () => {
+    const ring = await keyring();
+    if (ring.size === 0) throw new SiteMediaError(503, ApprovalErrorCode.NOT_CONFIGURED, "沒有可用的核定公鑰，發布與回退停用");
+    return ring;
+  };
 
-  type Expect = { action: "publish" | "rollback"; targetVersionId: string; contentHash: string };
-  /** 交易外的預驗（G2 F13）：格式、簽章、時效、目標先過，才做耗資源的抓檔。 */
-  const precheckApproval = (approval: unknown, expect: Expect) => {
-    const r = verifyApproval(approval, deps.approvalKey.key, { ...expect, slotKey: SLOT, now: now(), nonceUsed: false });
+  type Expect = { action: "publish" | "rollback"; targetVersionId: string; contentHash: string; generation: number };
+  const checkApproval = (ring: Keyring, approval: unknown, expect: Expect): Approval => {
+    const r = verifyApproval(approval, ring, { ...expect, slotKey: SLOT, environment: deps.environment ?? "", now: now(), nonceUsed: false });
     if (!r.ok) throw approvalFailure(r);
+    return r.approval;
   };
-  /** 交易內最終驗證並消耗 nonce（唯一索引保證只能用一次）。 */
-  const consumeApproval = async (tx: SiteMediaTx, approval: unknown, expect: Expect) => {
-    const r = verifyApproval(approval, deps.approvalKey.key, { ...expect, slotKey: SLOT, now: now(), nonceUsed: false });
-    if (!r.ok) throw approvalFailure(r);
-    const a = r.approval;
-    try {
-      return await tx.insertApproval({
-        nonce: a.nonce, action: a.action, slotKey: a.slotKey, targetVersionId: a.targetVersionId, contentHash: a.contentHash,
-        approver: a.approver, decisionRef: a.decisionRef, issuedAt: new Date(a.issuedAt), expiresAt: new Date(a.expiresAt), signature: a.signature,
-      });
-    } catch (e) {
-      if (e instanceof NonceConflictError) throw new SiteMediaError(403, ApprovalErrorCode.REPLAYED, "此核定已使用過");
-      throw e;
-    }
-  };
+  const toRecord = (a: Approval): ApprovalRec => ({
+    action: a.action, slotKey: a.slotKey, targetVersionId: a.targetVersionId, contentHash: a.contentHash,
+    generation: a.generation, environment: a.environment, keyId: a.keyId, nonce: a.nonce,
+    issuedAt: new Date(a.issuedAt), expiresAt: new Date(a.expiresAt), decisionRef: a.decisionRef, approver: a.approver, signature: a.signature,
+  });
 
   /**
-   * 「曾經發布」的可信證明（G2 F03）：至少一筆稽核，其核定簽章可用總監公鑰重驗，
-   * 且核定的內容雜湊與此版本相同；發布核定須以此版本為目標。
-   * 能寫資料表但沒有總監私鑰的人無法偽造。
+   * 發布事件是否「合法」（G2-R2 R2-02）：結構關係正確（發布核定以此版本為目標；回退核定以
+   * 結構化來源為目標且事件記錄同一來源）、內容雜湊相同、環境相同、簽章以當時有效的公鑰可重驗。
+   * 只看雜湊相同不夠：不同版本可能內容雜湊相同。
    */
-  const provablyPublished = async (tx: SiteMediaTx, v: VersionRec) => {
-    const evidence = await tx.publishEvidence(SLOT, v.id);
-    return evidence.some(({ action, approval: a }) =>
-      !!a && a.slotKey === SLOT && a.contentHash === v.contentHash &&
-      ((action === "published" && a.action === "publish" && a.targetVersionId === v.id) || (action === "rolled_back" && a.action === "rollback")) &&
-      verifyStoredApprovalSignature(a, deps.approvalKey.key),
-    );
+  const legitimate = (ring: Keyring, v: VersionRec, ev: PublishEvidence) => {
+    const a = ev.approval;
+    const shapeOk =
+      (ev.action === "published" && a.action === "publish" && a.targetVersionId === v.id && v.rollbackSourceVersionId === null) ||
+      (ev.action === "rolled_back" && a.action === "rollback" && v.rollbackSourceVersionId !== null &&
+        a.targetVersionId === v.rollbackSourceVersionId && ev.sourceVersionId === v.rollbackSourceVersionId);
+    return shapeOk && a.slotKey === SLOT && a.contentHash === v.contentHash && a.environment === deps.environment &&
+      verifyStoredApprovalSignature(a, ring);
   };
 
   return {
@@ -268,63 +286,82 @@ export function createSiteMediaService(deps: SiteMediaDeps) {
         }
         const issue = consistencyIssue(v, await tx.getAsset(v.assetId));
         if (issue) throw new SiteMediaError(422, issue, "版本或素材未通過送審檢查");
+        // 新送審取代舊候選（G2-R2 R2-04）：舊送審版本失去發布資格
+        const old = await tx.findSubmitted(SLOT);
+        if (old) await tx.setVersionStatus(old.id, "superseded");
         await tx.setVersionStatus(v.id, "submitted");
         await tx.updateSlot(SLOT, { draftVersionId: null, lockVersion: slot.lockVersion + 1 });
-        await tx.insertAudit({ slotKey: SLOT, action: "submitted", actor, toVersionId: v.id });
+        await tx.insertAudit({ slotKey: SLOT, action: "submitted", actor, fromVersionId: old?.id ?? null, toVersionId: v.id });
         return { versionId: v.id, contentHash: v.contentHash, lockVersion: slot.lockVersion + 1 };
       });
     },
 
     async publish(identity: TrustedIdentity | null, body: { lockVersion?: unknown; approval?: unknown }) {
       const who = requirePublisher(identity);
+      const ring = await publishKeyring();
       const target = (body.approval as { targetVersionId?: unknown } | undefined)?.targetVersionId;
       const pre = typeof target === "string" ? await deps.store.readVersionWithAsset(target) : null;
       if (!pre) throw new SiteMediaError(422, "HERO_PUBLISH_TARGET_INVALID", "核定指向的版本不存在");
-      precheckApproval(body.approval, { action: "publish", targetVersionId: pre.version.id, contentHash: pre.version.contentHash });
+      const gen0 = (await deps.store.readSlot(SLOT)).slot?.publishGeneration ?? 0;
+      // 交易外預驗（G2 F13）：格式、鑰匙、簽章、時效、目標、世代先過，才做耗資源的抓檔
+      checkApproval(ring, body.approval, { action: "publish", targetVersionId: pre.version.id, contentHash: pre.version.contentHash, generation: gen0 });
       const fresh = await loadAsset(pre.asset.storageKey);
       return deps.store.transaction(async (tx) => {
         const slot = await tx.lockSlot(SLOT);
         requireLock(slot.lockVersion, body.lockVersion);
         const v = await tx.getVersion(pre.version.id);
-        if (!v || v.slotKey !== SLOT || v.status !== "submitted") throw new SiteMediaError(422, "HERO_PUBLISH_TARGET_INVALID", "只能發布已送審的版本");
+        if (!v || v.slotKey !== SLOT || v.status !== "submitted") throw new SiteMediaError(422, "HERO_PUBLISH_TARGET_INVALID", "只能發布目前的送審候選版本");
         const { hash } = await recheck(tx, v, fresh);
-        const approvalId = await consumeApproval(tx, body.approval, { action: "publish", targetVersionId: v.id, contentHash: hash });
-        if (slot.publishedVersionId) await tx.setVersionStatus(slot.publishedVersionId, "superseded");
-        await tx.setVersionStatus(v.id, "published");
-        await tx.updateSlot(SLOT, { publishedVersionId: v.id, lockVersion: slot.lockVersion + 1 });
-        await tx.insertAudit({ slotKey: SLOT, action: "published", actor: who.id, fromVersionId: slot.publishedVersionId, toVersionId: v.id, approvalId });
-        return { versionId: v.id, lockVersion: slot.lockVersion + 1 };
+        const a = checkApproval(ring, body.approval, { action: "publish", targetVersionId: v.id, contentHash: hash, generation: slot.publishGeneration });
+        const r = await tx.publish({
+          slotKey: SLOT, versionId: v.id, expectedLock: slot.lockVersion, expectedGeneration: slot.publishGeneration, approval: toRecord(a), actor: who.id,
+        }).catch(entryFailure);
+        return { versionId: v.id, ...r };
       });
     },
 
     async rollback(identity: TrustedIdentity | null, body: { lockVersion?: unknown; sourceVersionId?: unknown; approval?: unknown }) {
       const who = requirePublisher(identity);
+      const ring = await publishKeyring();
       const pre = typeof body.sourceVersionId === "string" ? await deps.store.readVersionWithAsset(body.sourceVersionId) : null;
       if (!pre) throw new SiteMediaError(422, "HERO_ROLLBACK_SOURCE_INVALID", "回退來源版本不存在");
-      precheckApproval(body.approval, { action: "rollback", targetVersionId: pre.version.id, contentHash: pre.version.contentHash });
+      const gen0 = (await deps.store.readSlot(SLOT)).slot?.publishGeneration ?? 0;
+      checkApproval(ring, body.approval, { action: "rollback", targetVersionId: pre.version.id, contentHash: pre.version.contentHash, generation: gen0 });
       const fresh = await loadAsset(pre.asset.storageKey);
       return deps.store.transaction(async (tx) => {
         const slot = await tx.lockSlot(SLOT);
         requireLock(slot.lockVersion, body.lockVersion);
         const src = await tx.getVersion(pre.version.id);
-        if (!src || src.slotKey !== SLOT || src.status !== "superseded" || !(await provablyPublished(tx, src))) {
+        const evidence = src ? await tx.publishEvidence(SLOT, src.id) : [];
+        if (!src || src.slotKey !== SLOT || src.status !== "superseded" || !evidence.some((ev) => legitimate(ring, src, ev))) {
           throw new SiteMediaError(422, "HERO_ROLLBACK_SOURCE_INVALID", "回退來源必須是有總監核定證明曾經發布、目前已被取代的版本");
         }
         const { hash } = await recheck(tx, src, fresh);
-        const approvalId = await consumeApproval(tx, body.approval, { action: "rollback", targetVersionId: src.id, contentHash: hash });
-        const copy = await tx.insertVersion({
-          slotKey: SLOT, revision: (await tx.maxRevision(SLOT)) + 1, kind: "image", assetId: src.assetId, assetHash: src.assetHash,
-          contractVersion: src.contractVersion, alt: src.alt, metadata: src.metadata, contentHash: src.contentHash,
-          status: "submitted", createdBy: who.id,
-        });
-        if (slot.publishedVersionId) await tx.setVersionStatus(slot.publishedVersionId, "superseded");
-        await tx.setVersionStatus(copy.id, "published");
-        await tx.updateSlot(SLOT, { publishedVersionId: copy.id, lockVersion: slot.lockVersion + 1 });
-        await tx.insertAudit({
-          slotKey: SLOT, action: "rolled_back", actor: who.id, fromVersionId: slot.publishedVersionId, toVersionId: copy.id,
-          approvalId, reason: `source:${src.id}`,
-        });
-        return { versionId: copy.id, sourceVersionId: src.id, lockVersion: slot.lockVersion + 1 };
+        const a = checkApproval(ring, body.approval, { action: "rollback", targetVersionId: src.id, contentHash: hash, generation: slot.publishGeneration });
+        const r = await tx.rollback({
+          slotKey: SLOT, sourceVersionId: src.id, expectedLock: slot.lockVersion, expectedGeneration: slot.publishGeneration, approval: toRecord(a), actor: who.id,
+        }).catch(entryFailure);
+        return { sourceVersionId: src.id, ...r };
+      });
+    },
+
+    /**
+     * 緊急撤下（G2-R2 R2-04）：授權的個人身分原子性清空發布指標並記稽核；
+     * 不需替代素材、不需總監核定（撤下只會讓前台回到預設圖）。
+     * 已傳到訪客裝置的圖片無法遠端收回；公開端點為 no-store。
+     */
+    async takedown(identity: TrustedIdentity | null, body: { lockVersion?: unknown; reason?: unknown }) {
+      requireWrites();
+      const who = requireIdentity(identity, "canPublishHero");
+      if (typeof body.reason !== "string" || !body.reason.trim() || body.reason.length > 500) {
+        throw new SiteMediaError(400, "HERO_TAKEDOWN_REASON_REQUIRED", "撤下需填寫原因（500 字內）");
+      }
+      const reason = body.reason.trim();
+      return deps.store.transaction(async (tx) => {
+        const slot = await tx.lockSlot(SLOT);
+        requireLock(slot.lockVersion, body.lockVersion);
+        if (!slot.publishedVersionId) throw new SiteMediaError(422, "HERO_NOTHING_PUBLISHED", "目前沒有已發布的版本");
+        return tx.takedown({ slotKey: SLOT, expectedLock: slot.lockVersion, actor: who.id, reason }).catch(entryFailure);
       });
     },
 
@@ -342,32 +379,37 @@ export function createSiteMediaService(deps: SiteMediaDeps) {
       return {
         version: { id: v.id, revision: v.revision, status: v.status, alt: v.alt, contractVersion: v.contractVersion, contentHash: v.contentHash, metadata: pickMetadata(v.metadata) },
         asset: { id: a.id, width: a.width, height: a.height, hasAlpha: a.hasAlpha, provenance: a.provenance },
-        src: `/media/${a.storageKey}`,
+        // G2 F09：不暴露公開 /media/ 路徑；預覽走受保護端點（R2-C 私有素材庫）
+        src: `/api/admin/site-media/assets/${encodeURIComponent(a.id)}/content`,
       };
     },
 
     /**
-     * 公開讀取（G2 F04／F07）：
+     * 公開讀取（G2 F04／F07、G2-R2 R2-02／R2-05）：
      * - 未啟用：直接回 null，不查表。
-     * - 讀到後重驗：版位、狀態 published、素材已核實、雜湊、契約、內容雜湊；任一不符回 null 並記錄去敏診斷。
-     * - 只輸出最小欄位。
+     * - 單一快照讀取；重驗版位、狀態、素材核實、雜湊、契約、內容雜湊，
+     *   以及發布事件的結構與核定簽章（公鑰表）。任一不符回 null（前台用預設圖）並記去敏診斷。
+     * - 例外處理涵蓋查詢、驗證與投影全段。只輸出最小欄位。
      */
     async readPublic(): Promise<PublicHero | null> {
       if (!deps.readsEnabled) return null;
-      let r: Awaited<ReturnType<SiteMediaStore["readPublished"]>>;
       try {
-        r = await deps.store.readPublished(SLOT);
+        const r = await deps.store.readPublished(SLOT);
+        if (!r) return null;
+        let issue = r.version.status !== "published" ? "HERO_VERSION_NOT_PUBLISHED" : consistencyIssue(r.version, r.asset);
+        if (!issue) {
+          const ring = await keyring();
+          if (!r.event || !legitimate(ring, r.version, r.event)) issue = "HERO_PUBLISH_UNPROVEN";
+        }
+        if (issue) {
+          log("public_read_rejected", { code: issue, versionId: r.version.id });
+          return null;
+        }
+        return { src: `/media/${r.asset.storageKey}`, alt: r.version.alt, revision: r.version.revision, metadata: pickMetadata(r.version.metadata) };
       } catch (e) {
         log("public_read_failed", { kind: (e as { code?: string })?.code ?? (e as Error)?.name ?? "unknown" });
         return null;
       }
-      if (!r) return null;
-      const issue = r.version.status !== "published" ? "HERO_VERSION_NOT_PUBLISHED" : consistencyIssue(r.version, r.asset);
-      if (issue) {
-        log("public_read_rejected", { code: issue, versionId: r.version.id });
-        return null;
-      }
-      return { src: `/media/${r.asset.storageKey}`, alt: r.version.alt, revision: r.version.revision, metadata: pickMetadata(r.version.metadata) };
     },
   };
 }

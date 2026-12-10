@@ -1,7 +1,6 @@
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadApprovalKeyState } from "./hero-approval";
 import { buildSiteMediaRouters } from "./site-media.controller";
 import { createSiteMediaService } from "./site-media.service";
 import type { SiteMediaStore } from "./store";
@@ -26,7 +25,7 @@ async function mount(opts: { store: SiteMediaStore; readsEnabled: boolean; write
   const svc = createSiteMediaService({
     store: opts.store,
     assets: { load: async () => { throw new Error("should not fetch"); } },
-    approvalKey: loadApprovalKeyState(undefined),
+    environment: "ci",
     readsEnabled: opts.readsEnabled,
     writesEnabled: opts.writesEnabled,
     log: () => undefined,
@@ -57,6 +56,7 @@ const WRITES: [string, string, unknown][] = [
   ["POST", "/api/admin/site-media/slots/hero.ring/submit", { lockVersion: 0, versionId: "v" }],
   ["POST", "/api/admin/site-media/slots/hero.ring/publish", { lockVersion: 0, approval: {} }],
   ["POST", "/api/admin/site-media/slots/hero.ring/rollback", { lockVersion: 0, sourceVersionId: "v", approval: {} }],
+  ["POST", "/api/admin/site-media/slots/hero.ring/takedown", { lockVersion: 0, reason: "r" }],
 ];
 
 describe("正式預設組態（讀寫皆關、資料表不存在）— G2 F07 零副作用", () => {
@@ -71,7 +71,9 @@ describe("正式預設組態（讀寫皆關、資料表不存在）— G2 F07 �
     expect((await call("/api/admin/site-media/slots/hero.ring", {}, "wrong")).status).toBe(401);
   });
   it("公開 GET → 204", async () => {
-    expect((await call("/api/site-media/hero.ring", {}, null)).status).toBe(204);
+    const pub = await call("/api/site-media/hero.ring", {}, null);
+    expect(pub.status).toBe(204);
+    expect(pub.headers.get("cache-control")).toBe("no-store"); // G2-R2 R2-04：驗收期間公開也不快取
   });
   it("後台 GET（版位、預覽）→ 503 HERO_READS_DISABLED，no-store", async () => {
     for (const p of ["/api/admin/site-media/slots/hero.ring", "/api/admin/site-media/slots/hero.ring/preview?versionId=x"]) {
@@ -117,6 +119,7 @@ describe("寫入開，但沒有可信個人身分（G2 F08）", () => {
     ["/api/admin/site-media/assets/a1/provenance", { status: "verified", ref: "r" }],
     ["/api/admin/site-media/slots/hero.ring/publish", { lockVersion: 0, approval: {} }],
     ["/api/admin/site-media/slots/hero.ring/rollback", { lockVersion: 0, sourceVersionId: "v", approval: {} }],
+    ["/api/admin/site-media/slots/hero.ring/takedown", { lockVersion: 0, reason: "錯圖" }],
   ])("POST %s → 503 HERO_IDENTITY_UNAVAILABLE", async (path, body) => {
     const r = await call(path, { method: "POST", body: JSON.stringify(body) });
     expect(r.status).toBe(503);

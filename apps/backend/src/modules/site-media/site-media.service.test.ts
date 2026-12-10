@@ -2,13 +2,16 @@ import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AssetBytes, AssetSource } from "./asset-source";
 import { AssetSourceError } from "./asset-source";
-import { approvalMessage, loadApprovalKeyState, type Approval } from "./hero-approval";
+import { approvalMessage, type Approval } from "./hero-approval";
 import { HERO_CONTRACT_VERSION, type HeroMetadata } from "./hero-slot.contract";
 import { createSiteMediaService, SiteMediaError, type TrustedIdentity } from "./site-media.service";
 import { MemoryStore } from "./testing/memory-store";
 
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-const approvalKey = loadApprovalKeyState(publicKey.export({ type: "spki", format: "pem" }).toString());
+const PEM = publicKey.export({ type: "spki", format: "pem" }).toString();
+const KEY_ROW = { keyId: "key-1", publicKey: PEM, activatedAt: new Date("2026-01-01T00:00:00Z"), retiredAt: null, revokedAt: null };
+const ENV = "ci";
+const base = { environment: ENV, readsEnabled: true, writesEnabled: true };
 const NOW = new Date("2026-12-10T08:00:00Z");
 const KEY_A = "11111111-1111-4111-8111-111111111111.webp";
 const KEY_B = "22222222-2222-4222-8222-222222222222.webp";
@@ -36,9 +39,13 @@ const metaB: HeroMetadata = {
 };
 const publisher: TrustedIdentity = { id: "user:director-delegate", canPublishHero: true, canVerifyAsset: true };
 
-function approve(action: "publish" | "rollback", targetVersionId: string, contentHash: string, nonce = randomBytes(12).toString("hex")): Approval {
+/** 簽一份核定；世代預設取版位目前值（模擬總監看著最新狀態簽）。 */
+function approve(
+  action: "publish" | "rollback", targetVersionId: string, contentHash: string,
+  nonce = randomBytes(12).toString("hex"), generation = store.state.slots.get("hero.ring")?.publishGeneration ?? 0,
+): Approval {
   const u = {
-    action, slotKey: "hero.ring", targetVersionId, contentHash, nonce,
+    action, slotKey: "hero.ring", generation, environment: ENV, keyId: "key-1", targetVersionId, contentHash, nonce,
     issuedAt: "2026-12-10T07:00:00.000Z", expiresAt: "2026-12-11T07:00:00.000Z",
     decisionRef: "WO-HERO-SLOT-01/G4", approver: "yy-engineering-director",
   };
@@ -55,8 +62,11 @@ let svc: ReturnType<typeof createSiteMediaService>;
 
 beforeEach(() => {
   store = new MemoryStore();
+  store.state.environment = ENV;
+  store.state.keys = [{ ...KEY_ROW }];
+  store.clock = () => NOW;
   assets = new FakeAssets();
-  svc = createSiteMediaService({ store, assets, approvalKey, readsEnabled: true, writesEnabled: true, now: () => NOW });
+  svc = createSiteMediaService({ store, assets, ...base, now: () => NOW });
 });
 
 /** 登錄＋核實＋存草稿＋送審，回傳送審版本。 */
@@ -73,7 +83,7 @@ async function prepare(key = KEY_A, meta = metaA, alt = "18K 金單顆鑽戒") {
 
 describe("開關（預設關閉）", () => {
   it("寫入未啟用時所有寫入 503", async () => {
-    const off = createSiteMediaService({ store, assets, approvalKey, readsEnabled: true, writesEnabled: false, now: () => NOW });
+    const off = createSiteMediaService({ store, assets, environment: ENV, readsEnabled: true, writesEnabled: false, now: () => NOW });
     await rejects(off.registerAsset("a", KEY_A), 503, "HERO_WRITES_DISABLED");
     await rejects(off.saveDraft("a", { lockVersion: 0, draft: {} }), 503, "HERO_WRITES_DISABLED");
     await rejects(off.submit("a", { lockVersion: 0, versionId: "x" }), 503, "HERO_WRITES_DISABLED");
@@ -91,8 +101,13 @@ describe("開關（預設關閉）", () => {
     await rejects(svc.publish({ id: "u", canPublishHero: false, canVerifyAsset: false }, { lockVersion, approval: approve("publish", versionId, contentHash) }), 403, "HERO_FORBIDDEN");
   });
   it("核定公鑰未設定 503", async () => {
-    const nokey = createSiteMediaService({ store, assets, approvalKey: loadApprovalKeyState(undefined), readsEnabled: true, writesEnabled: true, now: () => NOW });
-    await rejects(nokey.publish(publisher, { lockVersion: 0, approval: {} }), 503, "HERO_APPROVAL_NOT_CONFIGURED");
+    store.state.keys = [];
+    await rejects(svc.publish(publisher, { lockVersion: 0, approval: {} }), 503, "HERO_APPROVAL_NOT_CONFIGURED");
+    await rejects(svc.rollback(publisher, { lockVersion: 0, sourceVersionId: "x", approval: {} }), 503, "HERO_APPROVAL_NOT_CONFIGURED");
+  });
+  it("環境識別未設定 503", async () => {
+    const noenv = createSiteMediaService({ store, assets, ...base, environment: null, now: () => NOW });
+    await rejects(noenv.publish(publisher, { lockVersion: 0, approval: {} }), 503, "HERO_ENVIRONMENT_NOT_CONFIGURED");
   });
 });
 
@@ -132,7 +147,7 @@ describe("完整流程與草稿隔離", () => {
   });
 
   it("檔名不合規 400（不送出任何請求）", async () => {
-    const bad = createSiteMediaService({ store, assets: { load: async () => { throw new AssetSourceError("HERO_ASSET_KEY_INVALID", "x"); } }, approvalKey, readsEnabled: true, writesEnabled: true });
+    const bad = createSiteMediaService({ store, assets: { load: async () => { throw new AssetSourceError("HERO_ASSET_KEY_INVALID", "x"); } }, ...base });
     await rejects(bad.registerAsset("a", "../etc/passwd"), 400, "HERO_ASSET_KEY_INVALID");
   });
 });
@@ -172,7 +187,7 @@ describe("併發與交易", () => {
   it("交易中途失敗全部回滾：核定未被消耗、指標未變，可用同一核定重試", async () => {
     const { versionId, contentHash, lockVersion } = await prepare();
     const a = approve("publish", versionId, contentHash);
-    store.failOn = "insertAudit";
+    store.failOn = "publish";
     await expect(svc.publish(publisher, { lockVersion, approval: a })).rejects.toThrow(/injected/);
     expect(store.state.approvals.size).toBe(0);
     expect(store.state.slots.get("hero.ring")!.publishedVersionId).toBeNull();
@@ -301,10 +316,9 @@ describe("G2-R1 修正", () => {
     const v1 = await prepare();
     store.state.versions.get(v1.versionId)!.status = "superseded";
     const fake = approve("publish", v1.versionId, v1.contentHash);
-    const id = "appr_forged";
-    store.state.approvals.set("forgednonce0000000001", {
+    const id = store.forgeApproval({
       ...fake, nonce: "forgednonce0000000001", issuedAt: new Date(fake.issuedAt), expiresAt: new Date(fake.expiresAt),
-      signature: Buffer.alloc(64, 7).toString("base64"), id,
+      signature: Buffer.alloc(64, 7).toString("base64"),
     });
     store.forgeAudit({ slotKey: "hero.ring", action: "published", actor: "attacker", toVersionId: v1.versionId, approvalId: id });
     await rejects(
@@ -315,7 +329,7 @@ describe("G2-R1 修正", () => {
 
   it("F04：發布後素材被（繞過服務）改為 rejected → 公開讀取回 null 並記錄", async () => {
     const logs: string[] = [];
-    svc = createSiteMediaService({ store, assets, approvalKey, readsEnabled: true, writesEnabled: true, now: () => NOW, log: (e, d) => logs.push(`${e}:${d.code}`) });
+    svc = createSiteMediaService({ store, assets, ...base, now: () => NOW, log: (e, d) => logs.push(`${e}:${d.code}`) });
     const v1 = await live();
     store.state.assets.get(v1.asset.id)!.provenance = "rejected";
     expect(await svc.readPublic()).toBeNull();
@@ -338,7 +352,7 @@ describe("G2-R1 修正", () => {
   it("F07：讀取未啟用時公開回 null 且完全不查資料層；後台讀取與所有寫入 503", async () => {
     let touched = 0;
     const spy = new Proxy(store, { get: (t, k) => { touched++; return Reflect.get(t, k); } });
-    const off = createSiteMediaService({ store: spy, assets, approvalKey, readsEnabled: false, writesEnabled: true, now: () => NOW });
+    const off = createSiteMediaService({ store: spy, assets, environment: ENV, readsEnabled: false, writesEnabled: true, now: () => NOW });
     expect(await off.readPublic()).toBeNull();
     await rejects(off.readSlot(), 503, "HERO_READS_DISABLED");
     await rejects(off.preview("x"), 503, "HERO_READS_DISABLED");
@@ -348,7 +362,7 @@ describe("G2-R1 修正", () => {
 
   it("F07：資料層故障記錄去敏診斷（只有類別）", async () => {
     const logs: Record<string, string>[] = [];
-    svc = createSiteMediaService({ store, assets, approvalKey, readsEnabled: true, writesEnabled: true, log: (_e, d) => logs.push(d) });
+    svc = createSiteMediaService({ store, assets, ...base, log: (_e, d) => logs.push(d) });
     store.readPublished = async () => { throw Object.assign(new Error("postgres://user:pw@host/db failed"), { code: "P2021" }); };
     expect(await svc.readPublic()).toBeNull();
     expect(logs).toEqual([{ kind: "P2021" }]);
@@ -390,5 +404,114 @@ describe("G2-R1 修正", () => {
     // r.versionId（回退複本）現在是 superseded，有 rollback 核定證據 → 可再作來源
     await svc.rollback(publisher, { lockVersion: lock2, sourceVersionId: r.versionId, approval: approve("rollback", r.versionId, v1.contentHash) });
     expect((await svc.readPublic())!.alt).toBe("18K 金單顆鑽戒");
+  });
+});
+
+describe("G2-R2 修正", () => {
+  const live = async () => {
+    const v1 = await prepare();
+    const p = await svc.publish(publisher, { lockVersion: v1.lockVersion, approval: approve("publish", v1.versionId, v1.contentHash) });
+    return { ...v1, lockVersion: p.lockVersion };
+  };
+
+  it("R2-04：版位已再發布過 → 舊世代簽的核定失效（即使 lockVersion 最新）", async () => {
+    await live();
+    const v2 = await prepare(KEY_B, metaB, "第二版");
+    const stale = approve("publish", v2.versionId, v2.contentHash, undefined, 0);
+    await rejects(svc.publish(publisher, { lockVersion: v2.lockVersion, approval: stale }), 403, "HERO_APPROVAL_STALE_GENERATION");
+    expect(store.state.approvals.size).toBe(1);
+  });
+
+  it("R2-04：新送審取代舊候選，舊送審版本不能再發布", async () => {
+    const v1 = await prepare();
+    const v2 = await prepare(KEY_B, metaB, "第二版");
+    expect(store.state.versions.get(v1.versionId)!.status).toBe("superseded");
+    expect(store.state.versions.get(v2.versionId)!.status).toBe("submitted");
+    await rejects(svc.publish(publisher, { lockVersion: v2.lockVersion, approval: approve("publish", v1.versionId, v1.contentHash) }), 422, "HERO_PUBLISH_TARGET_INVALID");
+  });
+
+  it("R2-04：緊急撤下——不需替代素材與核定；公開回 null、世代 +1、舊核定失效", async () => {
+    const v1 = await live();
+    await rejects(svc.takedown(null, { lockVersion: v1.lockVersion, reason: "錯圖" }), 503, "HERO_IDENTITY_UNAVAILABLE");
+    await rejects(svc.takedown(publisher, { lockVersion: v1.lockVersion, reason: " " }), 400, "HERO_TAKEDOWN_REASON_REQUIRED");
+    await rejects(svc.takedown(publisher, { lockVersion: v1.lockVersion - 1, reason: "錯圖" }), 409, "HERO_SLOT_VERSION_CONFLICT");
+    const r = await svc.takedown(publisher, { lockVersion: v1.lockVersion, reason: "錯圖緊急撤下" });
+    expect(r.publishGeneration).toBe(2);
+    expect(await svc.readPublic()).toBeNull();
+    expect(store.state.audit[store.state.audit.length - 1]).toMatchObject({ action: "taken_down", actor: publisher.id, fromVersionId: v1.versionId, reason: "錯圖緊急撤下" });
+    await rejects(svc.takedown(publisher, { lockVersion: r.lockVersion, reason: "再撤" }), 422, "HERO_NOTHING_PUBLISHED");
+    // 撤下後要重新上架，必須拿新世代的回退核定
+    const old = approve("rollback", v1.versionId, v1.contentHash, undefined, 1);
+    await rejects(svc.rollback(publisher, { lockVersion: r.lockVersion, sourceVersionId: v1.versionId, approval: old }), 403, "HERO_APPROVAL_STALE_GENERATION");
+    await svc.rollback(publisher, { lockVersion: r.lockVersion, sourceVersionId: v1.versionId, approval: approve("rollback", v1.versionId, v1.contentHash) });
+    expect((await svc.readPublic())?.alt).toBe("18K 金單顆鑽戒");
+  });
+
+  it("R2-02：合法簽章被錯誤引用（同內容雜湊的未發布版本＋偽造回退事件）→ 不能當回退來源", async () => {
+    const v1 = await live();
+    const v2 = await prepare(KEY_B, metaB, "第二版");
+    const p2 = await svc.publish(publisher, { lockVersion: v2.lockVersion, approval: approve("publish", v2.versionId, v2.contentHash) });
+    await svc.rollback(publisher, { lockVersion: p2.lockVersion, sourceVersionId: v1.versionId, approval: approve("rollback", v1.versionId, v1.contentHash) });
+    // 同內容的新送審（內容雜湊與 v1 相同），再被下一版送審取代 → 從未發布
+    const submitWith = async (assetId: string, metadata: HeroMetadata, alt: string) => {
+      const lock0 = (await svc.readSlot()).slot!.lockVersion;
+      const { version, lockVersion } = await svc.saveDraft("a", { lockVersion: lock0, draft: { contractVersion: HERO_CONTRACT_VERSION, assetId, alt, metadata } });
+      return svc.submit("a", { lockVersion, versionId: version.id });
+    };
+    const twin = await submitWith(v1.asset.id, metaA, "18K 金單顆鑽戒");
+    expect(twin.contentHash).toBe(v1.contentHash);
+    await submitWith(v2.asset.id, metaB, "第四版");
+    const legit = [...store.state.audit].reverse().find((a) => a.action === "rolled_back")!;
+    store.forgeAudit({ slotKey: "hero.ring", action: "rolled_back", actor: "attacker", toVersionId: twin.versionId, sourceVersionId: v1.versionId, approvalId: legit.approvalId });
+    const lock = (await svc.readSlot()).slot!.lockVersion;
+    await rejects(
+      svc.rollback(publisher, { lockVersion: lock, sourceVersionId: twin.versionId, approval: approve("rollback", twin.versionId, twin.contentHash) }),
+      422, "HERO_ROLLBACK_SOURCE_INVALID",
+    );
+  });
+
+  it("R2-02：公開讀取重驗發布事件——繞過權限直接改發布指標（無核定事件）→ null", async () => {
+    const logs: string[] = [];
+    svc = createSiteMediaService({ store, assets, ...base, now: () => NOW, log: (e, d) => logs.push(`${e}:${d.code}`) });
+    const v1 = await prepare();
+    store.state.versions.get(v1.versionId)!.status = "published";
+    store.state.slots.get("hero.ring")!.publishedVersionId = v1.versionId;
+    expect(await svc.readPublic()).toBeNull();
+    expect(logs).toContain("public_read_rejected:HERO_PUBLISH_UNPROVEN");
+  });
+
+  it("R2-02：鑰匙撤銷（外洩）後，以它簽的發布不再公開；退役則照常", async () => {
+    await live();
+    store.state.keys[0].retiredAt = new Date("2026-12-10T07:59:00Z");
+    expect(await svc.readPublic()).not.toBeNull();
+    store.state.keys[0].revokedAt = new Date("2026-12-10T07:59:30Z");
+    expect(await svc.readPublic()).toBeNull();
+  });
+
+  it("R2-02：退役鑰匙不能簽新核定", async () => {
+    const v1 = await prepare();
+    store.state.keys[0].retiredAt = new Date("2026-12-10T07:59:00Z");
+    await rejects(svc.publish(publisher, { lockVersion: v1.lockVersion, approval: approve("publish", v1.versionId, v1.contentHash) }), 403, "HERO_APPROVAL_KEY_UNKNOWN");
+  });
+
+  it("R2-01：服務層檢查通過但資料庫入口拒絕（例如 DB 環境設定不同）→ 403，整筆回滾", async () => {
+    const v1 = await prepare();
+    store.state.environment = "staging";
+    await rejects(svc.publish(publisher, { lockVersion: v1.lockVersion, approval: approve("publish", v1.versionId, v1.contentHash) }), 403, "HERO_APPROVAL_REJECTED");
+    expect(store.state.approvals.size).toBe(0);
+    expect(store.state.slots.get("hero.ring")!.publishedVersionId).toBeNull();
+  });
+
+  it("R2-01：一般交易 API 不能改發布指標或寫發布類稽核", async () => {
+    await expect(store.transaction(async (tx) => tx.updateSlot("hero.ring", { publishedVersionId: "x" } as never))).rejects.toThrow(/slot missing|permission/);
+    await prepare();
+    await expect(store.transaction(async (tx) => tx.updateSlot("hero.ring", { publishedVersionId: "x" } as never))).rejects.toThrow(/permission/);
+    await expect(store.transaction(async (tx) => tx.insertAudit({ slotKey: "hero.ring", action: "published" as never, actor: "x" }))).rejects.toThrow(/publish entry/);
+  });
+
+  it("R2-05：公開讀取的驗證階段拋錯也回 null（不只資料庫查詢）", async () => {
+    await live();
+    store.approvalKeys = async () => { throw new Error("boom"); };
+    expect(await svc.readPublic()).toBeNull();
   });
 });

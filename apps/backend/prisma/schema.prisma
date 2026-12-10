@@ -268,13 +268,14 @@ model OutboxEvent {
   @@map("outbox_events")
 }
 // ── WO-HERO-SLOT-01：首屏主視覺版位（hero.ring，圖片版）──────────────────────
-// 草案（G1 待總監核定）。migration SQL 只在本地產生，不套用到任何資料庫。
+// 草案。資料庫真相為 prisma/site-media/r4.sql（含觸發器、部分唯一索引、CHECK、角色與
+// SECURITY DEFINER 發布入口；Prisma 無法表達的部分以該檔為準）。未套用到任何正式資料庫。
 
 /// 已轉存的素材檔。尺寸、透明度、雜湊由伺服器讀檔取得，不收瀏覽器自報。
 model MediaAsset {
   id               String               @id @default(cuid())
   storageKey       String               @unique
-  fileHash         String               /// 轉存後檔案 sha256
+  fileHash         String               @unique /// 轉存後檔案 sha256（內容定址：同 bytes 只登錄一次）
   mimeType         String
   byteSize         Int
   width            Int
@@ -298,27 +299,35 @@ enum MediaProvenance {
 }
 
 /// 版位的每個版本。送審後內容不可變；修改即產生新 revision。
+/// r4：同版位最多一個 published、一個 submitted（部分唯一索引）。
 model SiteMediaVersion {
-  id              String                 @id @default(cuid())
-  slotKey         String
-  revision        Int
-  kind            String                 @default("image")
-  assetId         String
-  asset           MediaAsset             @relation(fields: [assetId], references: [id], onDelete: Restrict)
-  assetHash       String                 /// 建立時素材檔雜湊的快照
-  contractVersion String
-  alt             String
-  metadata        Json                   /// cx/cy/span/aspect/stone/bbox/effects，經契約驗證
-  contentHash     String                 /// 核定簽章綁定的內容雜湊
-  status          SiteMediaVersionStatus @default(draft)
-  createdBy       String
-  createdAt       DateTime               @default(now())
-  slot            SiteMediaSlot          @relation("SlotVersions", fields: [slotKey], references: [slotKey], onDelete: Restrict)
-  draftOf         SiteMediaSlot[]        @relation("SlotDraft")
-  publishedOf     SiteMediaSlot[]        @relation("SlotPublished")
+  id                      String                 @id @default(cuid())
+  slotKey                 String
+  revision                Int
+  kind                    String                 @default("image")
+  assetId                 String
+  asset                   MediaAsset             @relation(fields: [assetId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assetHash               String                 /// 建立時素材檔雜湊的快照
+  contractVersion         String
+  alt                     String
+  metadata                Json                   /// cx/cy/span/aspect/stone/bbox/effects，經契約驗證
+  contentHash             String                 /// 核定簽章綁定的內容雜湊
+  status                  SiteMediaVersionStatus @default(draft)
+  rollbackSourceVersionId String?                /// 回退複本的來源版本（結構化）
+  rollbackSource          SiteMediaVersion?      @relation("RollbackSource", fields: [rollbackSourceVersionId, slotKey], references: [id, slotKey], onDelete: Restrict, onUpdate: Restrict)
+  rollbackCopies          SiteMediaVersion[]     @relation("RollbackSource")
+  createdBy               String
+  createdAt               DateTime               @default(now())
+  slot                    SiteMediaSlot          @relation("SlotVersions", fields: [slotKey], references: [slotKey], onDelete: Restrict, onUpdate: Restrict)
+  draftOf                 SiteMediaSlot[]        @relation("SlotDraft")
+  publishedOf             SiteMediaSlot[]        @relation("SlotPublished")
+  approvals               SiteMediaApproval[]
+  auditFrom               SiteMediaAudit[]       @relation("AuditFrom")
+  auditTo                 SiteMediaAudit[]       @relation("AuditTo")
+  auditSource             SiteMediaAudit[]       @relation("AuditSource")
 
   @@unique([slotKey, revision])
-  @@unique([id, slotKey]) /// 供版位指標做「同版位」複合外鍵
+  @@unique([id, slotKey]) /// 供「同版位」複合外鍵
   @@index([slotKey, status])
   @@map("site_media_versions")
 }
@@ -331,50 +340,86 @@ enum SiteMediaVersionStatus {
 }
 
 /// 版位指標：草稿與已發布各指向一個版本；lockVersion 做併發控制（衝突回 409）。
+/// publishedVersionId／publishGeneration 只能由 r4 發布入口修改。
 model SiteMediaSlot {
   slotKey            String             @id
   draftVersionId     String?
   publishedVersionId String?
+  publishGeneration  Int                @default(0) /// 每次發布／回退／撤下 +1；核定綁定此值
   lockVersion        Int                @default(0)
-  updatedAt          DateTime           @updatedAt
+  updatedAt          DateTime           @default(now())
   versions           SiteMediaVersion[] @relation("SlotVersions")
-  /// 複合外鍵：指標只能指向「同一版位」的既有版本
-  draftVersion       SiteMediaVersion?  @relation("SlotDraft", fields: [draftVersionId, slotKey], references: [id, slotKey], onDelete: Restrict)
-  publishedVersion   SiteMediaVersion?  @relation("SlotPublished", fields: [publishedVersionId, slotKey], references: [id, slotKey], onDelete: Restrict)
+  draftVersion       SiteMediaVersion?  @relation("SlotDraft", fields: [draftVersionId, slotKey], references: [id, slotKey], onDelete: Restrict, onUpdate: Restrict)
+  publishedVersion   SiteMediaVersion?  @relation("SlotPublished", fields: [publishedVersionId, slotKey], references: [id, slotKey], onDelete: Restrict, onUpdate: Restrict)
+  audit              SiteMediaAudit[]
 
   @@map("site_media_slots")
 }
 
-/// 已使用的總監核定（Ed25519 簽章）。nonce 唯一：用過即作廢，防重播。
+/// 本資料庫所屬環境（單列）。核定必須綁定同一環境。
+model SiteMediaSettings {
+  id          Boolean @id @default(true)
+  environment String
+
+  @@map("site_media_settings")
+}
+
+/// 核定公鑰（輪換）：退役仍可驗歷史；撤銷（外洩）則歷史不可信。只有 owner 可寫。
+model SiteMediaApprovalKey {
+  keyId       String              @id
+  algorithm   String              @default("ed25519")
+  publicKey   String              /// SPKI DER base64
+  activatedAt DateTime
+  retiredAt   DateTime?
+  revokedAt   DateTime?
+  approvals   SiteMediaApproval[]
+
+  @@map("site_media_approval_keys")
+}
+
+/// 已消耗的總監核定（Ed25519 簽章）。nonce 唯一；只能由 r4 發布入口寫入。
 model SiteMediaApproval {
-  id              String   @id @default(cuid())
-  nonce           String   @unique
-  action          String   /// publish | rollback
+  id              String               @id @default(cuid())
+  nonce           String               @unique
+  action          String               /// publish | rollback
   slotKey         String
   targetVersionId String
+  target          SiteMediaVersion     @relation(fields: [targetVersionId, slotKey], references: [id, slotKey], onDelete: Restrict, onUpdate: Restrict)
   contentHash     String
+  generation      Int                  /// 簽章綁定的發布世代
+  environment     String               /// 簽章綁定的環境
+  keyId           String
+  key             SiteMediaApprovalKey @relation(fields: [keyId], references: [keyId], onDelete: Restrict, onUpdate: Restrict)
   approver        String
   decisionRef     String
   issuedAt        DateTime
   expiresAt       DateTime
   signature       String
-  consumedAt      DateTime @default(now())
+  consumedAt      DateTime             @default(now())
+  event           SiteMediaAudit?
 
   @@index([slotKey])
   @@map("site_media_approvals")
 }
 
-/// 稽核紀錄：只追加，不修改、不刪除（SQL 以觸發器強制）。
+/// 稽核紀錄：只追加。發布類事件（published／rolled_back／taken_down）只能由 r4 入口寫入；
+/// 發布事件與核定一對一。
 model SiteMediaAudit {
-  id            String   @id @default(cuid())
-  slotKey       String
-  action        String   /// draft_saved | submitted | published | rolled_back | rejected
-  actor         String
-  fromVersionId String?
-  toVersionId   String?
-  approvalId    String?
-  reason        String?
-  createdAt     DateTime @default(now())
+  id              String             @id @default(cuid())
+  slotKey         String
+  slot            SiteMediaSlot      @relation(fields: [slotKey], references: [slotKey], onDelete: Restrict, onUpdate: Restrict)
+  action          String             /// asset_registered | provenance_set | draft_saved | submitted | published | rolled_back | taken_down
+  actor           String
+  fromVersionId   String?
+  fromVersion     SiteMediaVersion?  @relation("AuditFrom", fields: [fromVersionId, slotKey], references: [id, slotKey], onDelete: Restrict, onUpdate: Restrict)
+  toVersionId     String?
+  toVersion       SiteMediaVersion?  @relation("AuditTo", fields: [toVersionId, slotKey], references: [id, slotKey], onDelete: Restrict, onUpdate: Restrict)
+  sourceVersionId String?            /// rolled_back 的回退來源
+  sourceVersion   SiteMediaVersion?  @relation("AuditSource", fields: [sourceVersionId, slotKey], references: [id, slotKey], onDelete: Restrict, onUpdate: Restrict)
+  approvalId      String?            @unique
+  approval        SiteMediaApproval? @relation(fields: [approvalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reason          String?
+  createdAt       DateTime           @default(now())
 
   @@index([slotKey, createdAt])
   @@map("site_media_audit")
