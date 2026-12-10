@@ -1,7 +1,7 @@
 // SQL r4 本機驗證（PGlite：PostgreSQL 編成 WASM，記憶體內、不連任何外部資料庫）。
 // 用法：node apps/backend/prisma/site-media/r4-check.mjs
 // 以非 owner 的 yy_app 角色實跑；結果列出每一項 PASS/FAIL，任何 FAIL 以非零碼結束。
-// 這不是 G2 真 DB 驗收（那由 CI PostgreSQL service container 執行），只是語法與邏輯預檢。
+// 預設模式不是 G2 真 DB 驗收；真 DB 驗收由 CI PostgreSQL service container 以 R4_DATABASE_URL 執行（見下）。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -9,16 +9,56 @@ import { createRequire } from "node:module";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../package.json"));
-let PGlite;
-try {
-  ({ PGlite } = await import(require.resolve("@electric-sql/pglite")));
-} catch {
-  // pnpm 未把 pglite 提升到 backend 時，退回 .pnpm 目錄
-  const root = join(here, "../../../../node_modules/.pnpm/@electric-sql+pglite@0.4.3/node_modules/@electric-sql/pglite/dist/index.js");
-  ({ PGlite } = await import("file:///" + root.replace(/\\/g, "/")));
+/**
+ * 兩種執行模式（同一套檢查）：
+ * - 預設：PGlite（本機預檢，非驗收）。
+ * - 設定 R4_DATABASE_URL：連真 PostgreSQL（G2-R2 R2-E；僅限 CI 拋棄式 service container）。
+ *   該連線必須是可建立角色的管理帳號（只用來安裝與切換身分）；所有負例仍以非 owner 的 yy_app 身分執行。
+ *   安全閥：主機必須是 localhost／127.0.0.1，且資料庫名稱須含 "r4ci"，避免誤連正式或共用資料庫。
+ */
+const url = process.env.R4_DATABASE_URL;
+let db;
+if (url) {
+  const u = new URL(url);
+  if (!["localhost", "127.0.0.1"].includes(u.hostname) || !u.pathname.includes("r4ci")) {
+    console.error("R4_DATABASE_URL 只允許本機拋棄式測試資料庫（host=localhost、資料庫名含 r4ci）");
+    process.exit(2);
+  }
+  const { default: pg } = await import(require.resolve("pg"));
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  const wrap = (c) => ({
+    exec: (sql) => c.query(sql),
+    query: (sql, params) => c.query(sql, params ?? []),
+  });
+  db = {
+    ...wrap(client),
+    async transaction(fn) {
+      await client.query("BEGIN");
+      try {
+        const r = await fn(wrap(client));
+        await client.query("COMMIT");
+        return r;
+      } catch (e) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw e;
+      }
+    },
+  };
+  const v = await client.query("SHOW server_version");
+  console.log(`模式：真 PostgreSQL ${v.rows[0].server_version}`);
+} else {
+  let PGlite;
+  try {
+    ({ PGlite } = await import(require.resolve("@electric-sql/pglite")));
+  } catch {
+    // pnpm 未把 pglite 提升到 backend 時，退回 .pnpm 目錄
+    const root = join(here, "../../../../node_modules/.pnpm/@electric-sql+pglite@0.4.3/node_modules/@electric-sql/pglite/dist/index.js");
+    ({ PGlite } = await import("file:///" + root.split("\\").join("/")));
+  }
+  db = new PGlite();
+  console.log("模式：PGlite（本機預檢，非驗收）");
 }
-
-const db = new PGlite();
 await db.exec(`SET TimeZone = 'UTC'`); // r4 前置條件：資料庫／角色時區為 UTC
 const results = [];
 const ok = (name) => results.push(["PASS", name]);
@@ -207,6 +247,7 @@ try {
 } catch (e) { /draft pointer|one_submitted|unique/.test(e.message) ? ok("R2-03 草稿指標狀態不一致於提交時被擋") : bad("R2-03 不變量", e.message); }
 
 print();
+await db.end?.();
 process.exit(results.some((r) => r[0] === "FAIL") ? 1 : 0);
 
 function print() {

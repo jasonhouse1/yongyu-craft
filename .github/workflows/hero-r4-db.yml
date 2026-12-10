@@ -1,0 +1,73 @@
+# WO-HERO-SLOT-01 · G2-R2 R2-E：SQL r4 真 PostgreSQL 驗收（隔離工作流程）
+#
+# - 只用 GitHub Actions 的拋棄式 PostgreSQL service container；不連 Railway、不連任何正式／共用資料庫。
+# - 不使用任何 repository secret；容器密碼是僅存在於本 job 的一次性值。
+# - r4-check.mjs 有安全閥：只接受 host=localhost 且資料庫名含 "r4ci" 的連線。
+# - 檢查內容：r4.sql 以 yy_owner 安裝，DB-01..10 與 R2 負例全部以非 owner 的 yy_app 身分執行。
+# - 與 ci.yml 分開，失敗不影響既有六個 job；只在 site-media 相關檔案變動時觸發，或手動觸發。
+name: hero-r4-db
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/backend/prisma/site-media/**"
+      - "apps/backend/src/modules/site-media/**"
+      - ".github/workflows/hero-r4-db.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hero-r4-db-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  r4-real-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: r4ci_admin
+          POSTGRES_PASSWORD: r4ci-throwaway
+          POSTGRES_DB: yy_r4ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U r4ci_admin -d yy_r4ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: cd apps/backend && pnpm install
+
+      - name: SQL r4 on real PostgreSQL (DB-01..10, as non-owner yy_app)
+        env:
+          R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        run: node apps/backend/prisma/site-media/r4-check.mjs
+
+      - name: Generate Prisma client
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+        run: cd apps/backend && pnpm db:generate
+
+      - name: site-media unit tests
+        run: cd apps/backend && pnpm exec vitest run src/modules/site-media
