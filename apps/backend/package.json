@@ -26,6 +26,7 @@
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.20.0",
     "resend": "^6.12.2",
+    "sharp": "0.34.5",
     "zod": "^3.23.8"
   },
   "devDependencies": {

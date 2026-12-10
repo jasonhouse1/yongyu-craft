@@ -12,6 +12,8 @@
  * publish／rollback／takedown 入口（對應 SQL r4 SECURITY DEFINER 函式）寫入。
  */
 import { AssetSourceError, type AssetBytes, type AssetSource } from "./asset-source";
+import { MediaBusyError } from "./gate";
+import type { PrivateMediaStore, Sanitizer } from "./private-media";
 import {
   ApprovalErrorCode,
   buildKeyring,
@@ -63,6 +65,8 @@ export const identityUnavailable: IdentityResolver = async () => null;
 export interface SiteMediaDeps {
   store: SiteMediaStore;
   assets: AssetSource;
+  /** Hero 私有素材庫與解碼轉存（G2-R2 R2-C）。未設定 → 上傳與圖片端點 503／null。 */
+  media?: { store: PrivateMediaStore; sanitize: Sanitizer } | null;
   /** 本伺服器所屬環境（核定須綁定同一環境）。未設定 → 發布／回退停用。 */
   environment: string | null;
   readsEnabled: boolean;
@@ -73,6 +77,9 @@ export interface SiteMediaDeps {
 }
 
 /** 公開 API 唯一允許輸出的欄位（G2 F04 最小投影）。 */
+/** 公開圖片端點（守門後回傳私有素材 bytes）。 */
+export const PUBLIC_HERO_IMAGE_PATH = "/api/site-media/hero.ring/image";
+
 export interface PublicHero {
   src: string;
   alt: string;
@@ -206,7 +213,7 @@ export function createSiteMediaService(deps: SiteMediaDeps) {
       verifyStoredApprovalSignature(a, ring);
   };
 
-  return {
+  const service = {
     async registerAsset(actor: string, storageKey: unknown) {
       requireWrites();
       if (typeof storageKey !== "string") throw new SiteMediaError(400, "HERO_ASSET_KEY_INVALID", "素材檔名格式不正確");
@@ -250,6 +257,37 @@ export function createSiteMediaService(deps: SiteMediaDeps) {
         await tx.setProvenance(assetId, { provenance: status, provenanceRef: ref, verifiedBy: who.id, verifiedAt: now() });
         await tx.insertAudit({ slotKey: SLOT, action: "provenance_set", actor: who.id, reason: `${assetId}:${status}:${ref}` });
       });
+    },
+
+    /**
+     * 受保護上傳（A+）：完整解碼→安全轉存→私有內容定址庫→登錄（unverified）。
+     * 不經公開 /media/；同 bytes（轉存後）重複上傳回 409。
+     */
+    async uploadAsset(actor: string, bytes: unknown) {
+      requireWrites();
+      if (!deps.media) throw new SiteMediaError(503, "HERO_ASSET_SOURCE_NOT_CONFIGURED", "未設定私有素材庫");
+      if (!(bytes instanceof Uint8Array) || bytes.length === 0) throw new SiteMediaError(400, "HERO_UPLOAD_EMPTY", "請上傳 WebP 檔案");
+      let key: string;
+      try {
+        key = await deps.media.store.put(await deps.media.sanitize(bytes));
+      } catch (e) {
+        if (e instanceof MediaBusyError) throw new SiteMediaError(503, "HERO_MEDIA_BUSY", "素材處理忙碌中，請稍後再試");
+        if (e instanceof AssetSourceError) throw new SiteMediaError(e.code === "HERO_ASSET_NOT_WEBP" ? 422 : 400, e.code, e.message);
+        throw e;
+      }
+      return service.registerAsset(actor, key);
+    },
+
+    /** 授權預覽的素材內容：需個人身分（核實權限），回應由路由設 no-store。 */
+    async readAssetContent(identity: TrustedIdentity | null, assetId: string) {
+      requireReads();
+      requireIdentity(identity, "canVerifyAsset");
+      if (!deps.media) throw new SiteMediaError(503, "HERO_ASSET_SOURCE_NOT_CONFIGURED", "未設定私有素材庫");
+      const r = await deps.store.transaction((tx) => tx.getAsset(assetId));
+      if (!r) throw new SiteMediaError(404, "HERO_ASSET_MISSING", "素材不存在");
+      const bytes = await deps.media.store.get(r.storageKey).catch(() => null);
+      if (!bytes) throw new SiteMediaError(404, "HERO_ASSET_MISSING", "素材檔不存在或完整性檢查失敗");
+      return bytes;
     },
 
     async saveDraft(actor: string, body: { lockVersion?: unknown; draft?: unknown }) {
@@ -405,13 +443,33 @@ export function createSiteMediaService(deps: SiteMediaDeps) {
           log("public_read_rejected", { code: issue, versionId: r.version.id });
           return null;
         }
-        return { src: `/media/${r.asset.storageKey}`, alt: r.version.alt, revision: r.version.revision, metadata: pickMetadata(r.version.metadata) };
+        return { src: `${PUBLIC_HERO_IMAGE_PATH}?r=${r.version.revision}`, alt: r.version.alt, revision: r.version.revision, metadata: pickMetadata(r.version.metadata) };
       } catch (e) {
         log("public_read_failed", { kind: (e as { code?: string })?.code ?? (e as Error)?.name ?? "unknown" });
         return null;
       }
     },
+
+    /**
+     * 公開圖片（A+ 公開端點）：只回「已發布＋已核實＋發布事件可證明＋bytes 雜湊與登錄相符」的素材；
+     * 任一不符回 null（前台用預設圖）。私有庫中其他素材（未核實、草稿）一律不可經此取得。
+     */
+    async readPublicImage(): Promise<Uint8Array | null> {
+      if (!deps.readsEnabled || !deps.media) return null;
+      try {
+        const r = await deps.store.readPublished(SLOT);
+        if (!r || r.version.status !== "published" || consistencyIssue(r.version, r.asset)) return null;
+        if (!r.event || !legitimate(await keyring(), r.version, r.event)) return null;
+        const bytes = await deps.media.store.get(r.asset.storageKey);
+        if (!bytes || bytes.length !== r.asset.byteSize || `${r.asset.fileHash}.webp` !== r.asset.storageKey) return null;
+        return bytes;
+      } catch (e) {
+        log("public_image_failed", { kind: (e as { code?: string })?.code ?? (e as Error)?.name ?? "unknown" });
+        return null;
+      }
+    },
   };
+  return service;
 }
 
 export type SiteMediaService = ReturnType<typeof createSiteMediaService>;

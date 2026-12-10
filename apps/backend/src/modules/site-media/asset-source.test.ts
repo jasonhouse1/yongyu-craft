@@ -90,4 +90,27 @@ describe("受控素材來源", () => {
     await Promise.all(Array.from({ length: 6 }, () => src.load(KEY)));
     expect(peak).toBe(2);
   });
+
+  it("G2-R2 R2-05：非 200 或宣告過大時釋放回應主體", async () => {
+    for (const [status, len] of [[404, "10"], [200, String(MAX_ASSET_BYTES + 1)]] as const) {
+      let cancelled = false;
+      const body = new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new Uint8Array(1)), cancel: () => { cancelled = true; } });
+      const { f } = stub(() => new Response(body, { status, headers: { "content-length": len } }));
+      expect(await code(httpAssetSource("https://m.example.com", f).load(KEY))).toBe("HERO_ASSET_FETCH_FAILED");
+      expect(cancelled).toBe(true);
+    }
+  });
+
+  it("G2-R2 R2-05：等候佇列有上限，滿了立即拒絕（不無限排隊）", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const { f } = stub(() => new Response(new ReadableStream({ start: async (c) => { await gate; c.enqueue(new Uint8Array(webp)); c.close(); } }), { status: 200 }));
+    const src = httpAssetSource("https://m.example.com", f, 1, 1, 5_000);
+    const first = src.load(KEY);
+    const second = src.load(KEY);
+    expect(await code(src.load(KEY))).toBe("HERO_ASSET_FETCH_FAILED");
+    release();
+    expect(await code(first)).toBe("OK");
+    expect(await code(second)).toBe("OK");
+  });
 });

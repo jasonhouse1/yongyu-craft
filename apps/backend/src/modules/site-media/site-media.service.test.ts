@@ -1,7 +1,8 @@
-import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AssetBytes, AssetSource } from "./asset-source";
 import { AssetSourceError } from "./asset-source";
+import { MediaBusyError } from "./gate";
 import { approvalMessage, type Approval } from "./hero-approval";
 import { HERO_CONTRACT_VERSION, type HeroMetadata } from "./hero-slot.contract";
 import { createSiteMediaService, SiteMediaError, type TrustedIdentity } from "./site-media.service";
@@ -118,7 +119,7 @@ describe("完整流程與草稿隔離", () => {
     expect(await svc.readPublic()).toBeNull(); // 送審中仍不公開
     await svc.publish(publisher, { lockVersion, approval: approve("publish", versionId, contentHash) });
     const pub = await svc.readPublic();
-    expect(pub).toMatchObject({ src: `/media/${KEY_A}`, alt: "18K 金單顆鑽戒", revision: 1 });
+    expect(pub).toMatchObject({ src: "/api/site-media/hero.ring/image?r=1", alt: "18K 金單顆鑽戒", revision: 1 });
 
     // 新草稿不影響公開版本
     const assetB = await svc.registerAsset("a", KEY_B);
@@ -513,5 +514,101 @@ describe("G2-R2 修正", () => {
     await live();
     store.approvalKeys = async () => { throw new Error("boom"); };
     expect(await svc.readPublic()).toBeNull();
+  });
+});
+
+describe("G2-R2 R2-C 私有素材庫（A+）", () => {
+  const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+  /** 記憶體私有庫；sanitize 預設原樣（sharp 本身另由 private-media.test 驗）。 */
+  function withMedia(sanitize: (b: Uint8Array) => Promise<Uint8Array> = async (b) => b) {
+    const files = new Map<string, Uint8Array>();
+    const media = {
+      store: {
+        put: async (b: Uint8Array) => { const k = `${sha(b)}.webp`; files.set(k, b); return k; },
+        get: async (k: string) => files.get(k) ?? null,
+      },
+      sanitize,
+    };
+    svc = createSiteMediaService({ store, assets, ...base, media, now: () => NOW });
+    return { files, media };
+  }
+  /** 準備一份「上傳 bytes」，並讓素材來源認得它（尺寸符合契約）。 */
+  function upload(seed: number) {
+    const bytes = new Uint8Array(randomBytes(1000 + seed));
+    const key = `${sha(bytes)}.webp`;
+    assets.files.set(key, { width: 1000, height: 1000, hasAlpha: true, format: "lossless", fileHash: sha(bytes), byteSize: bytes.length, mimeType: "image/webp" });
+    return { bytes, key };
+  }
+  async function publishUploaded(bytes: Uint8Array) {
+    const asset = await svc.uploadAsset("admin-key:u", bytes);
+    await svc.setProvenance(publisher, asset.id, { status: "verified", ref: "攝影工單 P-9" });
+    const lock0 = (await svc.readSlot()).slot!.lockVersion;
+    const { version, lockVersion } = await svc.saveDraft("a", { lockVersion: lock0, draft: { contractVersion: HERO_CONTRACT_VERSION, assetId: asset.id, alt: "鑽戒", metadata: metaA } });
+    const sub = await svc.submit("a", { lockVersion, versionId: version.id });
+    await svc.publish(publisher, { lockVersion: sub.lockVersion, approval: approve("publish", sub.versionId, sub.contentHash) });
+    return asset;
+  }
+
+  it("上傳：未設定私有庫 503；寫入關閉 503；空檔 400；處理忙碌 503；非 WebP 422", async () => {
+    await rejects(svc.uploadAsset("a", new Uint8Array(4)), 503, "HERO_ASSET_SOURCE_NOT_CONFIGURED");
+    const off = createSiteMediaService({ store, assets, environment: ENV, readsEnabled: true, writesEnabled: false, media: withMedia().media });
+    await rejects(off.uploadAsset("a", new Uint8Array(4)), 503, "HERO_WRITES_DISABLED");
+    withMedia();
+    await rejects(svc.uploadAsset("a", null), 400, "HERO_UPLOAD_EMPTY");
+    withMedia(async () => { throw new MediaBusyError(); });
+    await rejects(svc.uploadAsset("a", new Uint8Array(4)), 503, "HERO_MEDIA_BUSY");
+    withMedia(async () => { throw new AssetSourceError("HERO_ASSET_NOT_WEBP", "動畫"); });
+    await rejects(svc.uploadAsset("a", new Uint8Array(4)), 422, "HERO_ASSET_NOT_WEBP");
+  });
+
+  it("上傳成功：存入私有庫（內容定址）、登錄為 unverified；同 bytes 再上傳 409", async () => {
+    const { files } = withMedia();
+    const { bytes, key } = upload(1);
+    const asset = await svc.uploadAsset("admin-key:u", bytes);
+    expect(asset).toMatchObject({ storageKey: key, provenance: "unverified", fileHash: sha(bytes) });
+    expect(files.has(key)).toBe(true);
+    await rejects(svc.uploadAsset("admin-key:u", bytes), 409, "HERO_ASSET_ALREADY_REGISTERED");
+  });
+
+  it("公開圖片只回已發布且可證明的素材；未核實／草稿素材無法經公開端點取得", async () => {
+    withMedia();
+    const pending = upload(2);
+    await svc.uploadAsset("admin-key:u", pending.bytes);
+    expect(await svc.readPublicImage()).toBeNull(); // 尚無發布：私有庫裡的未核實素材拿不到
+    const live = upload(3);
+    await publishUploaded(live.bytes);
+    expect(Buffer.from((await svc.readPublicImage())!)).toEqual(Buffer.from(live.bytes));
+    expect((await svc.readPublic())!.src).toBe("/api/site-media/hero.ring/image?r=1");
+  });
+
+  it("公開圖片：私有庫 bytes 與登錄不符、讀取未啟用、發布被撤下 → null", async () => {
+    const { files } = withMedia();
+    const live = upload(4);
+    const asset = await publishUploaded(live.bytes);
+    files.set(asset.storageKey, new Uint8Array(5));
+    expect(await svc.readPublicImage()).toBeNull();
+    files.set(asset.storageKey, live.bytes);
+    const off = createSiteMediaService({ store, assets, environment: ENV, readsEnabled: false, writesEnabled: true, media: { store: { put: async () => "", get: async () => live.bytes }, sanitize: async (b) => b } });
+    expect(await off.readPublicImage()).toBeNull();
+    const lock = (await svc.readSlot()).slot!.lockVersion;
+    await svc.takedown(publisher, { lockVersion: lock, reason: "撤下" });
+    expect(await svc.readPublicImage()).toBeNull();
+  });
+
+  it("授權預覽內容需個人身分（目前不存在 → 503）；有核實權限才可讀", async () => {
+    withMedia();
+    const { bytes } = upload(5);
+    const asset = await svc.uploadAsset("admin-key:u", bytes);
+    await rejects(svc.readAssetContent(null, asset.id), 503, "HERO_IDENTITY_UNAVAILABLE");
+    await rejects(svc.readAssetContent({ id: "u", canPublishHero: false, canVerifyAsset: false }, asset.id), 403, "HERO_FORBIDDEN");
+    expect(Buffer.from(await svc.readAssetContent(publisher, asset.id))).toEqual(Buffer.from(bytes));
+    await rejects(svc.readAssetContent(publisher, "nope"), 404, "HERO_ASSET_MISSING");
+  });
+
+  it("預覽 DTO 的 src 不暴露公開 /media/ 路徑", async () => {
+    const v1 = await prepare();
+    const p = await svc.preview(v1.versionId);
+    expect(p.src).toBe(`/api/admin/site-media/assets/${v1.asset.id}/content`);
+    expect(p.src).not.toContain("/media/");
   });
 });

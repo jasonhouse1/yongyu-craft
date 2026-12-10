@@ -8,12 +8,15 @@
  * - 後台與公開回應一律 no-store（G2-R2 R2-04：G2 驗收期間；正式快取策略另行驗收），
  *   公開讀取失敗回 204 讓前台用預設素材。
  * - 緊急撤下：可信個人身分即可，不需替代素材與核定。
+ * - A+ 私有素材（G2-R2 R2-C）：POST /uploads 收 WebP bytes（受保護、不經公開 /media/）；
+ *   GET /assets/:id/content 需個人身分；公開 GET /hero.ring/image 只回守門通過的已發布素材。
  */
 import { randomUUID } from "node:crypto";
-import { Router, type NextFunction, type Request, type Response } from "express";
+import express, { Router, type NextFunction, type Request, type Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { adminAuthMiddleware } from "../../shared/middleware/admin-auth.middleware";
-import { httpAssetSource } from "./asset-source";
+import { MAX_ASSET_BYTES } from "./asset-source";
+import { fsPrivateMediaStore, privateAssetSource, sharpSanitizer } from "./private-media";
 import { prismaSiteMediaStore } from "./prisma-store";
 import {
   createSiteMediaService,
@@ -44,6 +47,17 @@ export function buildSiteMediaRouters(svc: SiteMediaService, resolveIdentity: Id
   admin.post("/assets", wrap(async (req, res) => {
     const asset = await svc.registerAsset(actor(req), req.body?.storageKey);
     res.status(201).json({ asset: { id: asset.id, width: asset.width, height: asset.height, hasAlpha: asset.hasAlpha, fileHash: asset.fileHash, provenance: asset.provenance } });
+  }));
+  admin.post("/uploads", express.raw({ type: "image/webp", limit: MAX_ASSET_BYTES }), wrap(async (req, res) => {
+    const body = Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : null;
+    const asset = await svc.uploadAsset(actor(req), body);
+    res.status(201).json({ asset: { id: asset.id, width: asset.width, height: asset.height, hasAlpha: asset.hasAlpha, fileHash: asset.fileHash, provenance: asset.provenance } });
+  }));
+  admin.get("/assets/:id/content", wrap(async (req, res) => {
+    const bytes = await svc.readAssetContent(await resolveIdentity(req), String(req.params.id));
+    res.setHeader("Content-Type", "image/webp");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.end(Buffer.from(bytes));
   }));
   admin.post("/assets/:id/provenance", wrap(async (req, res) => {
     await svc.setProvenance(await resolveIdentity(req), String(req.params.id), req.body ?? {});
@@ -82,15 +96,30 @@ export function buildSiteMediaRouters(svc: SiteMediaService, resolveIdentity: Id
     }
     res.json(r);
   });
+  pub.get("/hero.ring/image", async (_req, res) => {
+    const bytes = await svc.readPublicImage();
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (!bytes) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader("Content-Type", "image/webp");
+    res.end(Buffer.from(bytes));
+  });
 
   return { admin, pub };
 }
 
 /** 正式環境組裝：讀寫預設關閉、身分不可用。 */
 export function createDefaultSiteMediaRouters() {
+  const dir = process.env.HERO_PRIVATE_MEDIA_DIR;
+  const media = dir ? { store: fsPrivateMediaStore(dir), sanitize: sharpSanitizer() } : null;
   const svc = createSiteMediaService({
     store: prismaSiteMediaStore,
-    assets: httpAssetSource(process.env.MEDIA_ORIGIN),
+    // A+：Hero 素材只來自私有庫（R2 期間僅測試暫存目錄；不新增正式 Volume）
+    assets: privateAssetSource(media?.store ?? null),
+    media,
     // 核定公鑰來自資料庫公鑰表（owner 管理、支援輪換）；環境識別須與 site_media_settings 一致
     environment: /^[a-z][a-z0-9-]{1,31}$/.test(process.env.HERO_ENVIRONMENT ?? "") ? process.env.HERO_ENVIRONMENT! : null,
     readsEnabled: process.env.SITE_MEDIA_READS_ENABLED === "true",

@@ -51,6 +51,7 @@ afterAll(() => servers.forEach((c) => c()));
 
 const WRITES: [string, string, unknown][] = [
   ["POST", "/api/admin/site-media/assets", { storageKey: "x" }],
+  ["POST", "/api/admin/site-media/uploads", { not: "bytes" }],
   ["POST", "/api/admin/site-media/assets/a1/provenance", { status: "verified", ref: "r" }],
   ["PUT", "/api/admin/site-media/slots/hero.ring/draft", { lockVersion: 0, draft: {} }],
   ["POST", "/api/admin/site-media/slots/hero.ring/submit", { lockVersion: 0, versionId: "v" }],
@@ -75,8 +76,14 @@ describe("正式預設組態（讀寫皆關、資料表不存在）— G2 F07 �
     expect(pub.status).toBe(204);
     expect(pub.headers.get("cache-control")).toBe("no-store"); // G2-R2 R2-04：驗收期間公開也不快取
   });
-  it("後台 GET（版位、預覽）→ 503 HERO_READS_DISABLED，no-store", async () => {
-    for (const p of ["/api/admin/site-media/slots/hero.ring", "/api/admin/site-media/slots/hero.ring/preview?versionId=x"]) {
+  it("公開圖片 GET → 404（前台用預設圖），no-store、nosniff", async () => {
+    const img = await call("/api/site-media/hero.ring/image", {}, null);
+    expect(img.status).toBe(404);
+    expect(img.headers.get("cache-control")).toBe("no-store");
+    expect(img.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+  it("後台 GET（版位、預覽、素材內容）→ 503 HERO_READS_DISABLED，no-store", async () => {
+    for (const p of ["/api/admin/site-media/slots/hero.ring", "/api/admin/site-media/slots/hero.ring/preview?versionId=x", "/api/admin/site-media/assets/a1/content"]) {
       const r = await call(p);
       expect(r.status).toBe(503);
       expect(r.headers.get("cache-control")).toBe("no-store");
