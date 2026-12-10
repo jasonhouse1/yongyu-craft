@@ -7,6 +7,8 @@
 # - 只在指定 feature branch push 時觸發；無部署、無 secrets、無 AI 呼叫、只用 GitHub-hosted runner。
 # - 檢查內容：r4.sql 以 yy_owner 安裝，DB-01..10 與 R2 負例全部以非 owner 的 yy_app 身分執行；
 #   PG-01..08 多連線、交易競態、實際 Prisma 路徑（G2-R3 R3-B）。
+# - G2-R5：r4.sql 以雜湊釘住（歷史基準不得改動）；另建拋棄式資料庫 yy_r5ci 安裝 r4＋r5 候選，
+#   以 yy_app／yy_media_entry_publish／yy_media_entry_takedown 各自登入驗權限分離與交易隔離守門。
 # - 與 ci.yml 分開，失敗不影響既有六個 job。
 name: hero-r4-db
 
@@ -99,3 +101,16 @@ jobs:
           plain=$(cat pg04.log)
           if grep -q "skipped" <<<"$plain"; then echo "PG-04 tests were skipped"; exit 1; fi
           if ! grep -qE "Tests +3 passed \(3\)" <<<"$plain"; then echo "expected exactly 3 passed PG-04/08 tests"; exit 1; fi
+
+      - name: r4.sql baseline is unchanged (historical acceptance reference)
+        run: echo "0659c3851c1a085a9c1dbb2d710eebe7d4c4333fedc89986c659216d935cb5f7  apps/backend/prisma/site-media/r4.sql" | sha256sum -c -
+
+      - name: SQL r5 candidate — role separation + isolation guard (independent logins per role)
+        env:
+          R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/site-media/r5-pg-acceptance.mjs | tee r5.log
+          if grep -q "^FAIL" r5.log; then echo "r5 acceptance has failures"; exit 1; fi
+          grep -E "^r5 驗收：[0-9]+/[0-9]+ 通過$" r5.log   # 摘要行必須存在（上方已確保沒有 FAIL）
