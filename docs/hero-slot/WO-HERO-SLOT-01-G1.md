@@ -1,6 +1,6 @@
 # WO-HERO-SLOT-01｜G0 開工確認＋G1 契約／資料設計（送總監核定）
 
-狀態：**G1 r2 待覆核**（r1 裁定「修改後通過」，必修項已補，見文末〈r2 修正對照〉）。通過前不進 B 段。
+狀態：**G1 r3 待覆核**（r1「修改後通過」、r2「仍需修」；必修項見文末〈r2／r3 修正對照〉）。通過前不進 B 段。
 
 ## G0 開工確認
 | 項目 | 結果 |
@@ -28,7 +28,8 @@
 | `span` | (0, 1] | `HERO_SLOT_SPAN_OUT_OF_RANGE` |
 | `aspect` | 必須等於伺服器量得高÷寬（只容許 1e-6 捨入誤差），可 >1 | `HERO_SLOT_ASPECT_MISMATCH` |
 | 素材事實 | 寬高須為有限正整數（伺服器量得） | `HERO_SLOT_ASSET_FACTS_INVALID` |
-| `span` 與外框 | `span` 必須等於外框可見寬（右−左，1e-6） | `HERO_SLOT_SPAN_BBOX_MISMATCH` |
+| `span` 與外框 | `span` 必須等於外框可見寬（右−左），**相對**誤差 ≤1e-6 | `HERO_SLOT_SPAN_BBOX_MISMATCH` |
+| 戒指解析度 | 戒指在素材上的可見寬 `span × width` ≥ 320px | `HERO_SLOT_RING_TOO_SMALL` |
 | 中心／主石 | 必須位於戒指外框內 | `HERO_SLOT_POINT_OUTSIDE_BBOX` |
 | `bbox` | 0–1、左<右、上<下 | `HERO_SLOT_BBOX_INVALID` |
 | `bbox` 換算 | 須落在版位框內（容差 0.03W）；**超界拒絕，不裁切** | `HERO_SLOT_BBOX_OUT_OF_SAFE_AREA` |
@@ -44,7 +45,7 @@
 ### 核定（`hero-approval.ts`）— 董事長裁定「是否發布由 GPT 總監核定」的落地方式
 - 現行共用 Admin Key 無個人身分 → **不作為核定**。
 - 核定 = **Ed25519 簽章**。私鑰只在總監端（本機指揮台），伺服器只放公鑰 `HERO_APPROVAL_PUBLIC_KEY`。未設定公鑰 → 發布／回退一律 503 拒絕（fail-closed）。
-- 簽章內容（逐行）：`yongyu-hero-approval/v1`、動作（publish｜rollback）、版位、目標版本 ID、內容雜湊、一次性 nonce、簽發／到期時間（≤7 天）、裁決引用、核定者。
+- 簽章內容：`JSON.stringify([ "yongyu-hero-approval/v1", 動作(publish｜rollback), 版位, 目標版本 ID, 內容雜湊, nonce, 簽發時間, 到期時間(≤7 天), 裁決引用, 核定者 ])` 的 UTF-8 位元組。
 - 拒絕：偽造（其他金鑰）、竄改任何欄位、跨版本、發布核定拿去回退、內容已變更、過期／未來簽發、重播（nonce 已用）。
 - **Admin Key 不構成發布資格。** 發布／回退需要三者同時成立：①可信的個人 admin 身分、②該身分具「Hero 發布」權限、③總監對確切版本與內容雜湊的有效核定。①② 目前系統沒有，因此發布／回退端點**一律拒絕**（`HERO_PUBLISH_IDENTITY_UNAVAILABLE`，503），直到個人身分方案另令完成。前端隱藏按鈕或傳 `approvedBy` 都無效。
 - 簽章訊息為 `JSON.stringify([網域, 各欄位…])`，欄位邊界由 JSON 跳脫保證無歧義；文字欄位另拒絕 C0／C1 控制字元與 U+2028／2029。
@@ -96,10 +97,23 @@
 | `GET /api/admin/site-media/slots/hero.ring/preview?versionId=` | Admin Key | — | 200 版本＋素材事實（no-store） | 404 |
 | `POST /api/admin/site-media/slots/hero.ring/submit` | Admin Key | `{ lockVersion, versionId }` | 200 `{ version: { status: submitted, contentHash } }` | 409、422 `HERO_ASSET_NOT_VERIFIED` |
 | `POST /api/admin/site-media/slots/hero.ring/publish` | **個人身分＋發布權限＋核定** | `{ lockVersion, approval }` | 200 | **503 `HERO_PUBLISH_IDENTITY_UNAVAILABLE`（目前一律）**、503 `HERO_APPROVAL_NOT_CONFIGURED`／`KEY_INVALID`、403 核定錯誤碼、409 |
-| `POST /api/admin/site-media/slots/hero.ring/rollback` | 同上（回退須另簽 rollback 核定） | `{ lockVersion, targetVersionId, approval }` | 200 | 同上 |
+| `POST /api/admin/site-media/slots/hero.ring/rollback` | 同上（回退須另簽 rollback 核定） | `{ lockVersion, sourceVersionId, approval }` | 200 `{ version }`（新 revision） | 同上；422 `HERO_ROLLBACK_SOURCE_INVALID` |
 | `GET /api/site-media/hero.ring` | 公開 | — | 200 已發布版本的 `{ src, alt, metadata }`；無則 204 | 失敗時前台回退預設向量 |
 
 **發布交易（單一 DB transaction，任一步失敗全部回滾）**：鎖定版位列（`lockVersion` 比對）→ 重新讀取素材並核對 `fileHash`、來源核實與安全區 → 重算內容雜湊 → 驗證核定 → INSERT 核定（nonce 唯一索引；併發第二筆必失敗）→ 更新發布指標與版本狀態 → INSERT 稽核。
+
+## 回退契約（G1 r3 補）
+- **不直接重指舊版本。** 已 `superseded` 的版本永遠不再回到 `published`（SQL 狀態機禁止）。
+- 回退 = 以「來源版本」（`sourceVersionId`，必須是本版位曾經 `published`、現為 `superseded` 的版本）的內容**建立新 revision 複本**：素材、素材雜湊、契約版本、alt、metadata 全同，因此內容雜湊與來源相同。
+- 核定綁定：`action=rollback`、`targetVersionId=sourceVersionId`、`contentHash=伺服器對來源版本重算的雜湊`。發布核定不能用於回退，反之亦然。
+- 交易（單一 transaction）：鎖版位（`lockVersion`）→ 驗來源版本歸屬與狀態 → 重新核對素材 `fileHash`、來源核實、安全區 → 重算雜湊並驗核定 → INSERT 核定（nonce 唯一）→ INSERT 新版本（`submitted`）→ UPDATE 新版本為 `published`、原發布版本為 `superseded` → 更新發布指標與 `lockVersion` → INSERT 稽核（`rolled_back`，記來源與新舊版本）。任一步失敗全部回滾。
+
+## 資料庫角色（啟用前置條件，G1 r3 補）
+本功能任何寫入端點（含草稿）在下列完成並附驗證結果前**保持關閉**：
+1. 應用程式改以非 owner、非 superuser 的 `yy_app` 角色連線；表擁有者為只用於 migration 的 `yy_owner`（名稱由資料庫席確認）。
+2. 依 SQL 第 5 節授權：稽核／核定表只有 SELECT、INSERT；素材表只可更新來源核實欄位；所有表撤銷 TRUNCATE、TRIGGER。
+3. 驗證：以 `has_table_privilege` 查詢與 `yy_app` 實測 UPDATE／DELETE／TRUNCATE／DISABLE TRIGGER 皆失敗，結果附於 G2。
+現況：正式環境的應用程式連線角色未知（可能即 owner），屬阻擋項。
 
 ## r2 修正對照（G1 r1 必修項）
 | 必修項 | 處理 |
@@ -117,4 +131,14 @@
 | TRUNCATE、DB 角色權限 | 四表加 statement 級 TRUNCATE 攔截；REVOKE 建議列於 SQL 尾（需 DB owner、角色名待確認） |
 | 重播併發 | 測試仍僅單元層；併發安全依「nonce 唯一索引＋同交易」於 B 段以真交易測試證明（目前 NOT_RUN） |
 
-SQL r2 仍為離線產生、**未在任何資料庫執行（含語法試跑）— NOT_RUN**。
+## r3 修正對照（G1 r2 必修項）
+| 必修項 | 處理 |
+|---|---|
+| 小 span 以絕對容差放行 0.5W | 改相對誤差；新增最小可見寬 320px；重現案例（span=1e-6、外框寬 5e-7）入測，回 `SPAN_BBOX_MISMATCH`＋`RING_TOO_SMALL` |
+| DB 權限只是建議 | 改為啟用前置條件：角色配置、必要權限、驗證查詢與實測；未完成前寫入端點關閉 |
+| 回退狀態契約缺口 | 明訂「建立新 revision 複本」，核定綁定來源版本與其雜湊；SQL 另加新版本只能以 draft／submitted 建立 |
+| 文件「逐行」舊述 | 已改為 JSON 陣列編碼 |
+
+測試 53 項全過；後端 tsc 通過。
+
+SQL r3 仍為離線產生、**未在任何資料庫執行（含語法試跑）— NOT_RUN**。

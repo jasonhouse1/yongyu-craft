@@ -151,6 +151,21 @@ describe("G1 覆核重現的漏洞（必須拒絕）", () => {
     const m = { ...squareCentered.metadata, bbox: { left: 0.4, top: 0.268, right: 0.6, bottom: 0.7 } };
     expect(codes(validateHeroDraft(draft(m), squareCentered.asset))).toContain(HeroSlotErrorCode.SPAN_BBOX_MISMATCH);
   });
+  it("G1 r2 重現：極小 span 以絕對容差混過（span=1e-6、外框寬 5e-7）", () => {
+    const m = { ...squareCentered.metadata, span: 1e-6, cx: 0.5, bbox: { left: 0.5 - 2.5e-7, top: 0.268, right: 0.5 + 2.5e-7, bottom: 0.7 } };
+    const c = codes(validateHeroDraft(draft(m), squareCentered.asset));
+    expect(c).toContain(HeroSlotErrorCode.SPAN_BBOX_MISMATCH);
+    expect(c).toContain(HeroSlotErrorCode.RING_TOO_SMALL);
+  });
+  it("外框寬與 span 相對誤差超過 1e-6 即拒絕", () => {
+    const m = { ...squareCentered.metadata, span: 0.4 * (1 + 2e-6) };
+    expect(codes(validateHeroDraft(draft(m), squareCentered.asset))).toContain(HeroSlotErrorCode.SPAN_BBOX_MISMATCH);
+  });
+  it("戒指可見寬不足 320px 拒絕", () => {
+    const asset = { width: 600, height: 600, hasAlpha: true };
+    const m: HeroMetadata = { ...squareCentered.metadata, span: 0.5, bbox: { left: 0.25, top: 0.25, right: 0.75, bottom: 0.79 }, stone: { x: 0.5, y: 0.3 } };
+    expect(codes(validateHeroDraft(draft(m), asset))).toContain(HeroSlotErrorCode.RING_TOO_SMALL);
+  });
   it("主石點在外框外", () => {
     const m = { ...squareCentered.metadata, stone: { x: 0.5, y: 0.25 } };
     expect(codes(validateHeroDraft(draft(m), squareCentered.asset))).toContain(HeroSlotErrorCode.POINT_OUTSIDE_BBOX);

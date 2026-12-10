@@ -30,6 +30,11 @@ export const SAFE_AREA_TOLERANCE = 0.03;
  * 不是寬鬆比對：aspect 須等於伺服器量得的高÷寬，span 須等於外框可見寬。
  */
 export const DERIVED_VALUE_TOLERANCE = 1e-6;
+/**
+ * 戒指在素材上的最小可見寬（像素）。首屏戒指最寬 480 CSS px，2x 螢幕需約 960 實際像素；
+ * 低於 320px 的戒指放大後必糊，也杜絕以極小 span 規避外框一致性檢查。
+ */
+export const MIN_VISIBLE_PX = 320;
 
 export const HeroSlotErrorCode = {
   INVALID_NUMBER: "HERO_SLOT_INVALID_NUMBER",
@@ -38,6 +43,7 @@ export const HeroSlotErrorCode = {
   ASPECT_MISMATCH: "HERO_SLOT_ASPECT_MISMATCH",
   ASSET_FACTS_INVALID: "HERO_SLOT_ASSET_FACTS_INVALID",
   SPAN_BBOX_MISMATCH: "HERO_SLOT_SPAN_BBOX_MISMATCH",
+  RING_TOO_SMALL: "HERO_SLOT_RING_TOO_SMALL",
   POINT_OUTSIDE_BBOX: "HERO_SLOT_POINT_OUTSIDE_BBOX",
   BBOX_INVALID: "HERO_SLOT_BBOX_INVALID",
   BBOX_OUT_OF_SAFE_AREA: "HERO_SLOT_BBOX_OUT_OF_SAFE_AREA",
@@ -140,6 +146,9 @@ export function validateHeroDraft(input: unknown, asset: ServerAssetFacts): Hero
   if (!(m.span > 0 && m.span <= 1)) {
     add(HeroSlotErrorCode.SPAN_OUT_OF_RANGE, "metadata.span", "span 必須大於 0 且不超過 1");
   }
+  if (Number.isSafeInteger(asset.width) && asset.width > 0 && m.span * asset.width < MIN_VISIBLE_PX) {
+    add(HeroSlotErrorCode.RING_TOO_SMALL, "metadata.span", `戒指可見寬須至少 ${MIN_VISIBLE_PX}px（目前約 ${Math.round(m.span * asset.width)}px）`);
+  }
   for (const [k, v] of [["cx", m.cx], ["cy", m.cy]] as const) {
     if (!inUnit(v)) add(HeroSlotErrorCode.POINT_OUT_OF_RANGE, `metadata.${k}`, `${k} 必須在 0–1`);
   }
@@ -166,7 +175,9 @@ export function validateHeroDraft(input: unknown, asset: ServerAssetFacts): Hero
   if (!bboxOk) {
     add(HeroSlotErrorCode.BBOX_INVALID, "metadata.bbox", "外框須在 0–1，且左 < 右、上 < 下");
   } else {
-    if (Math.abs(m.span - (b.right - b.left)) > DERIVED_VALUE_TOLERANCE) {
+    const w = b.right - b.left;
+    // 相對一致性：小 span 不能靠絕對容差混過
+    if (!(m.span > 0) || Math.abs(m.span - w) > DERIVED_VALUE_TOLERANCE * Math.max(m.span, w)) {
       add(HeroSlotErrorCode.SPAN_BBOX_MISMATCH, "metadata.span", "span 必須等於外框可見寬（右 − 左）");
     }
     const inside = (x: number, y: number) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
@@ -185,7 +196,7 @@ export function validateHeroDraft(input: unknown, asset: ServerAssetFacts): Hero
   }
 
   // 以下換算需要有效的 span / aspect
-  if (issues.some((i) => i.code === HeroSlotErrorCode.SPAN_OUT_OF_RANGE || i.code === HeroSlotErrorCode.ASPECT_MISMATCH || i.code === HeroSlotErrorCode.SPAN_BBOX_MISMATCH)) {
+  if (issues.some((i) => i.code === HeroSlotErrorCode.SPAN_OUT_OF_RANGE || i.code === HeroSlotErrorCode.ASPECT_MISMATCH || i.code === HeroSlotErrorCode.SPAN_BBOX_MISMATCH || i.code === HeroSlotErrorCode.RING_TOO_SMALL)) {
     return issues;
   }
   if (bboxOk) {
