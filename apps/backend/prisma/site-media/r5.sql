@@ -87,6 +87,20 @@ GRANT USAGE ON SCHEMA public TO yy_media_entry_publish, yy_media_entry_takedown;
 GRANT SELECT ON "site_media_slots", "site_media_versions" TO yy_media_entry_publish, yy_media_entry_takedown;
 GRANT SELECT ON "site_media_settings" TO yy_media_entry_publish;
 
+-- ═══════════════════════════ 2a. 提交時不變量檢查：與觸發者無關 ═══════════════════
+-- 版位不變量由 DEFERRABLE INITIALLY DEFERRED 的約束觸發器在 COMMIT 時呼叫 site_media_check_slot。
+-- PostgreSQL 16 在 COMMIT 時以「session 使用者」執行延後觸發器；17 起改以「排入事件的角色」執行
+-- （在 SECURITY DEFINER 入口內即 yy_media_publisher）。因此在 16 上，入口角色提交時會以自己的身分
+-- 執行檢查而缺權限（CI PG16 實測：permission denied for function site_media_check_slot）。
+-- 修正：檢查函式改為 SECURITY DEFINER、擁有者 yy_media_publisher（已具所需唯讀權限），
+-- 讓不變量在任何版本、任何觸發者下都以同一組固定權限判定；入口角色只得到此唯讀檢查的 EXECUTE，
+-- 不需另給素材、核定、稽核表的讀取權。函式內容與 r4 相同（純讀取、不符即 RAISE）。
+-- 安裝前提：與 r4 相同，安裝期間 yy_media_publisher 暫有 public 的 CREATE（移轉擁有權需要）。
+ALTER FUNCTION site_media_check_slot(text) SECURITY DEFINER;
+ALTER FUNCTION site_media_check_slot(text) OWNER TO yy_media_publisher;
+REVOKE ALL ON FUNCTION site_media_check_slot(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION site_media_check_slot(text) TO yy_app, yy_media_publisher, yy_media_entry_publish, yy_media_entry_takedown;
+
 -- ═══════════════════════════ 3. 安裝時自我檢查（不符即中止安裝）═══════════════════
 DO $$
 DECLARE
@@ -123,6 +137,12 @@ BEGIN
       RAISE EXCEPTION 'r5 self-check: % has forbidden attributes', r;
     END IF;
   END LOOP;
+  IF NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'site_media_check_slot(text)'::regprocedure)
+     OR NOT has_function_privilege('yy_media_entry_publish', 'site_media_check_slot(text)', 'EXECUTE')
+     OR NOT has_function_privilege('yy_media_entry_takedown', 'site_media_check_slot(text)', 'EXECUTE')
+     OR NOT has_function_privilege('yy_app', 'site_media_check_slot(text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'r5 self-check: site_media_check_slot must be SECURITY DEFINER and executable by commit-time callers';
+  END IF;
   IF pg_has_role('yy_app', 'yy_media_entry_publish', 'MEMBER') OR pg_has_role('yy_app', 'yy_media_entry_takedown', 'MEMBER') THEN
     RAISE EXCEPTION 'r5 self-check: yy_app must not be a member of an entry role';
   END IF;
