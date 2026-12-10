@@ -114,6 +114,7 @@ const app = await connect(urlFor(R5_DB, "yy_app", PW.yy_app));
 const pub = await connect(urlFor(R5_DB, "yy_media_entry_publish", PW.yy_media_entry_publish));
 const tdn = await connect(urlFor(R5_DB, "yy_media_entry_takedown", PW.yy_media_entry_takedown));
 
+try {
 // ── 1. 角色屬性、成員關係、連線身分 ───────────────────────────────────────────
 for (const [c, name] of [[app, "yy_app"], [pub, "yy_media_entry_publish"], [tdn, "yy_media_entry_takedown"]]) {
   const r = (await c.query(`SELECT current_user u, session_user s, current_setting('TimeZone') tz, current_setting('default_transaction_isolation') iso`)).rows[0];
@@ -189,12 +190,12 @@ const [m1, m2] = await prepare(slot, 2);
 await insertVersion(slot, m1, 1, "submitted");
 {
   const s = await slotRow(slot);
-  for (const [name, p] of [
-    ["publish", publish(app, slot, m1, s)],
-    ["rollback", rollback(app, slot, m1, s)],
-    ["takedown", takedown(app, slot, s)],
+  for (const [name, call] of [
+    ["publish", () => publish(app, slot, m1, s)],
+    ["rollback", () => rollback(app, slot, m1, s)],
+    ["takedown", () => takedown(app, slot, s)],
   ]) {
-    const e = await errOf(p);
+    const e = await errOf(call());
     check(denied(e), `R5-10 yy_app 不能呼叫 ${name} 入口（permission denied）`, codeOf(e));
   }
   check((await errOf(app.query(`SELECT site_media_ensure_slot('r5.other')`))) === null, "R5-10 yy_app 仍可 ensure_slot");
@@ -215,8 +216,8 @@ await insertVersion(slot, m1, 1, "submitted");
   const e1 = await errOf(publish(pub, slot, m2, s));
   check(e1 === null, "R5-12 發布角色發布第二版", codeOf(e1));
   s = await slotRow(slot);
-  for (const [name, p] of [["publish", publish(tdn, slot, m2, s)], ["rollback", rollback(tdn, slot, m1, s)]]) {
-    const e = await errOf(p);
+  for (const [name, call] of [["publish", () => publish(tdn, slot, m2, s)], ["rollback", () => rollback(tdn, slot, m1, s)]]) {
+    const e = await errOf(call());
     check(denied(e), `R5-15 撤下角色不能呼叫 ${name}（permission denied）`, codeOf(e));
   }
   const e2 = await errOf(rollback(pub, slot, m1, s));
@@ -364,6 +365,9 @@ await owner.query(`SET ROLE yy_owner`);
   check(e?.code === "P0403", "R5-30 發布角色以暫存表偽造公鑰，入口仍讀正式表而拒絕", codeOf(e));
 }
 
+} catch (e) {
+  check(false, "R5-99 未預期例外（後續項目未執行）", codeOf(e));
+}
 for (const c of clients.reverse()) await c.end().catch(() => undefined);
 const root2 = new pg.Client({ connectionString: adminUrl });
 await root2.connect();
