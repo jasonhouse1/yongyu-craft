@@ -352,7 +352,7 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
   const tables = (await admin.query(`SELECT relname FROM pg_class WHERE relnamespace='identity'::regnamespace AND relkind='r' ORDER BY 1`)).rows.map((r: { relname: string }) => r.relname);
   const tr: [string, string][] = [];
   for (const t of tables) tr.push([t, codeOf(await errOf(owner.query(`TRUNCATE identity.${t} CASCADE`)))]);
-  check(tables.length === 15 && tr.every(([, c]) => c.startsWith("42501")), "H02-E-10 全部 15 張身分表擁有者也不能 TRUNCATE（B-F06）", JSON.stringify(tr));
+  check(tables.length === 17 && tr.every(([, c]) => c.startsWith("42501")), "H02-E-10 全部 17 張身分表擁有者也不能 TRUNCATE（B-F06）", JSON.stringify(tr));
   const e1 = await errOf(owner.query(`INSERT INTO identity.role_permission(role_key, permission_key) VALUES ('admin','content.hero.publish')`));
   const e2 = await errOf(owner.query(`UPDATE identity.permission SET sensitive=false WHERE key='identity.staff.manage'`));
   const e3 = await errOf(svcRaw.query(`TRUNCATE identity.role_permission`));
@@ -367,12 +367,12 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
   const EXPECT = ["credential_revoke_other", "passkey_challenge_burn", "passkey_login_begin", "passkey_login_credential", "passkey_login_finish",
     "passkey_registration_begin", "passkey_registration_finish", "rbac_authorize", "session_logout", "session_logout_all", "session_revoke_own_credential",
     "session_validate", "staff_enrollment_issue", "staff_sessions_revoke", "staff_set_status", "staff_whoami",
-    "approval_request_approve", "approval_request_create", "approval_request_list", "staff_role_grant", "step_up_abort", "step_up_begin", "step_up_finish", "step_up_intent_view", "step_up_propose"].sort();
-  check(JSON.stringify(exposed) === JSON.stringify(EXPECT), "H02-E-11 服務帳號可執行的函式恰為 25 個（passkey 6＋session 4＋RBAC/管理 6＋step-up／雙人核准 9）", exposed.join(","));
+    "approval_request_approve", "approval_request_create", "approval_request_list", "staff_role_grant", "step_up_abort", "step_up_begin", "step_up_finish", "step_up_intent_view", "step_up_propose", "service_token_issue"].sort();
+  check(JSON.stringify(exposed) === JSON.stringify(EXPECT), "H02-E-11 服務帳號可執行的函式恰為 26 個（passkey 6＋session 4＋RBAC/管理 6＋step-up／雙人核准 9＋權杖簽發 1）", exposed.join(","));
   const secdef = fns.filter((f: any) => f.prosecdef);
-  check(secdef.every((f: any) => f.owner === "yy_identity_owner" && (f.svc || f.proname === "credential_revoke")) && fns.every((f: any) => !f.app && !f.pub)
+  check(secdef.every((f: any) => f.owner === "yy_identity_owner" && (f.svc || f.proname === "credential_revoke" || f.proname === "token_public_keys")) && fns.every((f: any) => !f.app && !f.pub)
     && secdef.filter((f: any) => f.proname !== "credential_revoke").every((f: any) => f.cfg.includes("lock_timeout=3s")),
-    "H02-E-11 SECURITY DEFINER 矩陣：全由擁有者持有、只開給 svc（離線撤銷除外）、PUBLIC／yy_app 皆不可執行、皆帶 lock_timeout");
+    "H02-E-11 SECURITY DEFINER 矩陣：全由擁有者持有、只開給 svc（離線撤銷、讀鑰角色的公鑰函式除外）、PUBLIC／yy_app 皆不可執行、皆帶 lock_timeout");
   const priv = (await admin.query(`SELECT count(*)::int n FROM pg_class c WHERE c.relnamespace='identity'::regnamespace AND c.relkind IN ('r','v')
       AND has_table_privilege('yy_identity_svc', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')`)).rows[0].n;
   check(priv === 0, "H02-E-11 服務帳號對任何身分表／檢視都沒有直接權限");

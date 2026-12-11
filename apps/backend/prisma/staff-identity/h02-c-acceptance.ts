@@ -275,8 +275,8 @@ let crdX = "";
   check(JSON.stringify(exposed) === JSON.stringify(["passkey_challenge_burn", "passkey_login_begin", "passkey_login_credential", "passkey_login_finish",
     "passkey_registration_begin", "passkey_registration_finish", "session_logout", "session_logout_all", "session_revoke_own_credential", "session_validate"]
     .concat(["credential_revoke_other", "rbac_authorize", "staff_enrollment_issue", "staff_sessions_revoke", "staff_set_status", "staff_whoami"])
-    .concat(["approval_request_approve", "approval_request_create", "approval_request_list", "staff_role_grant", "step_up_abort", "step_up_begin", "step_up_finish", "step_up_intent_view", "step_up_propose"]).sort()),
-    "H02-C50 服務帳號只能執行 6 個 passkey 函式＋4 個 session 函式（H02-D）＋6 個 RBAC／管理函式（H02-E）＋9 個 step-up／雙人核准函式（H02-F）", exposed.join(","));
+    .concat(["approval_request_approve", "approval_request_create", "approval_request_list", "staff_role_grant", "step_up_abort", "step_up_begin", "step_up_finish", "step_up_intent_view", "step_up_propose"]).concat(["service_token_issue"]).sort()),
+    "H02-C50 服務帳號只能執行 6 個 passkey 函式＋4 個 session 函式（H02-D）＋6 個 RBAC／管理函式（H02-E）＋9 個 step-up／雙人核准函式（H02-F）＋1 個權杖簽發函式（H02-G）", exposed.join(","));
   const bad = fns.filter((f: any) => !(f.proconfig ?? []).some((c: string) => c.startsWith("search_path=") && c.trim().endsWith("pg_temp")));
   check(bad.length === 0, "H02-C50 所有函式固定 search_path 且 pg_temp 最後", bad.map((f: any) => f.proname).join(","));
 }

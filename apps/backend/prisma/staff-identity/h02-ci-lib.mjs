@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../package.json"));
 const DB = "yy_h02ci";
-const PW = { yy_identity_svc: "h02ci-svc-throwaway", yy_app: "h02ci-app-throwaway" }; // exists only in the throwaway container
-export const INSTALL = ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql"];
+const PW = { yy_identity_svc: "h02ci-svc-throwaway", yy_app: "h02ci-app-throwaway", yy_h02ci_verifier: "h02ci-verifier-throwaway" }; // exists only in the throwaway container
+export const INSTALL = ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql"];
 
 let nSimIntent = 0;
 /**
@@ -89,10 +89,13 @@ export function harness(label) {
       const admin = await h.connect(adminUrl);
       console.log(`Real PostgreSQL ${(await admin.query("SHOW server_version")).rows[0].server_version}`);
       await admin.query(`SET TimeZone = 'UTC'`);
-      for (const [r, attrs] of [["yy_identity_owner", "NOLOGIN"], ["yy_identity_svc", "LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"], ["yy_app", "LOGIN NOINHERIT"]]) {
+      for (const [r, attrs] of [["yy_identity_owner", "NOLOGIN"], ["yy_identity_svc", "LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"], ["yy_app", "LOGIN NOINHERIT"],
+                               ["yy_identity_keyread", "NOLOGIN"], ["yy_h02ci_verifier", "LOGIN INHERIT"]]) {
         if (!(await admin.query(`SELECT 1 FROM pg_roles WHERE rolname=$1`, [r])).rowCount) await admin.query(`CREATE ROLE ${r} ${attrs}`);
       }
-      for (const r of ["yy_identity_svc", "yy_app"]) {
+      // H02-G: a stand-in entry program (key reader only) — membership in yy_identity_keyread and nothing else
+      await admin.query(`GRANT yy_identity_keyread TO yy_h02ci_verifier`);
+      for (const r of ["yy_identity_svc", "yy_app", "yy_h02ci_verifier"]) {
         await admin.query(`ALTER ROLE ${r} PASSWORD '${PW[r]}'`);
         await admin.query(`ALTER ROLE ${r} SET TimeZone = 'UTC'`);
       }

@@ -21,6 +21,7 @@ import type { StaffAccessService } from "./access.service";
 import { StepUpError, type StaffStepUpService } from "./step-up.service";
 import { PasskeyError, STAFF_PRELOGIN_COOKIE, STAFF_PRELOGIN_COOKIE_OPTIONS, type StaffPasskeyService } from "./passkey.service";
 import { STAFF_SESSION_COOKIE, STAFF_SESSION_COOKIE_OPTIONS, type StaffSessionService } from "./session.service";
+import type { StaffServiceTokenService } from "./service-token";
 
 export const STAFF_CSRF_HEADER = "x-yy-staff-csrf";
 /** E-F04: readable by same-origin script only (no HttpOnly); never accepted without the header + database hash check */
@@ -112,6 +113,8 @@ export function createStaffIdentityRouter(deps: {
   sessions: StaffSessionService;
   access: StaffAccessService;
   stepUp: StaffStepUpService;
+  /** H02-G: optional — only an H02 deployment that holds the signing private key mounts the token route */
+  tokens?: StaffServiceTokenService;
   origins: readonly string[];
   limits?: RateLimits;
 }): Router {
@@ -275,6 +278,17 @@ export function createStaffIdentityRouter(deps: {
     const o = await access.approve(session(req), csrf(req), req.params.id, grant(req));
     reply(res, o, o.enrollmentToken ? { enrollmentToken: o.enrollmentToken, expiresAt: o.expiresAt?.toISOString() } : {});
   }));
+
+  // ── H02-G: one confirmed step-up grant → one signed service token for exactly that operation ──
+  const tokens = deps.tokens;
+  if (tokens) {
+    r.post("/service-tokens", wrap(async (req, res) => {
+      const b = req.body ?? {};
+      const o = await tokens.issue(session(req), csrf(req), b.grantId, b.op, b.target, b.params);
+      if (o.ok) res.json({ token: o.token, jti: o.jti, expiresAt: o.expiresAt.toISOString() });
+      else res.status(o.reason === "signing_key_unavailable" ? 503 : 403).json({ error: o.reason === "signing_key_unavailable" ? "unavailable" : "denied" });
+    }));
+  }
 
   // Generic error: never leak details (body-parser errors included)
   r.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

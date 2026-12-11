@@ -16,7 +16,7 @@ try {
 {
   const tables = (await admin.query(
     `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='identity' AND c.relkind='r' ORDER BY 1`)).rows.map((r) => r.relname);
-  check(tables.length === 15, "H02-B01 identity schema 15 張表（含 H02-C 註冊邀請、H02-E step-up 授權單、H02-F 部署環境／操作意圖／雙人核准申請）", tables.join(","));
+  check(tables.length === 17, "H02-B01 identity schema 17 張表（含 H02-C 註冊邀請、H02-E step-up 授權單、H02-F 部署環境／操作意圖／雙人核准申請、H02-G 簽發公鑰／服務權杖）", tables.join(","));
   for (const t of tables) {
     const e1 = await errOf(app.query(`SELECT 1 FROM identity.${t} LIMIT 1`));
     check(denied(e1), `H02-B02 yy_app 讀不到 identity.${t}（連 schema 都不能用）`, codeOf(e1));
