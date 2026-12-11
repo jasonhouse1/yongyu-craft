@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../package.json"));
 const DB = "yy_h02ci";
 const PW = { yy_identity_svc: "h02ci-svc-throwaway", yy_app: "h02ci-app-throwaway" }; // exists only in the throwaway container
-export const INSTALL = ["h02-b.sql", "h02-c.sql"];
+export const INSTALL = ["h02-b.sql", "h02-c.sql", "h02-d.sql"];
 
 export function harness(label) {
   const adminUrl = process.env.H02_DATABASE_URL;

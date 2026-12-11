@@ -26,7 +26,7 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 export type RegistrationBegin =
   | { ok: false }
   | { ok: true; staffId: string; userHandle: Uint8Array; displayName: string; excludeCredentialIds: string[] };
-export type FinishResult = { ok: false; reason: string } | { ok: true; staffId: string; credentialPk: string };
+export type FinishResult = { ok: false; reason: string } | { ok: true; staffId: string; credentialPk: string; sessionExpiresAt?: Date };
 export type StoredCredential = { publicKey: Uint8Array; signCount: number; transports: string[] };
 export type BurnReason = "verification_failed" | "counter_regression" | "credential_unknown" | "response_malformed";
 
@@ -52,6 +52,8 @@ export interface IdentityPasskeyStore {
     newCount: number;
     userVerified: boolean;
     userHandle: Uint8Array | null;
+    sessionHash: string;
+    csrfHash: string;
   }): Promise<FinishResult>;
   burnChallenge(challengeHash: string, purpose: "register" | "login", reason: BurnReason): Promise<void>;
 }
@@ -65,6 +67,9 @@ export class PasskeyError extends Error {
 export const sha256hex = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 const TOKEN = /^[A-Za-z0-9_-]{43,128}$/; // invite token: at least 32 bytes of base64url
 const B64URL = /^[A-Za-z0-9_-]{1,2048}$/;
+
+/** Issued at login (H02-D): the session id goes into an HttpOnly cookie, the CSRF token to the frontend; only their SHA-256 is stored */
+export type StaffSessionGrant = { token: string; csrfToken: string; expiresAt: Date };
 
 /** Invite token: 32 random bytes as base64url; only its SHA-256 is stored */
 export function newEnrollmentToken(): { token: string; tokenHash: string } {
@@ -161,8 +166,8 @@ export class StaffPasskeyService {
     });
   }
 
-  /** Login finish: returns the verified staff member and credential. H02-D creates the session in the same transaction */
-  async finishLogin(response: AuthenticationResponseJSON): Promise<{ staffId: string; credentialPk: string }> {
+  /** Login finish: returns the verified staff member and credential, and creates the session in the same database transaction (H02-D) */
+  async finishLogin(response: AuthenticationResponseJSON): Promise<{ staffId: string; credentialPk: string; session: StaffSessionGrant }> {
     const challenge = challengeOf(response?.response?.clientDataJSON, "webauthn.get");
     if (!challenge || typeof response.id !== "string" || !B64URL.test(response.id)) throw new PasskeyError("authentication_failed");
     const challengeHash = sha256hex(challenge);
@@ -189,14 +194,18 @@ export class StaffPasskeyService {
       throw new PasskeyError("authentication_failed");
     }
     const uh = response.response.userHandle;
+    const token = isoBase64URL.fromBuffer(randomBytes(32));
+    const csrfToken = isoBase64URL.fromBuffer(randomBytes(32));
     const r = await this.store.loginFinish({
+      sessionHash: sha256hex(token),
+      csrfHash: sha256hex(csrfToken),
       challengeHash,
       credentialId: response.id,
       newCount: info.newCounter,
       userVerified: info.userVerified,
       userHandle: typeof uh === "string" && B64URL.test(uh) ? isoBase64URL.toBuffer(uh) : null,
     });
-    if (!r.ok) throw new PasskeyError("authentication_failed");
-    return { staffId: r.staffId, credentialPk: r.credentialPk };
+    if (!r.ok || !r.sessionExpiresAt) throw new PasskeyError("authentication_failed");
+    return { staffId: r.staffId, credentialPk: r.credentialPk, session: { token, csrfToken, expiresAt: r.sessionExpiresAt } };
   }
 }

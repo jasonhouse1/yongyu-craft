@@ -6,9 +6,10 @@ import type { BurnReason, FinishResult, IdentityPasskeyStore, RegistrationBegin,
 
 type Queryable = Pick<pg.Pool, "query">;
 
-const finish = (row: { ok: boolean; reason: string | null; staff_id: string | null; credential_pk: string | null } | undefined): FinishResult =>
+type FinishRow = { ok: boolean; reason: string | null; staff_id: string | null; credential_pk: string | null; session_expires_at?: Date | null };
+const finish = (row: FinishRow | undefined): FinishResult =>
   row?.ok && row.staff_id && row.credential_pk
-    ? { ok: true, staffId: row.staff_id, credentialPk: row.credential_pk }
+    ? { ok: true, staffId: row.staff_id, credentialPk: row.credential_pk, ...(row.session_expires_at ? { sessionExpiresAt: row.session_expires_at } : {}) }
     : { ok: false, reason: row?.reason ?? "no_result" };
 
 export class PgIdentityPasskeyStore implements IdentityPasskeyStore {
@@ -51,8 +52,8 @@ export class PgIdentityPasskeyStore implements IdentityPasskeyStore {
 
   async loginFinish(i: Parameters<IdentityPasskeyStore["loginFinish"]>[0]): Promise<FinishResult> {
     const { rows } = await this.db.query(
-      `SELECT * FROM identity.passkey_login_finish($1, $2, $3, $4, $5)`,
-      [i.challengeHash, i.credentialId, i.newCount, i.userVerified, i.userHandle ? Buffer.from(i.userHandle) : null],
+      `SELECT * FROM identity.passkey_login_finish($1, $2, $3, $4, $5, $6, $7)`,
+      [i.challengeHash, i.credentialId, i.newCount, i.userVerified, i.userHandle ? Buffer.from(i.userHandle) : null, i.sessionHash, i.csrfHash],
     );
     return finish(rows[0]);
   }

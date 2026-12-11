@@ -36,6 +36,7 @@ const genericFail = async (p: Promise<unknown>, code: string) => {
 const lastAudit = async (action: string) =>
   (await owner.query(`SELECT actor, target, outcome, detail FROM identity.audit WHERE action=$1 ORDER BY id DESC LIMIT 1`, [action])).rows[0];
 const secrets: string[] = [];
+const sess = () => ({ sessionHash: sha256hex(randomBytes(32).toString("base64url")), csrfHash: sha256hex(randomBytes(32).toString("base64url")) });
 
 try {
 // ── 1. 權限邊界 ───────────────────────────────────────────────────────────────
@@ -162,7 +163,7 @@ let crdX = "";
   const direct = async (over: Partial<{ newCount: number; userVerified: boolean; userHandle: Uint8Array | null; credentialId: string }>) => {
     const ch = randomBytes(32).toString("base64url");
     await store.loginBegin(sha256hex(ch));
-    return store.loginFinish({ challengeHash: sha256hex(ch), credentialId: ax.id, newCount: 100, userVerified: true, userHandle: ax.userHandle, ...over });
+    return store.loginFinish({ challengeHash: sha256hex(ch), credentialId: ax.id, newCount: 100, userVerified: true, userHandle: ax.userHandle, ...sess(), ...over });
   };
   const cur = Number((await owner.query(`SELECT sign_count FROM identity.staff_credential WHERE id=$1`, [crdX])).rows[0].sign_count);
   const r1 = await direct({ newCount: cur });
@@ -171,7 +172,7 @@ let crdX = "";
   check(!r2.ok && r2.reason === "user_verification_required", "H02-C25 資料庫層：未做使用者驗證 → 拒絕", JSON.stringify(r2));
   const r3 = await direct({ userHandle: ay.userHandle });
   check(!r3.ok && r3.reason === "user_handle_mismatch", "H02-C25 資料庫層：user handle 不屬於該憑證的員工 → 拒絕", JSON.stringify(r3));
-  const r4 = await store.loginFinish({ challengeHash: sha256hex("never-issued"), credentialId: ax.id, newCount: 999, userVerified: true, userHandle: ax.userHandle });
+  const r4 = await store.loginFinish({ challengeHash: sha256hex("never-issued"), credentialId: ax.id, newCount: 999, userVerified: true, userHandle: ax.userHandle, ...sess() });
   check(!r4.ok && r4.reason === "challenge_invalid", "H02-C25 資料庫層：未發出的挑戰 → 拒絕", JSON.stringify(r4));
   const e5 = await errOf(svcRaw.query(`SELECT identity.passkey_challenge_burn($1,'login','anything')`, [sha256hex("x")]));
   check(e5?.code === "22023", "H02-C26 burn 只接受固定原因（稽核欄位不可被任意寫入）", codeOf(e5));
@@ -180,7 +181,7 @@ let crdX = "";
   await owner.query(`UPDATE identity.staff SET status='suspended' WHERE id=$1`, [Y]);
   const sus = await errOf(svc.finishLogin(ay.login(await svc.beginLogin())));
   const rs = await (async () => { const ch = randomBytes(32).toString("base64url"); await store.loginBegin(sha256hex(ch));
-    return store.loginFinish({ challengeHash: sha256hex(ch), credentialId: ay.id, newCount: 0, userVerified: true, userHandle: ay.userHandle }); })();
+    return store.loginFinish({ challengeHash: sha256hex(ch), credentialId: ay.id, newCount: 0, userVerified: true, userHandle: ay.userHandle, ...sess() }); })();
   check(sus instanceof PasskeyError && !rs.ok && rs.reason === "staff_inactive" && (await store.loginCredential(ay.id)) === null,
     "H02-C27 停權員工不能登入（服務層與資料庫層都拒）", `${codeOf(sus)} ${JSON.stringify(rs)}`);
   await owner.query(`UPDATE identity.staff SET status='active' WHERE id=$1`, [Y]);
@@ -198,13 +199,13 @@ let crdX = "";
   const e0 = await errOf(admin.query(`SELECT identity.credential_revoke($1,$2,'lost_device')`, [`user:${A}`, crdX]));
   check(e0?.code === "42501", "H02-C30 本階段只接受離線撤銷（線上撤銷待 H02-D/E 以 session 取 actor）", codeOf(e0));
   const ok = (await owner.query(`SELECT identity.credential_revoke('bootstrap:offline',$1,'lost_device') ok`, [crdX])).rows[0].ok;
-  const after = await store.loginFinish({ challengeHash: sha256hex(o.challenge), credentialId: ax.id, newCount: 999, userVerified: true, userHandle: ax.userHandle });
+  const after = await store.loginFinish({ challengeHash: sha256hex(o.challenge), credentialId: ax.id, newCount: 999, userVerified: true, userHandle: ax.userHandle, ...sess() });
   check(ok === true && !after.ok && after.reason === "credential_revoked", "H02-C31 撤銷立即生效：驗證途中被撤銷的登入在完成時被拒", JSON.stringify(after));
   void resp;
-  const sess = (await owner.query(`SELECT revoked_at, revoke_reason FROM identity.staff_session WHERE id_hash=$1`, [h64("sess-x-1")])).rows[0];
+  const srow = (await owner.query(`SELECT revoked_at, revoke_reason FROM identity.staff_session WHERE id_hash=$1`, [h64("sess-x-1")])).rows[0];
   const au = await lastAudit("passkey.revoke");
-  check(sess.revoked_at && sess.revoke_reason === "credential_revoked" && au.detail.sessions_revoked === 1 && au.actor === "bootstrap:offline",
-    "H02-C32 撤銷憑證同交易撤銷以它建立的 session，並記稽核", JSON.stringify({ sess, au }));
+  check(srow.revoked_at && srow.revoke_reason === "credential_revoked" && au.detail.sessions_revoked >= 1 && au.actor === "bootstrap:offline",
+    "H02-C32 撤銷憑證同交易撤銷以它建立的 session，並記稽核", JSON.stringify({ srow, au }));
   check((await store.loginCredential(ax.id)) === null && (await genericFail(svc.finishLogin(ax.login(await svc.beginLogin())), "authentication_failed")),
     "H02-C33 撤銷後查不到公鑰、登入失敗");
   check((await owner.query(`SELECT identity.credential_revoke('bootstrap:offline',$1,'lost_device') ok`, [crdX])).rows[0].ok === false,
@@ -240,7 +241,8 @@ let crdX = "";
        FROM pg_proc p WHERE p.pronamespace='identity'::regnamespace`)).rows;
   const exposed = fns.filter((f) => f.svc).map((f) => f.proname).sort();
   check(JSON.stringify(exposed) === JSON.stringify(["passkey_challenge_burn", "passkey_login_begin", "passkey_login_credential", "passkey_login_finish",
-    "passkey_registration_begin", "passkey_registration_finish"]), "H02-C50 服務帳號只能執行 6 個 passkey 函式", exposed.join(","));
+    "passkey_registration_begin", "passkey_registration_finish", "session_logout", "session_logout_all", "session_revoke_own_credential", "session_validate"]),
+    "H02-C50 服務帳號只能執行 6 個 passkey 函式＋4 個 session 函式（H02-D）", exposed.join(","));
   const bad = fns.filter((f) => !(f.proconfig ?? []).some((c: string) => c.startsWith("search_path=") && c.trim().endsWith("pg_temp")));
   check(bad.length === 0, "H02-C50 所有函式固定 search_path 且 pg_temp 最後", bad.map((f) => f.proname).join(","));
 }

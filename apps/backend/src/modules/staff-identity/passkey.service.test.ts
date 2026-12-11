@@ -14,7 +14,7 @@ import {
   type RegistrationBegin,
   type StoredCredential,
 } from "./passkey.service";
-import { SoftAuthenticator, type SoftAlg } from "./testing/soft-authenticator";
+import { SoftAuthenticator, type SoftAlg, type Tamper } from "./testing/soft-authenticator";
 
 const RP = { rpId: "admin.yongyu.test", rpName: "永裕工藝後台", origins: ["https://admin.yongyu.test"] };
 const ORIGIN = "https://admin.yongyu.test";
@@ -25,6 +25,7 @@ class MemStore implements IdentityPasskeyStore {
   tokens = new Map<string, { staffId: string; used: boolean }>();
   creds = new Map<string, StoredCredential & { staffId: string; alg: number }>();
   burns: BurnReason[] = [];
+  sessions: { sessionHash: string; csrfHash: string }[] = [];
   handle = new Uint8Array(32).fill(7);
   addToken(staffId: string) {
     const t = newEnrollmentToken();
@@ -63,7 +64,8 @@ class MemStore implements IdentityPasskeyStore {
     const c = this.creds.get(i.credentialId)!;
     if (!i.userHandle || Buffer.compare(Buffer.from(i.userHandle), Buffer.from(this.handle)) !== 0) return { ok: false, reason: "user_handle_mismatch" };
     c.signCount = Math.max(c.signCount, i.newCount);
-    return { ok: true, staffId: c.staffId, credentialPk: "crd_mem" };
+    this.sessions.push({ sessionHash: i.sessionHash, csrfHash: i.csrfHash });
+    return { ok: true, staffId: c.staffId, credentialPk: "crd_mem", sessionExpiresAt: new Date(Date.now() + 12 * 3600e3) };
   }
   async burnChallenge(h: string, _p: "register" | "login", reason: BurnReason) {
     const c = this.challenges.get(h);
@@ -133,7 +135,7 @@ describe("H02-C registration", () => {
     await fails(svc.beginRegistration("short"), "registration_failed");
     await fails(svc.beginRegistration(newEnrollmentToken().token), "registration_failed");
   });
-  it.each([
+  it.each<[Tamper, string]>([
     [{ origin: "https://evil.test" }, "wrong origin"],
     [{ rpId: "evil.test" }, "wrong RP ID"],
     [{ userVerified: false }, "no user verification"],
@@ -164,6 +166,18 @@ describe("H02-C registration", () => {
   });
 });
 
+describe("H02-D login creates a session", () => {
+  it("returns random session and CSRF tokens; the store only sees their SHA-256", async () => {
+    const { svc, auth, store } = await enrolled();
+    const r = await svc.finishLogin(auth.login(await svc.beginLogin()));
+    expect(r.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(r.session.csrfToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(r.session.token).not.toBe(r.session.csrfToken);
+    expect(store.sessions[store.sessions.length - 1]).toEqual({ sessionHash: sha256hex(r.session.token), csrfHash: sha256hex(r.session.csrfToken) });
+    expect(r.session.expiresAt.getTime() - Date.now()).toBeGreaterThan(11.9 * 3600e3);
+  });
+});
+
 describe("H02-C login", () => {
   it("options: usernameless (no allowCredentials), UV required", async () => {
     const { svc } = await enrolled();
@@ -172,7 +186,7 @@ describe("H02-C login", () => {
     expect(o.userVerification).toBe("required");
     expect(o.rpId).toBe(RP.rpId);
   });
-  it.each([
+  it.each<[Tamper, string]>([
     [{ origin: "https://evil.test" }, "wrong origin"],
     [{ rpId: "evil.test" }, "wrong RP ID"],
     [{ userVerified: false }, "no user verification"],

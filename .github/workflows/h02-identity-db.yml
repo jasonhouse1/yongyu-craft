@@ -89,3 +89,15 @@ jobs:
           cd ../..
           if grep -q "^FAIL" h02c.log; then echo "H02-C acceptance has failures"; exit 1; fi
           grep -E "^H02-C 驗收：[0-9]+/[0-9]+ 通過$" h02c.log
+
+      - name: H02-D sessions, logout, suspension on real PostgreSQL (svc login)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-d-acceptance.ts | tee ../../h02d.log
+          cd ../..
+          if grep -q "^FAIL" h02d.log; then echo "H02-D acceptance has failures"; exit 1; fi
+          grep -E "^H02-D 驗收：[0-9]+/[0-9]+ 通過$" h02d.log
