@@ -48,11 +48,12 @@ jobs:
           --health-retries 20
     # Exact test counts: a silently skipped or deleted check fails the run (D-F04 / CI gate)
     env:
-      EXPECT_B: "87"
+      EXPECT_B: "93"
       EXPECT_C: "53"
       EXPECT_D: "41"
       EXPECT_E: "39"
-      EXPECT_U: "55"
+      EXPECT_F: "45"
+      EXPECT_U: "60"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,14 +72,17 @@ jobs:
       - name: Install dependencies (frozen lockfile)
         run: pnpm install --frozen-lockfile --filter backend
 
-      - name: Import-graph guard (module not mounted in production; no forbidden imports)
+      - name: Import-graph guard (AST; module not mounted in production; no forbidden imports)
         run: node apps/backend/prisma/staff-identity/h02-import-guard.mjs
+
+      - name: SQL baseline (E-F07; accepted files h02-b..e unchanged)
+        run: node apps/backend/prisma/staff-identity/h02-sql-baseline.mjs
 
       - name: TypeScript strict check (staff-identity module + acceptance scripts)
         shell: bash
         run: |
           cd apps/backend
-          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts prisma/staff-identity/h02-e-acceptance.ts
+          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts prisma/staff-identity/h02-e-acceptance.ts prisma/staff-identity/h02-f-acceptance.ts
 
       - name: H02-B identity data model (independent logins per role)
         env:
@@ -133,3 +137,15 @@ jobs:
           cd ../..
           if grep -q "^FAIL" h02e.log; then echo "H02-E acceptance has failures"; exit 1; fi
           grep -Fx "H02-E 驗收：${EXPECT_E}/${EXPECT_E} 通過" h02e.log
+
+      - name: H02-F step-up ceremony, trusted intent, dual approval on real PostgreSQL + real HTTP + real WebAuthn (svc login)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-f-acceptance.ts | tee ../../h02f.log
+          cd ../..
+          if grep -q "^FAIL" h02f.log; then echo "H02-F acceptance has failures"; exit 1; fi
+          grep -Fx "H02-F 驗收：${EXPECT_F}/${EXPECT_F} 通過" h02f.log

@@ -58,7 +58,7 @@ export class PgIdentityPasskeyStore implements IdentityPasskeyStore {
     return finish(rows[0]);
   }
 
-  async burnChallenge(challengeHash: string, purpose: "register" | "login", reason: BurnReason): Promise<void> {
-    await this.db.query(`SELECT identity.passkey_challenge_burn($1, $2, $3)`, [challengeHash, purpose, reason]);
+  async burnChallenge(challengeHash: string, purpose: "register" | "login", bindingHash: string, reason: BurnReason): Promise<void> {
+    await this.db.query(`SELECT identity.passkey_challenge_burn($1, $2, $3, $4)`, [challengeHash, purpose, bindingHash, reason]);
   }
 }

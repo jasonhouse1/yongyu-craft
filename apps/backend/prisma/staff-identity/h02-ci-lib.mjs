@@ -11,7 +11,28 @@ const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../package.json"));
 const DB = "yy_h02ci";
 const PW = { yy_identity_svc: "h02ci-svc-throwaway", yy_app: "h02ci-app-throwaway" }; // exists only in the throwaway container
-export const INSTALL = ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql"];
+export const INSTALL = ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql"];
+
+let nSimIntent = 0;
+/**
+ * Owner-side simulated step-up grant: ONLY for the D/E isolation tests of the consumption path (GPT 3f00a42: this is
+ * never evidence that the H02-F issuing flow works; h02-f-acceptance.ts uses the real passkey ceremony over HTTP).
+ * Inserts a confirmed intent + grant bound to the session, action, target and params. ageMin > 5 → already expired.
+ */
+export async function simulatedGrant(owner, sessionHash, action, target, params = {}, ageMin = 0) {
+  const id = `int_sim${String(++nSimIntent).padStart(13, "0")}`;
+  const it = (await owner.query(
+    `INSERT INTO identity.op_intent(id, session_hash, actor, env, action, target, params, digest, created_at, expires_at, confirmed_at)
+     SELECT $1, s.id_hash, s.staff_id, identity.deployment_env(), $3, $4, jsonb_strip_nulls($5::jsonb),
+            identity.op_digest_v1(identity.deployment_env(), s.id_hash, s.staff_id, $3, $4, $5::jsonb, NULL, 1), t.at, t.at + interval '5 minutes', t.at
+       FROM identity.staff_session s, (SELECT (clock_timestamp() AT TIME ZONE 'UTC') - make_interval(mins => $6::int) AS at) t
+      WHERE s.id_hash = $2 RETURNING digest, created_at, expires_at`, [id, sessionHash, action, target, JSON.stringify(params), ageMin])).rows[0];
+  const g = await owner.query(
+    `INSERT INTO identity.step_up_grant(session_hash, op_digest, created_at, expires_at, intent_id, credential_id, challenge_hash)
+     SELECT $1, $2, $3, $4, $5, s.credential_id, encode(sha256(convert_to($5, 'UTF8')), 'hex') FROM identity.staff_session s WHERE s.id_hash = $1
+     RETURNING id`, [sessionHash, it.digest, it.created_at, it.expires_at, id]);
+  return String(g.rows[0].id);
+}
 
 export function harness(label) {
   const adminUrl = process.env.H02_DATABASE_URL;
@@ -84,6 +105,8 @@ export function harness(label) {
       await admin.query(`GRANT USAGE ON SCHEMA public TO yy_app`);
       try {
         await admin.query("SET ROLE yy_identity_owner");
+        // H02-F: the deployment environment is part of every operation digest (no cross-environment grants)
+        await admin.query(`SELECT set_config('identity.deployment_env', 'ci', false)`);
         for (const f of INSTALL) await admin.query(readFileSync(join(here, f), "utf8"));
         h.check(true, `${label}00 ${INSTALL.join(" + ")} 以 yy_identity_owner 安裝，安裝時自我檢查通過`);
       } catch (e) {

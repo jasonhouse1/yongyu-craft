@@ -7,12 +7,52 @@
 // - The acting staff member is derived from the session only; body/query fields such as actor, staffId, role or
 //   permission are never read as identity.
 // - Errors are generic; authentication failures never say whether an account exists.
+// H02-F additions:
+// - Sensitive operations: propose → H02 confirmation page (GET /step-up/intents/:id) → passkey ceremony → one grant id,
+//   which the sensitive route names in its body (grantId). Business back offices can only propose (F-17).
+// - E-F02: Cache-Control: no-store is the very first middleware (also on parser / origin errors).
+// - E-F04: CSRF token recovery after a reload: the login also sets a readable __Host- CSRF cookie (Secure, SameSite=Strict,
+//   Path=/). Same-origin script reads it and echoes it in X-YY-Staff-CSRF; the database still checks it against the
+//   session's own hash, so the cookie alone proves nothing (a cross-site page can neither read it nor set the header).
+// - E-F05: per-client rate limit and body-size cap (in-memory; a multi-instance deployment must swap in a shared store
+//   before the router is mounted).
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import type { StaffAccessService } from "./access.service";
+import { StepUpError, type StaffStepUpService } from "./step-up.service";
 import { PasskeyError, STAFF_PRELOGIN_COOKIE, STAFF_PRELOGIN_COOKIE_OPTIONS, type StaffPasskeyService } from "./passkey.service";
 import { STAFF_SESSION_COOKIE, STAFF_SESSION_COOKIE_OPTIONS, type StaffSessionService } from "./session.service";
 
 export const STAFF_CSRF_HEADER = "x-yy-staff-csrf";
+/** E-F04: readable by same-origin script only (no HttpOnly); never accepted without the header + database hash check */
+export const STAFF_CSRF_COOKIE = "__Host-yy_staff_csrf";
+export const STAFF_CSRF_COOKIE_OPTIONS = Object.freeze({ httpOnly: false, secure: true, sameSite: "strict" as const, path: "/" });
+
+export type RateLimits = { windowMs: number; max: number; authMax: number };
+export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({ windowMs: 60_000, max: 120, authMax: 20 });
+
+/** Fixed-window limiter keyed by client address; authentication ceremonies get the smaller budget */
+export function rateLimiter(limits: RateLimits) {
+  const hits = new Map<string, { n: number; until: number }>();
+  const AUTH = /^\/(login|register|step-up)\//;
+  return (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    if (hits.size > 10_000) for (const [k, v] of hits) if (v.until <= now) hits.delete(k);
+    const auth = AUTH.test(req.path);
+    const key = `${auth ? "a" : "g"}:${req.ip ?? "?"}`;
+    let e = hits.get(key);
+    if (!e || e.until <= now) {
+      e = { n: 0, until: now + limits.windowMs };
+      hits.set(key, e);
+    }
+    e.n += 1;
+    if (e.n > (auth ? limits.authMax : limits.max)) {
+      res.set("Retry-After", String(Math.ceil((e.until - now) / 1000)));
+      res.status(429).json({ error: "rate_limited" });
+      return;
+    }
+    next();
+  };
+}
 
 export function readCookie(req: Request, name: string): string | undefined {
   const raw = req.headers.cookie;
@@ -44,7 +84,13 @@ export function sameOriginGuard(origins: readonly string[]) {
   };
 }
 
-/** Route guard other modules can use for non-sensitive permissions; sets res.locals.staffId from the session */
+/**
+ * Route guard other modules can use for non-sensitive permissions; sets res.locals.staffId from the session.
+ * E-F03: this is a pre-check only. It is NOT an atomic authorization for a later business write in another module —
+ * the permission can be revoked between this check and that write. Modules whose writes need authorization and data
+ * change to be consistent must define their own contract (e.g. re-check inside their own transaction, or a step-up
+ * grant consumed by the database in the same transaction as the write). Sensitive permissions are always refused here.
+ */
 export function requireStaffPermission(access: StaffAccessService, permission: string) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -65,20 +111,28 @@ export function createStaffIdentityRouter(deps: {
   passkeys: StaffPasskeyService;
   sessions: StaffSessionService;
   access: StaffAccessService;
+  stepUp: StaffStepUpService;
   origins: readonly string[];
+  limits?: RateLimits;
 }): Router {
-  const { passkeys, sessions, access } = deps;
+  const { passkeys, sessions, access, stepUp } = deps;
   const r = express.Router();
-  r.use(express.json({ limit: "64kb" }));
-  r.use(sameOriginGuard(deps.origins));
   r.use((_req, res, next) => {
-    res.set("Cache-Control", "no-store");
+    res.set("Cache-Control", "no-store"); // E-F02: first, so parser/origin/limit errors are never cached either
     next();
   });
+  r.use(rateLimiter(deps.limits ?? DEFAULT_RATE_LIMITS));
+  r.use(sameOriginGuard(deps.origins));
+  r.use(express.json({ limit: "16kb" }));
   const session = (req: Request) => readCookie(req, STAFF_SESSION_COOKIE);
   const csrf = (req: Request) => req.get(STAFF_CSRF_HEADER);
+  const grant = (req: Request) => req.body?.grantId;
   const wrap = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => {
     fn(req, res).catch(next);
+  };
+  const clearSession = (res: Response) => {
+    res.clearCookie(STAFF_SESSION_COOKIE, STAFF_SESSION_COOKIE_OPTIONS);
+    res.clearCookie(STAFF_CSRF_COOKIE, STAFF_CSRF_COOKIE_OPTIONS);
   };
 
   // Registration with a one-time invite (the invite token travels in the body; it is not a session)
@@ -112,6 +166,7 @@ export function createStaffIdentityRouter(deps: {
     try {
       const out = await passkeys.finishLogin(req.body, prelogin);
       res.cookie(STAFF_SESSION_COOKIE, out.session.token, { ...STAFF_SESSION_COOKIE_OPTIONS, expires: out.session.expiresAt });
+      res.cookie(STAFF_CSRF_COOKIE, out.session.csrfToken, { ...STAFF_CSRF_COOKIE_OPTIONS, expires: out.session.expiresAt });
       res.json({ csrfToken: out.session.csrfToken, expiresAt: out.session.expiresAt.toISOString() });
     } catch (e) {
       if (e instanceof PasskeyError) {
@@ -133,18 +188,50 @@ export function createStaffIdentityRouter(deps: {
 
   r.post("/logout", wrap(async (req, res) => {
     const ok = await sessions.logout(session(req), csrf(req));
-    if (ok) res.clearCookie(STAFF_SESSION_COOKIE, STAFF_SESSION_COOKIE_OPTIONS);
+    if (ok) clearSession(res);
     res.status(ok ? 204 : 403).end();
   }));
 
   r.post("/logout-all", wrap(async (req, res) => {
     const n = await sessions.logoutAll(session(req), csrf(req));
-    if (n > 0) res.clearCookie(STAFF_SESSION_COOKIE, STAFF_SESSION_COOKIE_OPTIONS);
+    if (n > 0) clearSession(res);
     res.status(n > 0 ? 204 : 403).end();
   }));
 
+  // ── Step-up: propose (any back office) → trusted view → passkey ceremony → grant id ──
+  r.post("/step-up/intents", wrap(async (req, res) => {
+    const o = await stepUp.propose(session(req), csrf(req), req.body?.action, req.body?.target, req.body?.params);
+    if (o.ok) res.status(201).json({ intentId: o.intentId, expiresAt: o.expiresAt?.toISOString() });
+    else res.status(o.reason === "denied" ? 403 : 409).json({ error: o.reason ?? "denied" });
+  }));
+  r.get("/step-up/intents/:id", wrap(async (req, res) => {
+    const v = await stepUp.view(session(req), req.params.id);
+    if (!v) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    res.json({ ...v, expiresAt: v.expiresAt.toISOString() });
+  }));
+  r.post("/step-up/intents/:id/begin", wrap(async (req, res) => {
+    try {
+      res.json(await stepUp.begin(session(req), csrf(req), req.params.id));
+    } catch (e) {
+      if (!(e instanceof StepUpError)) throw e;
+      res.status(403).json({ error: e.code });
+    }
+  }));
+  r.post("/step-up/intents/:id/finish", wrap(async (req, res) => {
+    try {
+      const g = await stepUp.finish(session(req), csrf(req), req.params.id, req.body?.response);
+      res.json({ grantId: g.grantId, expiresAt: g.expiresAt.toISOString() });
+    } catch (e) {
+      if (!(e instanceof StepUpError)) throw e;
+      res.status(403).json({ error: e.code });
+    }
+  }));
+
   r.post("/credentials/:pk/revoke-own", wrap(async (req, res) => {
-    res.status((await sessions.revokeOwnCredential(session(req), csrf(req), req.params.pk)) ? 204 : 403).end();
+    res.status((await sessions.revokeOwnCredential(session(req), csrf(req), req.params.pk, grant(req))) ? 204 : 403).end();
   }));
 
   const reply = (res: Response, o: { ok: boolean; reason: string | null }, body: object = {}) => {
@@ -153,26 +240,46 @@ export function createStaffIdentityRouter(deps: {
   };
 
   r.post("/staff/:id/enrollment", wrap(async (req, res) => {
-    const o = await access.issueEnrollment(session(req), csrf(req), req.params.id);
+    const o = await access.issueEnrollment(session(req), csrf(req), req.params.id, grant(req));
     reply(res, o, { enrollmentToken: o.token, expiresAt: o.expiresAt?.toISOString() });
   }));
 
   r.post("/staff/:id/status", wrap(async (req, res) => {
-    reply(res, await access.setStatus(session(req), csrf(req), req.params.id, req.body?.status));
+    reply(res, await access.setStatus(session(req), csrf(req), req.params.id, req.body?.status, grant(req)));
   }));
 
   r.post("/staff/:id/sessions/revoke", wrap(async (req, res) => {
-    const o = await access.revokeSessions(session(req), csrf(req), req.params.id);
+    const o = await access.revokeSessions(session(req), csrf(req), req.params.id, grant(req));
     reply(res, o, { sessionsRevoked: o.revoked });
   }));
 
-  r.post("/credentials/:pk/revoke", wrap(async (req, res) => {
-    reply(res, await access.revokeCredential(session(req), csrf(req), req.params.pk));
+  r.post("/staff/:id/roles", wrap(async (req, res) => {
+    reply(res, await access.grantRole(session(req), csrf(req), req.params.id, req.body?.roleKey, grant(req)));
   }));
 
-  // Generic error: never leak details
-  r.use((_err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    res.status(500).json({ error: "unavailable" });
+  r.post("/credentials/:pk/revoke", wrap(async (req, res) => {
+    reply(res, await access.revokeCredential(session(req), csrf(req), req.params.pk, grant(req)));
+  }));
+
+  // ── Dual approval ──
+  r.post("/approvals", wrap(async (req, res) => {
+    const b = req.body ?? {};
+    const o = await access.requestApproval(session(req), csrf(req), b.kind, b.targetStaff, b.roleKey, b.reason, b.grantId);
+    reply(res, o, { requestId: o.requestId, expiresAt: o.expiresAt?.toISOString() });
+  }));
+  r.get("/approvals", wrap(async (req, res) => {
+    const list = await access.listApprovals(session(req));
+    res.json(list.map((a) => ({ ...a, requestedAt: a.requestedAt.toISOString(), expiresAt: a.expiresAt.toISOString() })));
+  }));
+  r.post("/approvals/:id/approve", wrap(async (req, res) => {
+    const o = await access.approve(session(req), csrf(req), req.params.id, grant(req));
+    reply(res, o, o.enrollmentToken ? { enrollmentToken: o.enrollmentToken, expiresAt: o.expiresAt?.toISOString() } : {});
+  }));
+
+  // Generic error: never leak details (body-parser errors included)
+  r.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status = typeof (err as { status?: unknown })?.status === "number" ? (err as { status: number }).status : 500;
+    res.status(status === 413 ? 413 : status === 400 ? 400 : 500).json({ error: status === 413 ? "too_large" : status === 400 ? "bad_request" : "unavailable" });
   });
   return r;
 }

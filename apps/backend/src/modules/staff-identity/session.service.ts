@@ -5,6 +5,7 @@
 // Every failure is reported as "no valid session"; callers do not learn whether it expired, was logged out, the staff member was suspended, or the credential revoked.
 import type pg from "pg";
 import { sha256hex } from "./passkey.service";
+import { parseGrantId } from "./step-up.service";
 
 /** Cookie: the __Host- prefix forces Secure, Path=/ and no Domain; the frontend cannot read it; strict same-site */
 export const STAFF_SESSION_COOKIE = "__Host-yy_staff_session";
@@ -23,7 +24,7 @@ export interface IdentitySessionStore {
   validate(sessionHash: string): Promise<ValidSession | null>;
   logout(sessionHash: string, csrfHash: string): Promise<boolean>;
   logoutAll(sessionHash: string, csrfHash: string): Promise<number>;
-  revokeOwnCredential(sessionHash: string, csrfHash: string, credentialPk: string): Promise<{ ok: boolean; reason: string | null }>;
+  revokeOwnCredential(sessionHash: string, csrfHash: string, credentialPk: string, grantId: string): Promise<{ ok: boolean; reason: string | null }>;
 }
 
 export class PgIdentitySessionStore implements IdentitySessionStore {
@@ -38,8 +39,8 @@ export class PgIdentitySessionStore implements IdentitySessionStore {
   async logoutAll(h: string, c: string) {
     return Number((await this.db.query(`SELECT identity.session_logout_all($1, $2) AS n`, [h, c])).rows[0]?.n ?? 0);
   }
-  async revokeOwnCredential(h: string, c: string, credentialPk: string) {
-    const r = (await this.db.query(`SELECT * FROM identity.session_revoke_own_credential($1, $2, $3)`, [h, c, credentialPk])).rows[0];
+  async revokeOwnCredential(h: string, c: string, credentialPk: string, grantId: string) {
+    const r = (await this.db.query(`SELECT * FROM identity.session_revoke_own_credential($1, $2, $3, $4)`, [h, c, credentialPk, grantId])).rows[0];
     return { ok: r?.ok === true, reason: r?.reason ?? null };
   }
 }
@@ -70,11 +71,12 @@ export class StaffSessionService {
     return h && c ? this.store.logoutAll(h, c) : 0;
   }
 
-  /** Revoke one of your own passkeys: needs CSRF and a step-up within 5 minutes (H02-F); cannot revoke your last one */
-  async revokeOwnCredential(token: unknown, csrfToken: unknown, credentialPk: unknown): Promise<boolean> {
+  /** Revoke one of your own passkeys: needs CSRF and a one-time step-up grant for exactly this passkey (F-16); never your last one */
+  async revokeOwnCredential(token: unknown, csrfToken: unknown, credentialPk: unknown, grantId: unknown): Promise<boolean> {
     const h = this.hash(token);
     const c = this.hash(csrfToken);
-    if (!h || !c || typeof credentialPk !== "string" || !/^crd_[A-Za-z0-9]{16,32}$/.test(credentialPk)) return false;
-    return (await this.store.revokeOwnCredential(h, c, credentialPk)).ok;
+    const g = parseGrantId(grantId);
+    if (!h || !c || !g || typeof credentialPk !== "string" || !/^crd_[A-Za-z0-9]{16,32}$/.test(credentialPk)) return false;
+    return (await this.store.revokeOwnCredential(h, c, credentialPk, g)).ok;
   }
 }

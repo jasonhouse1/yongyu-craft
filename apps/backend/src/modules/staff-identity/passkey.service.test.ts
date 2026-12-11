@@ -68,7 +68,7 @@ class MemStore implements IdentityPasskeyStore {
     this.sessions.push({ sessionHash: i.sessionHash, csrfHash: i.csrfHash });
     return { ok: true, staffId: c.staffId, credentialPk: "crd_mem", sessionExpiresAt: new Date(Date.now() + 12 * 3600e3) };
   }
-  async burnChallenge(h: string, _p: "register" | "login", reason: BurnReason) {
+  async burnChallenge(h: string, _p: "register" | "login", _b: string, reason: BurnReason) {
     const c = this.challenges.get(h);
     if (c) c.used = true;
     this.burns.push(reason);
@@ -269,7 +269,8 @@ describe("D-F04 identity mixing: only a staff session token is accepted", () => 
     const tok = "A".repeat(43);
     await expect(ss.logout(tok, undefined)).resolves.toBe(false);
     await expect(ss.logoutAll(tok, "bad")).resolves.toBe(0);
-    await expect(ss.revokeOwnCredential(tok, null, "crd_aaaaaaaaaaaaaaaa")).resolves.toBe(false);
+    await expect(ss.revokeOwnCredential(tok, null, "crd_aaaaaaaaaaaaaaaa", "7")).resolves.toBe(false);
+    await expect(ss.revokeOwnCredential(tok, "C".repeat(43), "crd_aaaaaaaaaaaaaaaa", undefined)).resolves.toBe(false);
     expect(calls).toEqual([]);
   });
   it("the database sees only hashes", async () => {

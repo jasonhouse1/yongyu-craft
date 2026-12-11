@@ -1,0 +1,44 @@
+{
+  "purpose": "E-F07: frozen SQL baselines. Files listed under frozen must not change; later stages change their objects only in a later file (DROP/CREATE or CREATE OR REPLACE). sha256 is over the file with line endings normalized to LF.",
+  "frozen": {
+    "h02-b.sql": {
+      "sha256": "0f8e00334295b38bbc3631049ff9e81f567f472a58ce9c3ea984541dc6a33027",
+      "accepted_at": "3f00a42",
+      "history": [
+        { "commit": "3cdad72", "change": "H02-B data model (accepted conditionally at 8b4e234, issue #56 comment 7601233122)" },
+        { "commit": "ba757c7", "change": "credential_id length via length() (PostgreSQL regex repeat limit 255)" },
+        { "commit": "28d73a8", "change": "H02-C: challenge purpose/binding columns" },
+        { "commit": "8a16c54", "change": "D-F03: login challenge binding NOT NULL (pre-login browser hash)" }
+      ]
+    },
+    "h02-c.sql": {
+      "sha256": "a27a21337a9842669668552bfcded7baaa6b60f6906988cf5592ade6ee044d76",
+      "accepted_at": "3f00a42",
+      "history": [
+        { "commit": "28d73a8", "change": "H02-C passkey registration/login/revocation" },
+        { "commit": "6be989a", "change": "H02-D: login creates the session in the same transaction" },
+        { "commit": "8a16c54", "change": "D-F01/F02/F03: lock order, txn_guard, lock_timeout, login binding" },
+        { "commit": "e3b6528", "change": "lock_timeout on passkey_login_credential" },
+        { "commit": "ddfd3a9", "change": "H02-E: lock-order comment, grant list" }
+      ]
+    },
+    "h02-d.sql": {
+      "sha256": "c3590f2964e91679184a503476a105f26c28e6bfb1315f84d08da7c885a18a35",
+      "accepted_at": "3f00a42",
+      "history": [
+        { "commit": "6be989a", "change": "H02-D sessions" },
+        { "commit": "8a16c54", "change": "D-F01..F03: session_lock order, CSRF, step-up requirement for revoke_own" }
+      ]
+    },
+    "h02-e.sql": {
+      "sha256": "a528065e3564daea726d9c9780942a35aa9631f4b8e7758ce480e7d45be3737b",
+      "accepted_at": "3f00a42",
+      "history": [
+        { "commit": "ddfd3a9", "change": "H02-E RBAC, CSRF, online administration, fail-closed step-up grants" }
+      ]
+    }
+  },
+  "candidate": {
+    "h02-f.sql": "H02-F (not yet accepted). Supersedes in place: op_digest, authorize, passkey_challenge_burn (E-F01), staff_enrollment_issue, staff_set_status, staff_sessions_revoke, credential_revoke_other, session_revoke_own_credential (F-16), step_up_grant_guard, staff_lock_pair."
+  }
+}

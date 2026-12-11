@@ -2,15 +2,17 @@
 //
 // 只在 CI 拋棄式 PostgreSQL 執行：H02_DATABASE_URL=… node --import tsx apps/backend/prisma/staff-identity/h02-e-acceptance.ts
 // 服務以 yy_identity_svc 自己的登入連線；HTTP 以 express 在 127.0.0.1 隨機埠起本模組路由（不是正式 server.ts），
-// 用 fetch 帶真實 Cookie／Origin／CSRF 標頭。step-up 授權單由擁有者直接寫入，只為模擬 H02-F（本步沒有任何入口能發）。
+// 用 fetch 帶真實 Cookie／Origin／CSRF 標頭。本檔驗的是 E 段「消耗」機制：授權單由擁有者以 simulatedGrant 直接寫入
+// （GPT 3f00a42：這只是 E 段消耗機制的隔離測試，不是 F 段簽發流程的證據；F 段簽發由 h02-f-acceptance.ts 走真 passkey 儀式）。
 import express from "express";
 import type { AddressInfo } from "node:net";
-import { harness } from "./h02-ci-lib.mjs";
+import { harness, simulatedGrant } from "./h02-ci-lib.mjs";
 import { PgIdentityPasskeyStore } from "../../src/modules/staff-identity/pg-store";
 import { StaffPasskeyService, newEnrollmentToken, sha256hex } from "../../src/modules/staff-identity/passkey.service";
 import { PgIdentitySessionStore, StaffSessionService } from "../../src/modules/staff-identity/session.service";
 import { PgIdentityAccessStore, StaffAccessService } from "../../src/modules/staff-identity/access.service";
 import { createStaffIdentityRouter } from "../../src/modules/staff-identity/staff-identity.router";
+import { PgIdentityStepUpStore, StaffStepUpService } from "../../src/modules/staff-identity/step-up.service";
 import { SoftAuthenticator } from "../../src/modules/staff-identity/testing/soft-authenticator";
 
 const h = harness("H02-E");
@@ -26,7 +28,8 @@ const accessStore = new PgIdentityAccessStore(svcPool);
 const access = new StaffAccessService(accessStore);
 
 const app = express();
-app.use("/staff-auth", createStaffIdentityRouter({ passkeys, sessions, access, origins: CFG.origins }));
+const stepUpSvc = new StaffStepUpService(CFG, new PgIdentityStepUpStore(svcPool));
+app.use("/staff-auth", createStaffIdentityRouter({ passkeys, sessions, access, stepUp: stepUpSvc, origins: CFG.origins, limits: { windowMs: 60_000, max: 100_000, authMax: 100_000 } }));
 const server = app.listen(0, "127.0.0.1");
 await new Promise((x) => server.once("listening", x));
 const BASE = `http://127.0.0.1:${(server.address() as AddressInfo).port}/staff-auth`;
@@ -39,6 +42,8 @@ class Browser {
   cookies = new Map<string, string>();
   raw: string[] = [];
   csrf = "";
+  /** step-up grant id attached to POST bodies until a request succeeds (200) or is decided (409) */
+  grant = "";
   get session() { return this.cookies.get("__Host-yy_staff_session") ?? ""; }
   async req(method: string, path: string, o: { body?: unknown; headers?: Record<string, string>; origin?: string | null; csrf?: string | null } = {}) {
     const headers: Record<string, string> = { "content-type": "application/json", "sec-fetch-site": "same-origin", ...o.headers };
@@ -46,7 +51,9 @@ class Browser {
     const csrf = o.csrf === undefined ? this.csrf : o.csrf;
     if (csrf) headers["x-yy-staff-csrf"] = csrf;
     if (this.cookies.size) headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
-    const res = await fetch(BASE + path, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+    const body = method === "POST" && this.grant ? { ...((o.body as object) ?? {}), grantId: this.grant } : o.body;
+    const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (this.grant && (res.status === 200 || res.status === 409)) this.grant = "";
     for (const sc of res.headers.getSetCookie()) {
       this.raw.push(sc);
       const [kv, ...attrs] = sc.split(";");
@@ -88,11 +95,11 @@ const registerViaHttp = async (token: string, a: SoftAuthenticator) => {
 const grantRole = async (staff: string, role: string, by: string, approver?: string) =>
   owner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
     [`grt_${String(++nGrt).padStart(16, "0")}`, staff, role, by, approver ?? null]).then((r: { rows: { id: string }[] }) => r.rows[0].id);
-/** 模擬 H02-F 發出的 step-up 授權單（綁 session＋操作摘要）；ageMin>5 產生已過期者 */
-const stepUp = async (b: Browser, action: string, target: string, ageMin = 0) =>
-  owner.query(`INSERT INTO identity.step_up_grant(session_hash, op_digest, created_at, expires_at)
-               VALUES ($1, identity.op_digest($2,$3), (clock_timestamp() AT TIME ZONE 'UTC') - make_interval(mins => $4),
-                       (clock_timestamp() AT TIME ZONE 'UTC') - make_interval(mins => $4) + interval '5 minutes')`, [sha256hex(b.session), action, target, ageMin]);
+/** 擁有者模擬的授權單（綁 session＋動作＋目標＋參數），附到該瀏覽器下一個 POST；ageMin>5 產生已過期者 */
+const stepUp = async (b: Browser, action: string, target: string, ageMin = 0) => {
+  b.grant = await simulatedGrant(owner, sha256hex(b.session), action, target, {}, ageMin);
+  return b.grant;
+};
 const status = async (id: string) => (await owner.query(`SELECT status FROM identity.staff WHERE id=$1`, [id])).rows[0].status;
 const lastAudit = async (action: string) =>
   (await owner.query(`SELECT actor, target, outcome, detail FROM identity.audit WHERE action=$1 ORDER BY id DESC LIMIT 1`, [action])).rows[0];
@@ -234,7 +241,7 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
   await stepUp(br[A], "identity.staff.suspended", T1, 6); // 已過期
   const expired = await br[A].req("POST", `/staff/${T1}/status`, { body: { status: "suspended" } });
   const otherSess = await new Browser().login(auth[A]);
-  await stepUp(otherSess, "identity.staff.suspended", T1); // 綁同一人另一個 session
+  br[A].grant = await stepUp(otherSess, "identity.staff.suspended", T1); // 綁同一人另一個 session
   const otherSession = await br[A].req("POST", `/staff/${T1}/status`, { body: { status: "suspended" } });
   check([none, wrongTarget, wrongAction, expired, otherSession].every((r) => r.status === 403) && (await status(T1)) === "active",
     "H02-E-12 無授權單、授權單綁別的目標／別的動作／已過期／別的 session → 一律拒絕", [none, wrongTarget, wrongAction, expired, otherSession].map((r) => r.status).join(","));
@@ -300,11 +307,12 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
 
   // 反方向：敏感寫入交易已通過權限檢查並持鎖 → 撤銷該管理者角色的交易必須等待
   const gA2 = (await owner.query(`SELECT id FROM identity.staff_role WHERE staff_id=$1 AND role_key='identity_admin' AND revoked_at IS NULL`, [A2])).rows[0].id;
-  await stepUp(br[A2], "identity.session.revoke", T3);
+  const gw = await stepUp(br[A2], "identity.session.revoke", T3);
+  br[A2].grant = "";
   const sv2 = await lane(h.urlAs("yy_identity_svc"));
   const own2 = await lane(h.adminUrl, "yy_identity_owner");
   await sv2.c.query("BEGIN");
-  const w = await new StaffAccessService(new PgIdentityAccessStore(sv2.c)).revokeSessions(br[A2].session, br[A2].csrf, T3);
+  const w = await new StaffAccessService(new PgIdentityAccessStore(sv2.c)).revokeSessions(br[A2].session, br[A2].csrf, T3, gw);
   const rv = errOf(own2.c.query(`UPDATE identity.staff_role SET revoked_at = now() AT TIME ZONE 'UTC', revoked_by = $2 WHERE id=$1`, [gA2, `user:${A}`]));
   const blocked2 = await waitLocked(own2.pid);
   await sv2.c.query("COMMIT");
@@ -324,8 +332,6 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
   br[T3] = await new Browser().login(auth[T3]);
   await stepUp(br[A], "identity.staff.suspended", A3);
   await stepUp(br[A3], "identity.staff.suspended", A);
-  await stepUp(br[A], "identity.session.revoke", T3);
-  await stepUp(br[A3], "identity.session.revoke", T3);
   const res = await Promise.all([
     br[A].req("POST", `/staff/${A3}/status`, { body: { status: "suspended" } }),
     br[A3].req("POST", `/staff/${A}/status`, { body: { status: "suspended" } }),
@@ -343,7 +349,7 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
   const tables = (await admin.query(`SELECT relname FROM pg_class WHERE relnamespace='identity'::regnamespace AND relkind='r' ORDER BY 1`)).rows.map((r: { relname: string }) => r.relname);
   const tr: [string, string][] = [];
   for (const t of tables) tr.push([t, codeOf(await errOf(owner.query(`TRUNCATE identity.${t} CASCADE`)))]);
-  check(tables.length === 12 && tr.every(([, c]) => c.startsWith("42501")), "H02-E-10 全部 12 張身分表擁有者也不能 TRUNCATE（B-F06）", JSON.stringify(tr));
+  check(tables.length === 15 && tr.every(([, c]) => c.startsWith("42501")), "H02-E-10 全部 15 張身分表擁有者也不能 TRUNCATE（B-F06）", JSON.stringify(tr));
   const e1 = await errOf(owner.query(`INSERT INTO identity.role_permission(role_key, permission_key) VALUES ('admin','content.hero.publish')`));
   const e2 = await errOf(owner.query(`UPDATE identity.permission SET sensitive=false WHERE key='identity.staff.manage'`));
   const e3 = await errOf(svcRaw.query(`TRUNCATE identity.role_permission`));
@@ -357,8 +363,9 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
   const exposed = fns.filter((f: any) => f.svc).map((f: any) => f.proname).sort();
   const EXPECT = ["credential_revoke_other", "passkey_challenge_burn", "passkey_login_begin", "passkey_login_credential", "passkey_login_finish",
     "passkey_registration_begin", "passkey_registration_finish", "rbac_authorize", "session_logout", "session_logout_all", "session_revoke_own_credential",
-    "session_validate", "staff_enrollment_issue", "staff_sessions_revoke", "staff_set_status", "staff_whoami"];
-  check(JSON.stringify(exposed) === JSON.stringify(EXPECT), "H02-E-11 服務帳號可執行的函式恰為 16 個（passkey 6＋session 4＋RBAC/管理 6）", exposed.join(","));
+    "session_validate", "staff_enrollment_issue", "staff_sessions_revoke", "staff_set_status", "staff_whoami",
+    "approval_request_approve", "approval_request_create", "approval_request_list", "staff_role_grant", "step_up_abort", "step_up_begin", "step_up_finish", "step_up_intent_view", "step_up_propose"].sort();
+  check(JSON.stringify(exposed) === JSON.stringify(EXPECT), "H02-E-11 服務帳號可執行的函式恰為 25 個（passkey 6＋session 4＋RBAC/管理 6＋step-up／雙人核准 9）", exposed.join(","));
   const secdef = fns.filter((f: any) => f.prosecdef);
   check(secdef.every((f: any) => f.owner === "yy_identity_owner" && (f.svc || f.proname === "credential_revoke")) && fns.every((f: any) => !f.app && !f.pub)
     && secdef.filter((f: any) => f.proname !== "credential_revoke").every((f: any) => f.cfg.includes("lock_timeout=3s")),

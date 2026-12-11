@@ -56,7 +56,8 @@ export interface IdentityPasskeyStore {
     sessionHash: string;
     csrfHash: string;
   }): Promise<FinishResult>;
-  burnChallenge(challengeHash: string, purpose: "register" | "login", reason: BurnReason): Promise<void>;
+  /** E-F01: a failure burn names the flow binding (invite hash / pre-login browser hash); other flows cannot burn the challenge */
+  burnChallenge(challengeHash: string, purpose: "register" | "login", bindingHash: string, reason: BurnReason): Promise<void>;
 }
 
 /** D-F03 pre-login browser cookie: short-lived, set at login begin, cleared after finish */
@@ -146,7 +147,7 @@ export class StaffPasskeyService {
       if (!v.verified || !v.registrationInfo.userVerified) throw new Error("not verified");
       info = v.registrationInfo;
     } catch {
-      await this.store.burnChallenge(challengeHash, "register", "verification_failed");
+      await this.store.burnChallenge(challengeHash, "register", sha256hex(enrollmentToken), "verification_failed");
       throw new PasskeyError("registration_failed");
     }
     const alg = decodeCredentialPublicKey(info.credential.publicKey).get(3 as never) as unknown;
@@ -192,7 +193,7 @@ export class StaffPasskeyService {
     const challengeHash = sha256hex(challenge);
     const cred = await this.store.loginCredential(response.id);
     if (!cred) {
-      await this.store.burnChallenge(challengeHash, "login", "credential_unknown");
+      await this.store.burnChallenge(challengeHash, "login", sha256hex(preloginToken), "credential_unknown");
       throw new PasskeyError("authentication_failed");
     }
     let info;
@@ -209,7 +210,7 @@ export class StaffPasskeyService {
       info = v.authenticationInfo;
     } catch (e) {
       const counter = e instanceof Error && /counter/i.test(e.message);
-      await this.store.burnChallenge(challengeHash, "login", counter ? "counter_regression" : "verification_failed");
+      await this.store.burnChallenge(challengeHash, "login", sha256hex(preloginToken), counter ? "counter_regression" : "verification_failed");
       throw new PasskeyError("authentication_failed");
     }
     const uh = response.response.userHandle;

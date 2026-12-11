@@ -4,7 +4,7 @@
 // 服務以 yy_identity_svc 自己的登入連線；時間倒退只在管理連線以 session_replication_role=replica 模擬（拋棄式資料庫）。
 // D-F04：競態測試以多條連線＋明確同步點（pg_stat_activity 確認對方正在等列鎖）交錯兩筆交易，不靠固定延遲。
 import { randomBytes } from "node:crypto";
-import { harness } from "./h02-ci-lib.mjs";
+import { harness, simulatedGrant } from "./h02-ci-lib.mjs";
 import { PgIdentityPasskeyStore } from "../../src/modules/staff-identity/pg-store";
 import { PasskeyError, StaffPasskeyService, newEnrollmentToken, sha256hex } from "../../src/modules/staff-identity/passkey.service";
 import { PgIdentitySessionStore, StaffSessionService } from "../../src/modules/staff-identity/session.service";
@@ -44,12 +44,8 @@ const waitLocked = async (pid: number) => {
   return false;
 };
 const BAD = new Set(["40P01", "55P03", "57014"]); // deadlock、lock_timeout、statement_timeout
-const stepUp = async (token: string) => {
-  await admin.query("BEGIN");
-  await admin.query("SET LOCAL session_replication_role = replica");
-  await admin.query(`UPDATE identity.staff_session SET step_up_at = now() AT TIME ZONE 'UTC' WHERE id_hash=$1`, [sha256hex(token)]);
-  await admin.query("COMMIT");
-};
+/** H02-F: revoking your own passkey needs a one-time grant for exactly that passkey (owner-simulated here; real ceremony in F) */
+const stepUp = (token: string, pk: string) => simulatedGrant(owner, sha256hex(token), "passkey.revoke_own", pk);
 
 const S = (c: string) => `stf_${c.repeat(16)}`;
 const [P, Q, R] = ["p", "q", "r"].map(S);
@@ -203,7 +199,7 @@ let crdP = "", crdP2 = "", crdQ = "";
   const H = (t: string) => sha256hex(t);
   const csrfBad = [await sessStore.logout(H(r.session.token), H("wrong-csrf")), await sessStore.logout(H(r.session.token), H(other.session.csrfToken)),
     await sessions.logout(r.session.token, undefined), (await sessStore.logoutAll(H(r.session.token), H(other.session.csrfToken))) !== 0,
-    (await sessStore.revokeOwnCredential(H(r.session.token), H(other.session.csrfToken), crdP2)).ok];
+    (await sessStore.revokeOwnCredential(H(r.session.token), H(other.session.csrfToken), crdP2, await stepUp(r.session.token, crdP2))).ok];
   const csrfAud = (await owner.query(`SELECT count(*)::int n FROM identity.audit WHERE detail->>'reason'='csrf_invalid'`)).rows[0].n;
   check(csrfBad.every((x) => x === false) && (await sessions.validate(r.session.token)) !== null && csrfAud >= 4,
     "H02-D20 登出、全部登出、撤銷 passkey 缺少／錯誤／拿別的 session 的 CSRF → 拒絕並稽核，session 不受影響", JSON.stringify({ csrfBad, csrfAud }));
@@ -272,18 +268,18 @@ let crdP = "", crdP2 = "", crdQ = "";
 {
   const viaP2 = await login(ap2);
   const viaP = await login(ap);
-  const noStep = await sessStore.revokeOwnCredential(sha256hex(viaP2.session.token), sha256hex(viaP2.session.csrfToken), crdP);
-  check(!noStep.ok && noStep.reason === "step_up_required"
+  const noStep = await sessStore.revokeOwnCredential(sha256hex(viaP2.session.token), sha256hex(viaP2.session.csrfToken), crdP, null as unknown as string);
+  const wrongPk = await sessStore.revokeOwnCredential(sha256hex(viaP2.session.token), sha256hex(viaP2.session.csrfToken), crdP, await stepUp(viaP2.session.token, crdP2));
+  check(!noStep.ok && noStep.reason === "step_up_required" && !wrongPk.ok && wrongPk.reason === "step_up_mismatch"
     && (await owner.query(`SELECT revoked_at FROM identity.staff_credential WHERE id=$1`, [crdP])).rows[0].revoked_at === null,
-    "H02-D21 撤銷 passkey 未完成 step-up → 拒絕（H02-F 前 fail-closed）", JSON.stringify(noStep));
-  await stepUp(viaP2.session.token);
-  check((await sessions.revokeOwnCredential(viaP2.session.token, viaP2.session.csrfToken, crdQ)) === false
+    "H02-D21 撤銷 passkey 沒有授權單，或授權單綁別的 passkey → 拒絕（F-16 單次授權單）", JSON.stringify({ noStep, wrongPk }));
+  check((await sessions.revokeOwnCredential(viaP2.session.token, viaP2.session.csrfToken, crdQ, await stepUp(viaP2.session.token, crdQ))) === false
     && (await owner.query(`SELECT revoked_at FROM identity.staff_credential WHERE id=$1`, [crdQ])).rows[0].revoked_at === null,
     "H02-D12 不能撤銷他人的 passkey");
-  check((await sessions.revokeOwnCredential(viaP2.session.token, viaP2.session.csrfToken, crdP)) === true
+  check((await sessions.revokeOwnCredential(viaP2.session.token, viaP2.session.csrfToken, crdP, await stepUp(viaP2.session.token, crdP))) === true
     && (await sessions.validate(viaP.session.token)) === null && (await sessions.validate(viaP2.session.token)) !== null,
     "H02-D12 撤銷自己的另一把 passkey：以它建立的 session 同時失效，目前 session 保留");
-  check((await sessions.revokeOwnCredential(viaP2.session.token, viaP2.session.csrfToken, crdP2)) === false
+  check((await sessions.revokeOwnCredential(viaP2.session.token, viaP2.session.csrfToken, crdP2, await stepUp(viaP2.session.token, crdP2))) === false
     && (await owner.query(`SELECT revoked_at FROM identity.staff_credential WHERE id=$1`, [crdP2])).rows[0].revoked_at === null,
     "H02-D13 不能撤銷自己最後一把 passkey（避免自鎖）");
   const e = await errOf(login(ap));
@@ -327,10 +323,10 @@ let crdP = "", crdP2 = "", crdQ = "";
   }
   // ③ 兩個裝置同時互相撤銷對方的 passkey（交叉）
   const d1 = await login(at[0]), d2 = await login(at[1]);
-  await stepUp(d1.session.token);
-  await stepUp(d2.session.token);
-  const [x1, x2] = await run([sessions.revokeOwnCredential(d1.session.token, d1.session.csrfToken, crdT[1]),
-    sessions.revokeOwnCredential(d2.session.token, d2.session.csrfToken, crdT[0]),
+  const g1 = await stepUp(d1.session.token, crdT[1]);
+  const g2 = await stepUp(d2.session.token, crdT[0]);
+  const [x1, x2] = await run([sessions.revokeOwnCredential(d1.session.token, d1.session.csrfToken, crdT[1], g1),
+    sessions.revokeOwnCredential(d2.session.token, d2.session.csrfToken, crdT[0], g2),
     sessions.validate(d1.session.token), sessions.validate(d2.session.token)]) as boolean[];
   const leftT = (await owner.query(`SELECT count(*)::int n FROM identity.staff_credential WHERE staff_id=$1 AND revoked_at IS NULL`, [T])).rows[0].n;
   // ④ 驗證 × 離線撤銷憑證 × 登入

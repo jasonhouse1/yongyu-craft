@@ -181,7 +181,7 @@ let crdX = "";
   check(!r3.ok && r3.reason === "user_handle_mismatch", "H02-C25 資料庫層：user handle 不屬於該憑證的員工 → 拒絕", JSON.stringify(r3));
   const r4 = await store.loginFinish({ challengeHash: sha256hex("never-issued"), bindingHash: BIND, credentialId: ax.id, newCount: 999, userVerified: true, userHandle: ax.userHandle, ...sess() });
   check(!r4.ok && r4.reason === "challenge_invalid", "H02-C25 資料庫層：未發出的挑戰 → 拒絕", JSON.stringify(r4));
-  const e5 = await errOf(svcRaw.query(`SELECT identity.passkey_challenge_burn($1,'login','anything')`, [sha256hex("x")]));
+  const e5 = await errOf(svcRaw.query(`SELECT identity.passkey_challenge_burn($1,'login',$1,'anything')`, [sha256hex("x")]));
   check(e5?.code === "22023", "H02-C26 burn 只接受固定原因（稽核欄位不可被任意寫入）", codeOf(e5));
 
   // D-F03：登入挑戰綁定預登入瀏覽器；另一個瀏覽器（不同預登入 token）無法完成
@@ -274,8 +274,9 @@ let crdX = "";
   const exposed = fns.filter((f: any) => f.svc).map((f: any) => f.proname).sort();
   check(JSON.stringify(exposed) === JSON.stringify(["passkey_challenge_burn", "passkey_login_begin", "passkey_login_credential", "passkey_login_finish",
     "passkey_registration_begin", "passkey_registration_finish", "session_logout", "session_logout_all", "session_revoke_own_credential", "session_validate"]
-    .concat(["credential_revoke_other", "rbac_authorize", "staff_enrollment_issue", "staff_sessions_revoke", "staff_set_status", "staff_whoami"]).sort()),
-    "H02-C50 服務帳號只能執行 6 個 passkey 函式＋4 個 session 函式（H02-D）＋6 個 RBAC／管理函式（H02-E）", exposed.join(","));
+    .concat(["credential_revoke_other", "rbac_authorize", "staff_enrollment_issue", "staff_sessions_revoke", "staff_set_status", "staff_whoami"])
+    .concat(["approval_request_approve", "approval_request_create", "approval_request_list", "staff_role_grant", "step_up_abort", "step_up_begin", "step_up_finish", "step_up_intent_view", "step_up_propose"]).sort()),
+    "H02-C50 服務帳號只能執行 6 個 passkey 函式＋4 個 session 函式（H02-D）＋6 個 RBAC／管理函式（H02-E）＋9 個 step-up／雙人核准函式（H02-F）", exposed.join(","));
   const bad = fns.filter((f: any) => !(f.proconfig ?? []).some((c: string) => c.startsWith("search_path=") && c.trim().endsWith("pg_temp")));
   check(bad.length === 0, "H02-C50 所有函式固定 search_path 且 pg_temp 最後", bad.map((f: any) => f.proname).join(","));
 }
