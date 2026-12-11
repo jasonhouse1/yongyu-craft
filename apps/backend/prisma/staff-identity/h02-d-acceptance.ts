@@ -180,7 +180,8 @@ let crdP = "", crdP2 = "", crdQ = "";
   const r4 = await login(ap);
   await admin.query("BEGIN");
   await admin.query("SET LOCAL session_replication_role = replica");
-  await admin.query(`UPDATE identity.staff_session SET last_seen_at = (now() AT TIME ZONE 'UTC') - interval '30 minutes' + interval '1200 milliseconds' WHERE id_hash=$1`, [sha256hex(r4.session.token)]);
+  await admin.query(`UPDATE identity.staff_session SET created_at = created_at - interval '31 minutes', absolute_expires_at = absolute_expires_at - interval '31 minutes',
+                       last_seen_at = (now() AT TIME ZONE 'UTC') - interval '30 minutes' + interval '1200 milliseconds' WHERE id_hash=$1`, [sha256hex(r4.session.token)]);
   await admin.query("COMMIT");
   const hold = await ownerLane();
   const lane = await svcLane();
