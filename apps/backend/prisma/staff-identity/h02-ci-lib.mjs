@@ -76,6 +76,8 @@ export function harness(label) {
         await admin.query(`ALTER ROLE ${r} SET TimeZone = 'UTC'`);
       }
       await admin.query(`ALTER ROLE yy_identity_svc SET default_transaction_isolation = 'read committed'`);
+      // D-F02: the identity functions refuse to run without a bounded statement_timeout (deployment config does the same)
+      await admin.query(`ALTER ROLE yy_identity_svc SET statement_timeout = '5s'`);
       await admin.query(`DROP SCHEMA IF EXISTS identity CASCADE`);
       await admin.query(`CREATE SCHEMA identity AUTHORIZATION yy_identity_owner`);
       await admin.query(`REVOKE ALL ON SCHEMA identity FROM PUBLIC`);

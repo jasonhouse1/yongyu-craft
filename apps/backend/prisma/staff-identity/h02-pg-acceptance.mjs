@@ -163,12 +163,12 @@ const grant = (c, staff, role, by, approvedBy = null) =>
 
   const e13 = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,staff_id,binding,expires_at) VALUES ($1,'register',$2,$3,(now() AT TIME ZONE 'UTC') + interval '10 minutes')`, [h(7), D, h(70)]));
   check(e13?.code === "23514", "H02-B43 挑戰時效不可超過 5 分鐘", codeOf(e13));
-  const e14 = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,expires_at) VALUES ($1,'step_up',(now() AT TIME ZONE 'UTC') + interval '1 minute')`, [h(8)]));
+  const e14 = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,binding,expires_at) VALUES ($1,'step_up',$2,(now() AT TIME ZONE 'UTC') + interval '1 minute')`, [h(8), h(80)]));
   check(e14?.code === "23514", "H02-B43 step-up／註冊挑戰必須綁定員工", codeOf(e14));
   const e14b = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,staff_id,expires_at) VALUES ($1,'step_up',$2,(now() AT TIME ZONE 'UTC') + interval '1 minute')`, [h(81), D]));
-  check(e14b?.code === "23514", "H02-B43 step-up／註冊挑戰必須綁定用途摘要（B-F01）", codeOf(e14b));
-  const e14c = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,binding,expires_at) VALUES ($1,'login',$2,(now() AT TIME ZONE 'UTC') + interval '1 minute')`, [h(82), h(83)]));
-  check(e14c?.code === "23514", "H02-B43 登入挑戰不帶綁定", codeOf(e14c));
+  check(e14b?.code === "23502", "H02-B43 step-up／註冊挑戰必須綁定用途摘要（B-F01）", codeOf(e14b));
+  const e14c = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,expires_at) VALUES ($1,'login',(now() AT TIME ZONE 'UTC') + interval '1 minute')`, [h(82)]));
+  check(e14c?.code === "23502", "H02-B43 登入挑戰也必須綁定預登入瀏覽器（D-F03）", codeOf(e14c));
 
   const hd = (await owner.query(`SELECT id, webauthn_handle FROM identity.staff ORDER BY id`)).rows;
   check(hd.every((r) => r.webauthn_handle.length === 32) && new Set(hd.map((r) => r.webauthn_handle.toString("hex"))).size === hd.length

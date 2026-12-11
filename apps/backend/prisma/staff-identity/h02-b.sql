@@ -66,11 +66,11 @@ CREATE TABLE identity.webauthn_challenge (
     created_at     TIMESTAMP(3) NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     expires_at     TIMESTAMP(3) NOT NULL,
     consumed_at    TIMESTAMP(3),
-    -- 用途綁定（B-F01）：register＝註冊授權（邀請）雜湊；step_up＝操作意圖摘要；login 不綁
-    binding        TEXT CHECK (binding IS NULL OR binding ~ '^[0-9a-f]{64}$'),
+    -- 用途綁定（B-F01／D-F03）：register＝註冊授權（邀請）雜湊；step_up＝操作意圖摘要；
+    -- login＝預登入瀏覽器識別碼雜湊（登入 CSRF／登入交易綁定：別的瀏覽器拿不到這個挑戰）
+    binding        TEXT NOT NULL CHECK (binding ~ '^[0-9a-f]{64}$'),
     CHECK (expires_at > created_at AND expires_at <= created_at + interval '5 minutes'),
-    CHECK (purpose = 'login' OR staff_id IS NOT NULL),
-    CHECK ((purpose = 'login') = (binding IS NULL))
+    CHECK (purpose = 'login' OR staff_id IS NOT NULL)
 );
 
 -- ═══════════════════════════ 3. 工作階段（H02-D 使用）══════════════════════════

@@ -44,10 +44,11 @@ export interface IdentityPasskeyStore {
     userVerified: boolean;
     label: string | null;
   }): Promise<FinishResult>;
-  loginBegin(challengeHash: string): Promise<boolean>;
+  loginBegin(challengeHash: string, bindingHash: string): Promise<boolean>;
   loginCredential(credentialId: string): Promise<StoredCredential | null>;
   loginFinish(input: {
     challengeHash: string;
+    bindingHash: string;
     credentialId: string;
     newCount: number;
     userVerified: boolean;
@@ -57,6 +58,17 @@ export interface IdentityPasskeyStore {
   }): Promise<FinishResult>;
   burnChallenge(challengeHash: string, purpose: "register" | "login", reason: BurnReason): Promise<void>;
 }
+
+/** D-F03 pre-login browser cookie: short-lived, set at login begin, cleared after finish */
+export const STAFF_PRELOGIN_COOKIE = "__Host-yy_staff_prelogin";
+export const STAFF_PRELOGIN_COOKIE_OPTIONS = Object.freeze({
+  httpOnly: true,
+  secure: true,
+  sameSite: "strict" as const,
+  path: "/",
+  maxAge: CHALLENGE_TTL_MS,
+});
+const PRELOGIN_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 export class PasskeyError extends Error {
   constructor(readonly code: "registration_failed" | "authentication_failed" | "unavailable") {
@@ -153,21 +165,28 @@ export class StaffPasskeyService {
     return { staffId: r.staffId, credentialPk: r.credentialPk };
   }
 
-  /** Login begin: usernameless (discoverable credential); no account is specified */
-  async beginLogin(): Promise<PublicKeyCredentialRequestOptionsJSON> {
+  /**
+   * Login begin: usernameless (discoverable credential); no account is specified.
+   * D-F03: also returns a fresh pre-login browser token. The HTTP layer puts it in the PRELOGIN cookie; the
+   * challenge is bound to its hash, and finishLogin needs the same token (login CSRF / cross-browser completion).
+   */
+  async beginLogin(): Promise<{ options: PublicKeyCredentialRequestOptionsJSON; preloginToken: string }> {
     const challenge = isoBase64URL.fromBuffer(randomBytes(32));
-    if (!(await this.store.loginBegin(sha256hex(challenge)))) throw new PasskeyError("unavailable");
-    return generateAuthenticationOptions({
+    const preloginToken = isoBase64URL.fromBuffer(randomBytes(32));
+    if (!(await this.store.loginBegin(sha256hex(challenge), sha256hex(preloginToken)))) throw new PasskeyError("unavailable");
+    const options = await generateAuthenticationOptions({
       rpID: this.cfg.rpId,
       challenge: isoBase64URL.toBuffer(challenge),
       allowCredentials: [],
       userVerification: "required",
       timeout: CHALLENGE_TTL_MS,
     });
+    return { options, preloginToken };
   }
 
   /** Login finish: returns the verified staff member and credential, and creates the session in the same database transaction (H02-D) */
-  async finishLogin(response: AuthenticationResponseJSON): Promise<{ staffId: string; credentialPk: string; session: StaffSessionGrant }> {
+  async finishLogin(response: AuthenticationResponseJSON, preloginToken: unknown): Promise<{ staffId: string; credentialPk: string; session: StaffSessionGrant }> {
+    if (typeof preloginToken !== "string" || !PRELOGIN_TOKEN.test(preloginToken)) throw new PasskeyError("authentication_failed");
     const challenge = challengeOf(response?.response?.clientDataJSON, "webauthn.get");
     if (!challenge || typeof response.id !== "string" || !B64URL.test(response.id)) throw new PasskeyError("authentication_failed");
     const challengeHash = sha256hex(challenge);
@@ -200,6 +219,7 @@ export class StaffPasskeyService {
       sessionHash: sha256hex(token),
       csrfHash: sha256hex(csrfToken),
       challengeHash,
+      bindingHash: sha256hex(preloginToken),
       credentialId: response.id,
       newCount: info.newCounter,
       userVerified: info.userVerified,

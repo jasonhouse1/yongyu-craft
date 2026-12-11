@@ -83,13 +83,49 @@ $$;
 -- Atomic challenge consumption (B-F01): purpose, binding, not expired, and unconsumed are all checked in one UPDATE.
 -- Under concurrency only one transaction can succeed.
 CREATE FUNCTION identity.challenge_consume(p_hash text, p_purpose text, p_binding text)
-  RETURNS TABLE (staff_id text) LANGUAGE sql VOLATILE SET search_path = pg_catalog, pg_temp AS $$
+  RETURNS TABLE (staff_id text, expires_at timestamp) LANGUAGE sql VOLATILE SET search_path = pg_catalog, pg_temp AS $$
   UPDATE identity.webauthn_challenge c
      SET consumed_at = clock_timestamp() AT TIME ZONE 'UTC'
    WHERE c.challenge_hash = p_hash AND c.purpose = p_purpose AND c.consumed_at IS NULL
      AND c.expires_at > clock_timestamp() AT TIME ZONE 'UTC'
      AND c.binding IS NOT DISTINCT FROM p_binding
-  RETURNING c.staff_id
+  RETURNING c.staff_id, c.expires_at
+$$;
+
+-- Transaction guard (D-F02): every svc entry point runs only under READ COMMITTED (re-reads the latest row
+-- after a lock wait; RR/SERIALIZABLE would check against an old snapshot), and the caller must bound
+-- statement_timeout (1 ms to 15 s). Entry functions also carry their own lock_timeout = 3s.
+CREATE FUNCTION identity.txn_guard() RETURNS void
+  LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  st bigint := (SELECT setting::bigint FROM pg_catalog.pg_settings WHERE name = 'statement_timeout');
+BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'identity functions run only under READ COMMITTED' USING ERRCODE = 'invalid_transaction_state';
+  END IF;
+  IF st IS NULL OR st < 1 OR st > 15000 THEN
+    RAISE EXCEPTION 'identity functions require statement_timeout between 1ms and 15s' USING ERRCODE = 'invalid_transaction_state';
+  END IF;
+END;
+$$;
+
+-- Global lock order (D-F01). Every function takes row locks in this order and never goes backwards:
+--   challenge → enrollment → staff (ascending id when more than one) → credential → session.
+-- Per-staff serialization: operations touching several rows of one staff member (suspension, revoking a
+-- credential, logging out all devices) take the staff row exclusively (FOR NO KEY UPDATE, the same lock an
+-- UPDATE of staff.status takes); single-row operations (validate, logout, login) take it FOR SHARE.
+CREATE FUNCTION identity.staff_lock(p_staff text, p_exclusive boolean) RETURNS identity.staff
+  LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  s identity.staff%ROWTYPE;
+BEGIN
+  IF p_exclusive THEN
+    SELECT * INTO s FROM identity.staff WHERE id = p_staff FOR NO KEY UPDATE;
+  ELSE
+    SELECT * INTO s FROM identity.staff WHERE id = p_staff FOR SHARE;
+  END IF;
+  RETURN s;
+END;
 $$;
 
 -- Expired challenges can be cleaned up; bounded per call, to avoid unbounded table growth.
@@ -106,12 +142,13 @@ $$;
 -- credentials (excludeCredentials).
 CREATE FUNCTION identity.passkey_registration_begin(p_token_hash text, p_challenge_hash text)
   RETURNS TABLE (ok boolean, staff_id text, user_handle bytea, display_name text, exclude_credential_ids text[])
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $$
 DECLARE
   e identity.staff_enrollment%ROWTYPE;
   s identity.staff%ROWTYPE;
   open_n int;
 BEGIN
+  PERFORM identity.txn_guard();
   PERFORM identity.challenge_sweep();
   SELECT * INTO e FROM identity.staff_enrollment
    WHERE token_hash = p_token_hash AND consumed_at IS NULL AND revoked_at IS NULL
@@ -146,14 +183,17 @@ CREATE FUNCTION identity.passkey_registration_finish(
     p_challenge_hash text, p_token_hash text, p_credential_id text, p_public_key bytea, p_algorithm integer,
     p_sign_count bigint, p_transports text[], p_user_verified boolean, p_label text)
   RETURNS TABLE (ok boolean, reason text, staff_id text, credential_pk text)
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $$
 DECLARE
   ch_staff text;
+  ch_exp timestamp;
   e identity.staff_enrollment%ROWTYPE;
   new_pk text := identity.new_id('crd');
   why text;
+  s identity.staff%ROWTYPE;
 BEGIN
-  SELECT c.staff_id INTO ch_staff FROM identity.challenge_consume(p_challenge_hash, 'register', p_token_hash) c;
+  PERFORM identity.txn_guard();
+  SELECT c.staff_id, c.expires_at INTO ch_staff, ch_exp FROM identity.challenge_consume(p_challenge_hash, 'register', p_token_hash) c;
   IF ch_staff IS NULL THEN
     why := 'challenge_invalid';
   ELSE
@@ -163,8 +203,16 @@ BEGIN
      FOR UPDATE;
     IF e.id IS NULL OR e.staff_id <> ch_staff THEN
       why := 'enrollment_invalid';
-    ELSIF NOT EXISTS (SELECT 1 FROM identity.staff WHERE id = ch_staff AND status = 'active' FOR SHARE) THEN
+    ELSE
+      s := identity.staff_lock(ch_staff, false);  -- lock order: challenge → enrollment → staff
+    END IF;
+    IF why IS NOT NULL THEN
+      NULL;
+    ELSIF s.id IS NULL OR s.status <> 'active' THEN
       why := 'staff_inactive';
+    -- D-F02: re-check validity windows against the clock after every lock is held
+    ELSIF clock_timestamp() AT TIME ZONE 'UTC' >= least(ch_exp, e.expires_at) THEN
+      why := 'challenge_invalid';
     ELSIF p_user_verified IS NOT TRUE THEN
       why := 'user_verification_required';
     ELSIF p_algorithm NOT IN (-7, -8, -257) THEN
@@ -195,17 +243,21 @@ $$;
 
 -- ═══════════════════════════ 5. Login (usernameless, discoverable credential) ═══════════════════
 -- No account is specified at login, so account enumeration has no foothold.
-CREATE FUNCTION identity.passkey_login_begin(p_challenge_hash text) RETURNS boolean
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+-- D-F03: the challenge is bound to the SHA-256 of a pre-login browser id (a random __Host- cookie set at begin);
+-- finish must present the same browser, so a login started in one browser cannot be completed in another
+-- (login CSRF / session fixation).
+CREATE FUNCTION identity.passkey_login_begin(p_challenge_hash text, p_binding text) RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $$
 BEGIN
+  PERFORM identity.txn_guard();
   PERFORM identity.challenge_sweep();
   IF (SELECT count(*) FROM identity.webauthn_challenge
        WHERE purpose = 'login' AND consumed_at IS NULL AND expires_at > (clock_timestamp() AT TIME ZONE 'UTC')) >= 10000 THEN
     PERFORM identity.audit_write('system:identity_svc', 'passkey.login.begin', NULL, 'deny', '{"reason":"challenge_capacity"}');
     RETURN false;
   END IF;
-  INSERT INTO identity.webauthn_challenge(challenge_hash, purpose, created_at, expires_at)
-  VALUES (p_challenge_hash, 'login', clock_timestamp() AT TIME ZONE 'UTC', (clock_timestamp() AT TIME ZONE 'UTC') + interval '5 minutes');
+  INSERT INTO identity.webauthn_challenge(challenge_hash, purpose, binding, created_at, expires_at)
+  VALUES (p_challenge_hash, 'login', p_binding, clock_timestamp() AT TIME ZONE 'UTC', (clock_timestamp() AT TIME ZONE 'UTC') + interval '5 minutes');
   RETURN true;
 END;
 $$;
@@ -230,26 +282,34 @@ $$;
 -- Counter rule (passkeys may stay at 0): if both are 0, allow. Otherwise the new value must be strictly greater.
 -- A regression is audited as a possible clone. The counter is not the only clone-detection signal.
 CREATE FUNCTION identity.passkey_login_finish(
-    p_challenge_hash text, p_credential_id text, p_new_count bigint, p_user_verified boolean, p_user_handle bytea,
+    p_challenge_hash text, p_binding text, p_credential_id text, p_new_count bigint, p_user_verified boolean, p_user_handle bytea,
     p_session_hash text, p_csrf_hash text)
   RETURNS TABLE (ok boolean, reason text, staff_id text, credential_pk text, session_expires_at timestamptz)
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $$
 DECLARE
-  consumed boolean;
+  ch_exp timestamp;
   c identity.staff_credential%ROWTYPE;
   s identity.staff%ROWTYPE;
   why text;
   now_utc timestamp;
+  owner_id text;
 BEGIN
-  SELECT true INTO consumed FROM identity.challenge_consume(p_challenge_hash, 'login', NULL);
-  IF consumed IS NULL THEN
+  PERFORM identity.txn_guard();
+  SELECT x.expires_at INTO ch_exp FROM identity.challenge_consume(p_challenge_hash, 'login', p_binding) x;
+  IF ch_exp IS NULL THEN
     why := 'challenge_invalid';
   ELSE
-    SELECT * INTO c FROM identity.staff_credential WHERE credential_id = p_credential_id FOR UPDATE;
-    IF c.id IS NOT NULL THEN SELECT * INTO s FROM identity.staff WHERE id = c.staff_id FOR SHARE; END IF;
+    -- D-F01 lock order: staff (FOR SHARE) before the credential. staff_id of a credential is immutable,
+    -- so the unlocked peek cannot point at the wrong staff row.
+    SELECT cr.staff_id INTO owner_id FROM identity.staff_credential cr WHERE cr.credential_id = p_credential_id;
+    IF owner_id IS NOT NULL THEN
+      s := identity.staff_lock(owner_id, false);
+      SELECT * INTO c FROM identity.staff_credential WHERE credential_id = p_credential_id FOR UPDATE;
+    END IF;
     IF c.id IS NULL THEN why := 'credential_unknown';
     ELSIF c.revoked_at IS NOT NULL THEN why := 'credential_revoked';
     ELSIF s.status <> 'active' THEN why := 'staff_inactive';
+    ELSIF clock_timestamp() AT TIME ZONE 'UTC' >= ch_exp THEN why := 'challenge_invalid';  -- D-F02: after the locks
     ELSIF p_user_verified IS NOT TRUE THEN why := 'user_verification_required';
     ELSIF p_user_handle IS DISTINCT FROM s.webauthn_handle THEN why := 'user_handle_mismatch';
     ELSIF p_new_count IS NULL OR p_new_count < 0 THEN why := 'counter_invalid';
@@ -263,9 +323,9 @@ BEGIN
     RETURN QUERY SELECT false, why, NULL::text, NULL::text, NULL::timestamptz;
     RETURN;
   END IF;
+  now_utc := clock_timestamp() AT TIME ZONE 'UTC';  -- D-F02: read the clock only after every lock is held
   UPDATE identity.staff_credential SET sign_count = greatest(c.sign_count, p_new_count),
-         last_used_at = clock_timestamp() AT TIME ZONE 'UTC' WHERE id = c.id;
-  now_utc := clock_timestamp() AT TIME ZONE 'UTC';
+         last_used_at = now_utc WHERE id = c.id;
   INSERT INTO identity.staff_session(id_hash, staff_id, credential_id, created_at, last_seen_at, absolute_expires_at, csrf_hash)
   VALUES (p_session_hash, s.id, c.id, now_utc, now_utc, now_utc + interval '12 hours', p_csrf_hash);
   PERFORM identity.audit_write('user:' || s.id, 'passkey.login', c.id, 'allow', '{"session":"created"}');
@@ -276,8 +336,9 @@ $$;
 -- When service-side verification fails (wrong origin, bad signature, library-detected counter regression, etc.)
 -- the challenge is consumed anyway, so it cannot be retried within its validity window, and the attempt is audited.
 CREATE FUNCTION identity.passkey_challenge_burn(p_challenge_hash text, p_purpose text, p_reason text)
-  RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $$
 BEGIN
+  PERFORM identity.txn_guard();
   IF p_purpose NOT IN ('register', 'login')
      OR p_reason NOT IN ('verification_failed', 'counter_regression', 'credential_unknown', 'response_malformed') THEN
     RAISE EXCEPTION 'invalid burn request' USING ERRCODE = 'invalid_parameter_value';
@@ -297,10 +358,15 @@ CREATE FUNCTION identity.credential_revoke_core(p_actor text, p_credential_pk te
 DECLARE
   c identity.staff_credential%ROWTYPE;
   n int;
+  owner_id text;
 BEGIN
   IF p_reason IS NULL OR p_reason !~ '^[a-z_]{3,40}$' THEN
     RAISE EXCEPTION 'revocation reason required' USING ERRCODE = 'invalid_parameter_value';
   END IF;
+  -- D-F01 lock order: staff exclusively (per-staff serialization), then the credential, then its sessions
+  SELECT cr.staff_id INTO owner_id FROM identity.staff_credential cr WHERE cr.id = p_credential_pk;
+  IF owner_id IS NULL THEN RETURN false; END IF;
+  PERFORM identity.staff_lock(owner_id, true);
   SELECT * INTO c FROM identity.staff_credential WHERE id = p_credential_pk FOR UPDATE;
   IF c.id IS NULL OR c.revoked_at IS NOT NULL THEN RETURN false; END IF;
   UPDATE identity.staff_credential SET revoked_at = clock_timestamp() AT TIME ZONE 'UTC', revoked_by = p_actor WHERE id = c.id;
@@ -330,9 +396,9 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA identity FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
   identity.passkey_registration_begin(text, text),
   identity.passkey_registration_finish(text, text, text, bytea, integer, bigint, text[], boolean, text),
-  identity.passkey_login_begin(text),
+  identity.passkey_login_begin(text, text),
   identity.passkey_login_credential(text),
-  identity.passkey_login_finish(text, text, bigint, boolean, bytea, text, text),
+  identity.passkey_login_finish(text, text, text, bigint, boolean, bytea, text, text),
   identity.passkey_challenge_burn(text, text, text)
 TO yy_identity_svc;
 

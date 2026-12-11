@@ -36,8 +36,8 @@ export class PgIdentityPasskeyStore implements IdentityPasskeyStore {
     return finish(rows[0]);
   }
 
-  async loginBegin(challengeHash: string): Promise<boolean> {
-    const { rows } = await this.db.query(`SELECT identity.passkey_login_begin($1) AS ok`, [challengeHash]);
+  async loginBegin(challengeHash: string, bindingHash: string): Promise<boolean> {
+    const { rows } = await this.db.query(`SELECT identity.passkey_login_begin($1, $2) AS ok`, [challengeHash, bindingHash]);
     return rows[0]?.ok === true;
   }
 
@@ -52,8 +52,8 @@ export class PgIdentityPasskeyStore implements IdentityPasskeyStore {
 
   async loginFinish(i: Parameters<IdentityPasskeyStore["loginFinish"]>[0]): Promise<FinishResult> {
     const { rows } = await this.db.query(
-      `SELECT * FROM identity.passkey_login_finish($1, $2, $3, $4, $5, $6, $7)`,
-      [i.challengeHash, i.credentialId, i.newCount, i.userVerified, i.userHandle ? Buffer.from(i.userHandle) : null, i.sessionHash, i.csrfHash],
+      `SELECT * FROM identity.passkey_login_finish($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [i.challengeHash, i.bindingHash, i.credentialId, i.newCount, i.userVerified, i.userHandle ? Buffer.from(i.userHandle) : null, i.sessionHash, i.csrfHash],
     );
     return finish(rows[0]);
   }

@@ -46,6 +46,12 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+    # Exact test counts: a silently skipped or deleted check fails the run (D-F04 / CI gate)
+    env:
+      EXPECT_B: "85"
+      EXPECT_C: "53"
+      EXPECT_D: "41"
+      EXPECT_U: "43"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,8 +67,17 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - name: Install dependencies
-        run: cd apps/backend && pnpm install
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile --filter backend
+
+      - name: Import-graph guard (module not mounted in production; no forbidden imports)
+        run: node apps/backend/prisma/staff-identity/h02-import-guard.mjs
+
+      - name: TypeScript strict check (staff-identity module + acceptance scripts)
+        shell: bash
+        run: |
+          cd apps/backend
+          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts
 
       - name: H02-B identity data model (independent logins per role)
         env:
@@ -72,11 +87,15 @@ jobs:
           set -euo pipefail
           node apps/backend/prisma/staff-identity/h02-pg-acceptance.mjs | tee h02b.log
           if grep -q "^FAIL" h02b.log; then echo "H02-B acceptance has failures"; exit 1; fi
-          grep -E "^H02-B 驗收：[0-9]+/[0-9]+ 通過$" h02b.log
+          grep -Fx "H02-B 驗收：${EXPECT_B}/${EXPECT_B} 通過" h02b.log
 
       - name: H02-C passkey service unit tests (SimpleWebAuthn, soft authenticator)
         shell: bash
-        run: cd apps/backend && npx vitest run src/modules/staff-identity
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          npx vitest run src/modules/staff-identity --reporter=json --outputFile=../../vitest.json
+          node -e 'const r=require("../../vitest.json"); console.log("vitest", r.numPassedTests, "/", r.numTotalTests); if (r.numTotalTests !== Number(process.env.EXPECT_U) || r.numPassedTests !== r.numTotalTests) process.exit(1)'
 
       - name: H02-C passkey end-to-end on real PostgreSQL (svc login, SimpleWebAuthn)
         env:
@@ -88,7 +107,7 @@ jobs:
           node --import tsx prisma/staff-identity/h02-c-acceptance.ts | tee ../../h02c.log
           cd ../..
           if grep -q "^FAIL" h02c.log; then echo "H02-C acceptance has failures"; exit 1; fi
-          grep -E "^H02-C 驗收：[0-9]+/[0-9]+ 通過$" h02c.log
+          grep -Fx "H02-C 驗收：${EXPECT_C}/${EXPECT_C} 通過" h02c.log
 
       - name: H02-D sessions, logout, suspension on real PostgreSQL (svc login)
         env:
@@ -100,4 +119,4 @@ jobs:
           node --import tsx prisma/staff-identity/h02-d-acceptance.ts | tee ../../h02d.log
           cd ../..
           if grep -q "^FAIL" h02d.log; then echo "H02-D acceptance has failures"; exit 1; fi
-          grep -E "^H02-D 驗收：[0-9]+/[0-9]+ 通過$" h02d.log
+          grep -Fx "H02-D 驗收：${EXPECT_D}/${EXPECT_D} 通過" h02d.log

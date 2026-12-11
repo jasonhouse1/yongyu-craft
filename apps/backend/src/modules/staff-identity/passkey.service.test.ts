@@ -1,6 +1,7 @@
 // H02-C unit acceptance: service-layer cryptographic verification and error policy (in-memory store, no database).
 // The database's atomicity, revocation, suspension and concurrency rules are verified against real PostgreSQL by
 // prisma/staff-identity/h02-c-acceptance.ts.
+import { StaffSessionService } from "./session.service";
 import { describe, expect, it } from "vitest";
 import { PasskeyConfigError, validatePasskeyConfig } from "./config";
 import {
@@ -52,15 +53,15 @@ class MemStore implements IdentityPasskeyStore {
     this.creds.set(i.credentialId, { publicKey: i.publicKey, signCount: i.signCount, transports: i.transports, staffId: t.staffId, alg: i.algorithm });
     return { ok: true, staffId: t.staffId, credentialPk: "crd_mem" };
   }
-  async loginBegin(challengeHash: string) {
-    this.challenges.set(challengeHash, { purpose: "login", binding: null, used: false });
+  async loginBegin(challengeHash: string, bindingHash: string) {
+    this.challenges.set(challengeHash, { purpose: "login", binding: bindingHash, used: false });
     return true;
   }
   async loginCredential(id: string) {
     return this.creds.get(id) ?? null;
   }
   async loginFinish(i: Parameters<IdentityPasskeyStore["loginFinish"]>[0]): Promise<FinishResult> {
-    if (!this.consume(i.challengeHash, "login", null)) return { ok: false, reason: "challenge_invalid" };
+    if (!this.consume(i.challengeHash, "login", i.bindingHash)) return { ok: false, reason: "challenge_invalid" };
     const c = this.creds.get(i.credentialId)!;
     if (!i.userHandle || Buffer.compare(Buffer.from(i.userHandle), Buffer.from(this.handle)) !== 0) return { ok: false, reason: "user_handle_mismatch" };
     c.signCount = Math.max(c.signCount, i.newCount);
@@ -128,7 +129,7 @@ describe("H02-C registration", () => {
   it.each([[-7], [-8], [-257]] as const)("algorithm %i registers and logs in", async (alg) => {
     const { svc, auth, store } = await enrolled(alg);
     expect([...store.creds.values()][0].alg).toBe(alg);
-    await expect(svc.finishLogin(auth.login(await svc.beginLogin()))).resolves.toMatchObject({ staffId: "stf_aaaaaaaaaaaaaaaa" });
+    await expect(loginVia(svc, auth)).resolves.toMatchObject({ staffId: "stf_aaaaaaaaaaaaaaaa" });
   });
   it("rejects an invalid or missing invite token", async () => {
     const svc = new StaffPasskeyService(RP, new MemStore());
@@ -166,10 +167,15 @@ describe("H02-C registration", () => {
   });
 });
 
+async function loginVia(svc: StaffPasskeyService, a: SoftAuthenticator, t?: Tamper) {
+  const b = await svc.beginLogin();
+  return svc.finishLogin(a.login(b.options, t), b.preloginToken);
+}
+
 describe("H02-D login creates a session", () => {
   it("returns random session and CSRF tokens; the store only sees their SHA-256", async () => {
     const { svc, auth, store } = await enrolled();
-    const r = await svc.finishLogin(auth.login(await svc.beginLogin()));
+    const r = await loginVia(svc, auth);
     expect(r.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(r.session.csrfToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(r.session.token).not.toBe(r.session.csrfToken);
@@ -181,7 +187,8 @@ describe("H02-D login creates a session", () => {
 describe("H02-C login", () => {
   it("options: usernameless (no allowCredentials), UV required", async () => {
     const { svc } = await enrolled();
-    const o = await svc.beginLogin();
+    const { options: o, preloginToken } = await svc.beginLogin();
+    expect(preloginToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(o.allowCredentials ?? []).toEqual([]);
     expect(o.userVerification).toBe("required");
     expect(o.rpId).toBe(RP.rpId);
@@ -194,37 +201,81 @@ describe("H02-C login", () => {
     [{ crossOrigin: true }, "cross-origin"],
   ])("rejects login with %s (%s)", async (t) => {
     const { svc, auth } = await enrolled();
-    await fails(svc.finishLogin(auth.login(await svc.beginLogin(), t)), "authentication_failed");
+    await fails(loginVia(svc, auth, t), "authentication_failed");
   });
   it("rejects a signature from a different key with the same generic error", async () => {
     const { svc, auth } = await enrolled();
     const forger = new SoftAuthenticator(-7, ORIGIN, "increment", auth.credentialId);
     forger.userHandle = auth.userHandle;
-    await fails(svc.finishLogin(forger.login(await svc.beginLogin())), "authentication_failed");
+    await fails(loginVia(svc, forger), "authentication_failed");
   });
   it("unknown credential, wrong user handle and replay all get the same generic error", async () => {
     const { svc, auth, store } = await enrolled();
-    await fails(svc.finishLogin(new SoftAuthenticator(-7, ORIGIN).login(await svc.beginLogin())), "authentication_failed");
-    await fails(svc.finishLogin(auth.login(await svc.beginLogin(), { userHandle: new Uint8Array(32) })), "authentication_failed");
-    const ok = auth.login(await svc.beginLogin());
-    await svc.finishLogin(ok);
-    await fails(svc.finishLogin(ok), "authentication_failed");
+    await fails(loginVia(svc, new SoftAuthenticator(-7, ORIGIN)), "authentication_failed");
+    await fails(loginVia(svc, auth, { userHandle: new Uint8Array(32) }), "authentication_failed");
+    const b = await svc.beginLogin();
+    const ok = auth.login(b.options);
+    await svc.finishLogin(ok, b.preloginToken);
+    await fails(svc.finishLogin(ok, b.preloginToken), "authentication_failed");
     expect(store.burns).toContain("credential_unknown");
   });
   it("counter: rejects a regression (possible clone) and audits counter_regression", async () => {
     const { svc, auth, store } = await enrolled();
-    await svc.finishLogin(auth.login(await svc.beginLogin(), { counter: 5 }));
-    await fails(svc.finishLogin(auth.login(await svc.beginLogin(), { counter: 5 })), "authentication_failed");
-    await fails(svc.finishLogin(auth.login(await svc.beginLogin(), { counter: 3 })), "authentication_failed");
+    await loginVia(svc, auth, { counter: 5 });
+    await fails(loginVia(svc, auth, { counter: 5 }), "authentication_failed");
+    await fails(loginVia(svc, auth, { counter: 3 }), "authentication_failed");
     expect(store.burns.filter((b) => b === "counter_regression")).toHaveLength(2);
   });
   it("counter: a passkey that always stays at 0 (synced credential) can log in repeatedly", async () => {
     const { svc, auth } = await enrolled(-7, "zero");
-    for (let i = 0; i < 3; i++) await expect(svc.finishLogin(auth.login(await svc.beginLogin()))).resolves.toBeTruthy();
+    for (let i = 0; i < 3; i++) await expect(loginVia(svc, auth)).resolves.toBeTruthy();
   });
   it("rejects a malformed response", async () => {
     const { svc } = await enrolled();
-    await fails(svc.finishLogin({} as never), "authentication_failed");
-    await fails(svc.finishLogin({ id: "x", response: { clientDataJSON: "!!" } } as never), "authentication_failed");
+    const { preloginToken } = await svc.beginLogin();
+    await fails(svc.finishLogin({} as never, preloginToken), "authentication_failed");
+    await fails(svc.finishLogin({ id: "x", response: { clientDataJSON: "!!" } } as never, preloginToken), "authentication_failed");
+  });
+  it("D-F03: login must finish in the browser that began it (pre-login token bound to the challenge)", async () => {
+    const { svc, auth, store } = await enrolled();
+    const b = await svc.beginLogin();
+    const other = await svc.beginLogin();
+    const resp = auth.login(b.options);
+    await fails(svc.finishLogin(resp, undefined), "authentication_failed");
+    await fails(svc.finishLogin(resp, "short"), "authentication_failed");
+    await fails(svc.finishLogin(resp, other.preloginToken), "authentication_failed");
+    expect(store.sessions).toHaveLength(0);
+  });
+});
+
+describe("D-F04 identity mixing: only a staff session token is accepted", () => {
+  const calls: string[] = [];
+  const spy = {
+    async validate(h: string) { calls.push("validate:" + h); return null; },
+    async logout() { calls.push("logout"); return true; },
+    async logoutAll() { calls.push("logoutAll"); return 1; },
+    async revokeOwnCredential() { calls.push("revoke"); return { ok: true, reason: null }; },
+  };
+  const ss = new StaffSessionService(spy);
+  const jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJtZW1iZXIifQ.c2lnbmF0dXJlLXN5bnRoZXRpYw";
+  it.each([[jwt], ["synthetic-admin-key-0000000000000000000000000000"], [""], [undefined], [{}], ["a".repeat(44)]])(
+    "rejects %j without touching the database", async (tok) => {
+      calls.length = 0;
+      await expect(ss.validate(tok)).resolves.toBeNull();
+      expect(calls).toEqual([]);
+    });
+  it("state-changing calls without a well-formed CSRF token never reach the database", async () => {
+    calls.length = 0;
+    const tok = "A".repeat(43);
+    await expect(ss.logout(tok, undefined)).resolves.toBe(false);
+    await expect(ss.logoutAll(tok, "bad")).resolves.toBe(0);
+    await expect(ss.revokeOwnCredential(tok, null, "crd_aaaaaaaaaaaaaaaa")).resolves.toBe(false);
+    expect(calls).toEqual([]);
+  });
+  it("the database sees only hashes", async () => {
+    calls.length = 0;
+    const tok = "B".repeat(43);
+    await ss.validate(tok);
+    expect(calls).toEqual(["validate:" + sha256hex(tok)]);
   });
 });

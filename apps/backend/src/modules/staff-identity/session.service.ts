@@ -21,9 +21,9 @@ export type ValidSession = { staffId: string; credentialPk: string; stepUpAt: Da
 
 export interface IdentitySessionStore {
   validate(sessionHash: string): Promise<ValidSession | null>;
-  logout(sessionHash: string): Promise<boolean>;
-  logoutAll(sessionHash: string): Promise<number>;
-  revokeOwnCredential(sessionHash: string, credentialPk: string): Promise<{ ok: boolean; reason: string | null }>;
+  logout(sessionHash: string, csrfHash: string): Promise<boolean>;
+  logoutAll(sessionHash: string, csrfHash: string): Promise<number>;
+  revokeOwnCredential(sessionHash: string, csrfHash: string, credentialPk: string): Promise<{ ok: boolean; reason: string | null }>;
 }
 
 export class PgIdentitySessionStore implements IdentitySessionStore {
@@ -32,14 +32,14 @@ export class PgIdentitySessionStore implements IdentitySessionStore {
     const r = (await this.db.query(`SELECT * FROM identity.session_validate($1)`, [h])).rows[0];
     return r?.ok ? { staffId: r.staff_id, credentialPk: r.credential_pk, stepUpAt: r.step_up_at ?? null, absoluteExpiresAt: r.absolute_expires_at } : null;
   }
-  async logout(h: string) {
-    return (await this.db.query(`SELECT identity.session_logout($1) AS ok`, [h])).rows[0]?.ok === true;
+  async logout(h: string, c: string) {
+    return (await this.db.query(`SELECT identity.session_logout($1, $2) AS ok`, [h, c])).rows[0]?.ok === true;
   }
-  async logoutAll(h: string) {
-    return Number((await this.db.query(`SELECT identity.session_logout_all($1) AS n`, [h])).rows[0]?.n ?? 0);
+  async logoutAll(h: string, c: string) {
+    return Number((await this.db.query(`SELECT identity.session_logout_all($1, $2) AS n`, [h, c])).rows[0]?.n ?? 0);
   }
-  async revokeOwnCredential(h: string, credentialPk: string) {
-    const r = (await this.db.query(`SELECT * FROM identity.session_revoke_own_credential($1, $2)`, [h, credentialPk])).rows[0];
+  async revokeOwnCredential(h: string, c: string, credentialPk: string) {
+    const r = (await this.db.query(`SELECT * FROM identity.session_revoke_own_credential($1, $2, $3)`, [h, c, credentialPk])).rows[0];
     return { ok: r?.ok === true, reason: r?.reason ?? null };
   }
 }
@@ -57,20 +57,24 @@ export class StaffSessionService {
     return h ? this.store.validate(h) : null;
   }
 
-  async logout(token: unknown): Promise<boolean> {
+  // State-changing calls require the session's CSRF token (D-F03); the database compares hashes in the same transaction.
+  async logout(token: unknown, csrfToken: unknown): Promise<boolean> {
     const h = this.hash(token);
-    return h ? this.store.logout(h) : false;
+    const c = this.hash(csrfToken);
+    return h && c ? this.store.logout(h, c) : false;
   }
 
-  async logoutAll(token: unknown): Promise<number> {
+  async logoutAll(token: unknown, csrfToken: unknown): Promise<number> {
     const h = this.hash(token);
-    return h ? this.store.logoutAll(h) : 0;
+    const c = this.hash(csrfToken);
+    return h && c ? this.store.logoutAll(h, c) : 0;
   }
 
-  /** Revoke one of your own passkeys (cannot revoke your last one). Returns false for any other case */
-  async revokeOwnCredential(token: unknown, credentialPk: unknown): Promise<boolean> {
+  /** Revoke one of your own passkeys: needs CSRF and a step-up within 5 minutes (H02-F); cannot revoke your last one */
+  async revokeOwnCredential(token: unknown, csrfToken: unknown, credentialPk: unknown): Promise<boolean> {
     const h = this.hash(token);
-    if (!h || typeof credentialPk !== "string" || !/^crd_[A-Za-z0-9]{16,32}$/.test(credentialPk)) return false;
-    return (await this.store.revokeOwnCredential(h, credentialPk)).ok;
+    const c = this.hash(csrfToken);
+    if (!h || !c || typeof credentialPk !== "string" || !/^crd_[A-Za-z0-9]{16,32}$/.test(credentialPk)) return false;
+    return (await this.store.revokeOwnCredential(h, c, credentialPk)).ok;
   }
 }

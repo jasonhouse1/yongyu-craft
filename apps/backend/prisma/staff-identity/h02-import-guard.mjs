@@ -1,0 +1,48 @@
+// WO-H02-K06-IDENTITY-01: import-graph guard (static, no database).
+// 1. Nothing in the production assembly (apps/backend/src outside the staff-identity module) imports the module:
+//    the isolated MVP is not mounted in any route until the cutover is approved.
+// 2. The module does not import customer member auth, admin-auth, existing routes, Prisma or the app's DB layer.
+// 3. Production files of the module do not import the testing helpers.
+// 4. @simplewebauthn is only used inside the module.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const backend = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const src = join(backend, "src");
+const mod = join(src, "modules", "staff-identity");
+const files = [];
+const walk = (d) => {
+  for (const n of readdirSync(d)) {
+    const p = join(d, n);
+    if (statSync(p).isDirectory()) { if (n !== "node_modules") walk(p); }
+    else if (/\.(ts|tsx|js|mjs|cjs)$/.test(n)) files.push(p);
+  }
+};
+walk(src);
+const importsOf = (p) => [...readFileSync(p, "utf8").matchAll(/(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|require\(\s*['"]([^'"]+)['"]\s*\)/g)]
+  .map((m) => m[1] ?? m[2] ?? m[3]);
+const rel = (p) => relative(backend, p).split(sep).join("/");
+const problems = [];
+let checked = 0;
+for (const f of files) {
+  const inMod = f.startsWith(mod + sep);
+  const isTest = /\.test\.ts$/.test(f) || f.includes(`${sep}testing${sep}`);
+  for (const spec of importsOf(f)) {
+    checked++;
+    const target = spec.startsWith(".") ? join(dirname(f), spec) : spec;
+    const targetInMod = typeof target === "string" && target.startsWith(mod);
+    if (!inMod && (targetInMod || /staff-identity/.test(spec))) problems.push(`${rel(f)} imports the isolated staff-identity module (${spec})`);
+    if (!inMod && spec.startsWith("@simplewebauthn/")) problems.push(`${rel(f)} imports ${spec} outside the module`);
+    if (inMod) {
+      if (spec.startsWith(".") && !target.startsWith(mod)) problems.push(`${rel(f)} reaches outside the module (${spec})`);
+      if (/@prisma\/client|admin-auth|member|routes?\//i.test(spec)) problems.push(`${rel(f)} imports a forbidden dependency (${spec})`);
+      if (!isTest && /testing\//.test(spec)) problems.push(`${rel(f)} (production code) imports a testing helper (${spec})`);
+    }
+  }
+}
+const modFiles = files.filter((f) => f.startsWith(mod + sep)).length;
+if (modFiles === 0) problems.push("staff-identity module not found");
+for (const p of problems) console.log(`FAIL ${p}`);
+console.log(`H02 匯入圖守門：${files.length} 檔、${checked} 個匯入、模組 ${modFiles} 檔、違規 ${problems.length}`);
+process.exit(problems.length ? 1 : 0);

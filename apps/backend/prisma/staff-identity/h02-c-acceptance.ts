@@ -36,6 +36,11 @@ const genericFail = async (p: Promise<unknown>, code: string) => {
 const lastAudit = async (action: string) =>
   (await owner.query(`SELECT actor, target, outcome, detail FROM identity.audit WHERE action=$1 ORDER BY id DESC LIMIT 1`, [action])).rows[0];
 const secrets: string[] = [];
+const BIND = sha256hex("synthetic-prelogin-browser");
+const loginVia = async (a: SoftAuthenticator) => {
+  const b = await svc.beginLogin();
+  return svc.finishLogin(a.login(b.options), b.preloginToken);
+};
 const sess = () => ({ sessionHash: sha256hex(randomBytes(32).toString("base64url")), csrfHash: sha256hex(randomBytes(32).toString("base64url")) });
 
 try {
@@ -52,7 +57,7 @@ try {
     const e = await errOf(svcRaw.query(`SELECT identity.${fn}(${args})`));
     check(denied(e), `H02-C01 服務帳號不能呼叫內部函式 identity.${fn}`, codeOf(e));
   }
-  const e2 = await errOf(app.query(`SELECT identity.passkey_login_begin($1)`, [sha256hex("a")]));
+  const e2 = await errOf(app.query(`SELECT identity.passkey_login_begin($1,$1)`, [sha256hex("a")]));
   check(denied(e2), "H02-C01 一般後台 yy_app 不能呼叫任何 passkey 函式", codeOf(e2));
   const e3 = await errOf(svcRaw.query(`SELECT * FROM identity.staff_credential`));
   check(denied(e3), "H02-C01 服務帳號仍不能直接讀憑證表", codeOf(e3));
@@ -115,7 +120,7 @@ let crdX = "";
   const oy3 = await svc.beginRegistration(ty2);
   check(await genericFail(svc.finishRegistration(tz, new SoftAuthenticator(-7, ORIGIN).register(oy3)), "registration_failed"),
     "H02-C07 挑戰綁定邀請：用乙的挑戰拿丙的邀請完成 → 拒絕");
-  const lo = await svc.beginLogin();
+  const lo = (await svc.beginLogin()).options;
   check(await genericFail(svc.finishRegistration(tz, new SoftAuthenticator(-7, ORIGIN).register({ ...oy3, challenge: lo.challenge })), "registration_failed"),
     "H02-C08 登入挑戰不能拿來註冊（用途綁定）");
 
@@ -139,31 +144,33 @@ let crdX = "";
 
 // ── 4. 登入 ───────────────────────────────────────────────────────────────────
 {
-  const o = await svc.beginLogin();
-  secrets.push(o.challenge);
+  const b = await svc.beginLogin();
+  const o = b.options;
+  secrets.push(o.challenge, b.preloginToken);
   const resp = ax.login(o);
-  const r = await svc.finishLogin(resp);
+  const r = await svc.finishLogin(resp, b.preloginToken);
   const c = (await owner.query(`SELECT sign_count, last_used_at FROM identity.staff_credential WHERE id=$1`, [crdX])).rows[0];
   const au = await lastAudit("passkey.login");
   check(r.staffId === X && r.credentialPk === crdX && Number(c.sign_count) === 1 && c.last_used_at && au.actor === `user:${X}` && au.outcome === "allow",
     "H02-C20 ES256 登入成功：回傳員工與憑證、計數更新、稽核", JSON.stringify({ r, c, au }));
-  check(await genericFail(svc.finishLogin(resp), "authentication_failed"), "H02-C21 同一登入回應重送 → 拒絕（挑戰已消耗）");
+  check(await genericFail(svc.finishLogin(resp, b.preloginToken), "authentication_failed"), "H02-C21 同一登入回應重送 → 拒絕（挑戰已消耗）");
 
-  const o2 = await svc.beginLogin();
-  const resp2 = ax.login(o2);
-  const both = await Promise.all([errOf(svc.finishLogin(resp2)), errOf(svc.finishLogin(resp2)), errOf(svc.finishLogin(resp2))]);
+  const b2 = await svc.beginLogin();
+  const resp2 = ax.login(b2.options);
+  const fin2 = () => errOf(svc.finishLogin(resp2, b2.preloginToken));
+  const both = await Promise.all([fin2(), fin2(), fin2()]);
   check(both.filter((e) => e === null).length === 1, "H02-C22 並行重送同一回應：恰好一次成功", both.map(codeOf).join(" | "));
 
-  check((await errOf(svc.finishLogin(ay.login(await svc.beginLogin())))) === null, "H02-C23 EdDSA 登入成功");
+  check((await errOf(loginVia(ay))) === null, "H02-C23 EdDSA 登入成功");
   let zeroOk = true;
-  for (let i = 0; i < 3; i++) zeroOk = zeroOk && (await errOf(svc.finishLogin(az.login(await svc.beginLogin())))) === null;
+  for (let i = 0; i < 3; i++) zeroOk = zeroOk && (await errOf(loginVia(az))) === null;
   check(zeroOk, "H02-C24 計數恆為 0 的 passkey（同步型）可重複登入");
 
   // 直接對資料庫層驗證（不經 SimpleWebAuthn）：資料庫獨立把關
   const direct = async (over: Partial<{ newCount: number; userVerified: boolean; userHandle: Uint8Array | null; credentialId: string }>) => {
     const ch = randomBytes(32).toString("base64url");
-    await store.loginBegin(sha256hex(ch));
-    return store.loginFinish({ challengeHash: sha256hex(ch), credentialId: ax.id, newCount: 100, userVerified: true, userHandle: ax.userHandle, ...sess(), ...over });
+    await store.loginBegin(sha256hex(ch), BIND);
+    return store.loginFinish({ challengeHash: sha256hex(ch), bindingHash: BIND, credentialId: ax.id, newCount: 100, userVerified: true, userHandle: ax.userHandle, ...sess(), ...over });
   };
   const cur = Number((await owner.query(`SELECT sign_count FROM identity.staff_credential WHERE id=$1`, [crdX])).rows[0].sign_count);
   const r1 = await direct({ newCount: cur });
@@ -172,16 +179,40 @@ let crdX = "";
   check(!r2.ok && r2.reason === "user_verification_required", "H02-C25 資料庫層：未做使用者驗證 → 拒絕", JSON.stringify(r2));
   const r3 = await direct({ userHandle: ay.userHandle });
   check(!r3.ok && r3.reason === "user_handle_mismatch", "H02-C25 資料庫層：user handle 不屬於該憑證的員工 → 拒絕", JSON.stringify(r3));
-  const r4 = await store.loginFinish({ challengeHash: sha256hex("never-issued"), credentialId: ax.id, newCount: 999, userVerified: true, userHandle: ax.userHandle, ...sess() });
+  const r4 = await store.loginFinish({ challengeHash: sha256hex("never-issued"), bindingHash: BIND, credentialId: ax.id, newCount: 999, userVerified: true, userHandle: ax.userHandle, ...sess() });
   check(!r4.ok && r4.reason === "challenge_invalid", "H02-C25 資料庫層：未發出的挑戰 → 拒絕", JSON.stringify(r4));
   const e5 = await errOf(svcRaw.query(`SELECT identity.passkey_challenge_burn($1,'login','anything')`, [sha256hex("x")]));
   check(e5?.code === "22023", "H02-C26 burn 只接受固定原因（稽核欄位不可被任意寫入）", codeOf(e5));
 
+  // D-F03：登入挑戰綁定預登入瀏覽器；另一個瀏覽器（不同預登入 token）無法完成
+  const bb = await svc.beginLogin();
+  const respB = ax.login(bb.options);
+  const other = await svc.beginLogin();
+  const wrong = await genericFail(svc.finishLogin(respB, other.preloginToken), "authentication_failed");
+  const chB = (await owner.query(`SELECT consumed_at FROM identity.webauthn_challenge WHERE challenge_hash=$1`, [sha256hex(bb.options.challenge)])).rows[0];
+  check(wrong && chB && chB.consumed_at === null, "H02-C28 登入挑戰綁定預登入瀏覽器：拿另一瀏覽器的 token 無法完成（D-F03）");
+  check((await errOf(svc.finishLogin(respB, bb.preloginToken))) === null, "H02-C28 原瀏覽器仍可完成（綁定不可被他人消耗）");
+
+  // D-F02：交易隔離與逾時守門
+  for (const lvl of ["REPEATABLE READ", "SERIALIZABLE"]) {
+    await svcRaw.query(`BEGIN ISOLATION LEVEL ${lvl}`);
+    const e = await errOf(svcRaw.query(`SELECT identity.passkey_login_begin($1,$1)`, [sha256hex("iso" + lvl)]));
+    await svcRaw.query("ROLLBACK");
+    check(e?.code === "25000", `H02-C29 ${lvl} 交易呼叫身分函式 → 拒絕（只允許 READ COMMITTED）`, codeOf(e));
+  }
+  await svcRaw.query("SET statement_timeout = 0");
+  const eT = await errOf(svcRaw.query(`SELECT identity.passkey_login_begin($1,$1)`, [sha256hex("no-timeout")]));
+  await svcRaw.query("RESET statement_timeout");
+  check(eT?.code === "25000", "H02-C29 未設定 statement_timeout → 拒絕", codeOf(eT));
+  const lt = (await admin.query(`SELECT count(*)::int n FROM pg_proc WHERE pronamespace='identity'::regnamespace AND prosecdef
+      AND NOT ('lock_timeout=3s' = ANY (coalesce(proconfig, '{}'))) AND proname <> 'credential_revoke'`)).rows[0].n;
+  check(lt === 0, "H02-C29 每個服務入口函式都帶 lock_timeout=3s", String(lt));
+
   // 停權：查不到憑證、登入失敗；恢復後可再登入
   await owner.query(`UPDATE identity.staff SET status='suspended' WHERE id=$1`, [Y]);
-  const sus = await errOf(svc.finishLogin(ay.login(await svc.beginLogin())));
-  const rs = await (async () => { const ch = randomBytes(32).toString("base64url"); await store.loginBegin(sha256hex(ch));
-    return store.loginFinish({ challengeHash: sha256hex(ch), credentialId: ay.id, newCount: 0, userVerified: true, userHandle: ay.userHandle, ...sess() }); })();
+  const sus = await errOf(loginVia(ay));
+  const rs = await (async () => { const ch = randomBytes(32).toString("base64url"); await store.loginBegin(sha256hex(ch), BIND);
+    return store.loginFinish({ challengeHash: sha256hex(ch), bindingHash: BIND, credentialId: ay.id, newCount: 0, userVerified: true, userHandle: ay.userHandle, ...sess() }); })();
   check(sus instanceof PasskeyError && !rs.ok && rs.reason === "staff_inactive" && (await store.loginCredential(ay.id)) === null,
     "H02-C27 停權員工不能登入（服務層與資料庫層都拒）", `${codeOf(sus)} ${JSON.stringify(rs)}`);
   await owner.query(`UPDATE identity.staff SET status='active' WHERE id=$1`, [Y]);
@@ -193,20 +224,21 @@ let crdX = "";
   await owner.query(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES ($1,$2,$3,(now() AT TIME ZONE 'UTC') + interval '1 hour',$4)`,
     [h64("sess-x-1"), X, crdX, h64("csrf-x-1")]);
   // 競態：服務已取得公鑰並通過密碼學驗證後才被撤銷 → 資料庫完成步驟仍拒絕
-  const o = await svc.beginLogin();
+  const bo = await svc.beginLogin();
+  const o = bo.options;
   const resp = ax.login(o);
   check((await store.loginCredential(ax.id)) !== null, "H02-C30 撤銷前可取得驗證用公鑰");
   const e0 = await errOf(admin.query(`SELECT identity.credential_revoke($1,$2,'lost_device')`, [`user:${A}`, crdX]));
   check(e0?.code === "42501", "H02-C30 本階段只接受離線撤銷（線上撤銷待 H02-D/E 以 session 取 actor）", codeOf(e0));
   const ok = (await owner.query(`SELECT identity.credential_revoke('bootstrap:offline',$1,'lost_device') ok`, [crdX])).rows[0].ok;
-  const after = await store.loginFinish({ challengeHash: sha256hex(o.challenge), credentialId: ax.id, newCount: 999, userVerified: true, userHandle: ax.userHandle, ...sess() });
+  const after = await store.loginFinish({ challengeHash: sha256hex(o.challenge), bindingHash: sha256hex(bo.preloginToken), credentialId: ax.id, newCount: 999, userVerified: true, userHandle: ax.userHandle, ...sess() });
   check(ok === true && !after.ok && after.reason === "credential_revoked", "H02-C31 撤銷立即生效：驗證途中被撤銷的登入在完成時被拒", JSON.stringify(after));
   void resp;
   const srow = (await owner.query(`SELECT revoked_at, revoke_reason FROM identity.staff_session WHERE id_hash=$1`, [h64("sess-x-1")])).rows[0];
   const au = await lastAudit("passkey.revoke");
   check(srow.revoked_at && srow.revoke_reason === "credential_revoked" && au.detail.sessions_revoked >= 1 && au.actor === "bootstrap:offline",
     "H02-C32 撤銷憑證同交易撤銷以它建立的 session，並記稽核", JSON.stringify({ srow, au }));
-  check((await store.loginCredential(ax.id)) === null && (await genericFail(svc.finishLogin(ax.login(await svc.beginLogin())), "authentication_failed")),
+  check((await store.loginCredential(ax.id)) === null && (await genericFail(loginVia(ax), "authentication_failed")),
     "H02-C33 撤銷後查不到公鑰、登入失敗");
   check((await owner.query(`SELECT identity.credential_revoke('bootstrap:offline',$1,'lost_device') ok`, [crdX])).rows[0].ok === false,
     "H02-C33 重複撤銷不改變紀錄");
@@ -218,11 +250,11 @@ let crdX = "";
 {
   const msgs: string[] = [];
   for (const a of [new SoftAuthenticator(-7, ORIGIN), ax]) {
-    const e = await errOf(svc.finishLogin(a.login(await svc.beginLogin())));
+    const e = await errOf(loginVia(a));
     msgs.push(`${e?.constructor?.name}:${e?.message}`);
   }
   await owner.query(`UPDATE identity.staff SET status='suspended' WHERE id=$1`, [Y]);
-  const e = await errOf(svc.finishLogin(ay.login(await svc.beginLogin())));
+  const e = await errOf(loginVia(ay));
   msgs.push(`${e?.constructor?.name}:${e?.message}`);
   check(new Set(msgs).size === 1 && msgs[0] === "PasskeyError:authentication_failed",
     "H02-C40 不存在、已撤銷、已停權三種情況對外錯誤完全相同（不洩漏帳號存在性）", msgs.join(" | "));
@@ -239,12 +271,12 @@ let crdX = "";
   const fns = (await admin.query(
     `SELECT p.proname, p.prosecdef, p.proconfig, has_function_privilege('yy_identity_svc', p.oid, 'EXECUTE') svc
        FROM pg_proc p WHERE p.pronamespace='identity'::regnamespace`)).rows;
-  const exposed = fns.filter((f) => f.svc).map((f) => f.proname).sort();
+  const exposed = fns.filter((f: any) => f.svc).map((f: any) => f.proname).sort();
   check(JSON.stringify(exposed) === JSON.stringify(["passkey_challenge_burn", "passkey_login_begin", "passkey_login_credential", "passkey_login_finish",
     "passkey_registration_begin", "passkey_registration_finish", "session_logout", "session_logout_all", "session_revoke_own_credential", "session_validate"]),
     "H02-C50 服務帳號只能執行 6 個 passkey 函式＋4 個 session 函式（H02-D）", exposed.join(","));
-  const bad = fns.filter((f) => !(f.proconfig ?? []).some((c: string) => c.startsWith("search_path=") && c.trim().endsWith("pg_temp")));
-  check(bad.length === 0, "H02-C50 所有函式固定 search_path 且 pg_temp 最後", bad.map((f) => f.proname).join(","));
+  const bad = fns.filter((f: any) => !(f.proconfig ?? []).some((c: string) => c.startsWith("search_path=") && c.trim().endsWith("pg_temp")));
+  check(bad.length === 0, "H02-C50 所有函式固定 search_path 且 pg_temp 最後", bad.map((f: any) => f.proname).join(","));
 }
 } catch (e) {
   check(false, "H02-C99 未預期例外（後續項目未執行）", codeOf(e) + "\n" + (e as Error)?.stack);
