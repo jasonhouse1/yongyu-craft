@@ -48,7 +48,7 @@ jobs:
           --health-retries 20
     # Exact test counts: a silently skipped or deleted check fails the run (D-F04 / CI gate)
     env:
-      EXPECT_B: "85"
+      EXPECT_B: "87"
       EXPECT_C: "53"
       EXPECT_D: "41"
       EXPECT_E: "39"
