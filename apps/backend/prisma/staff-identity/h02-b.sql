@@ -27,7 +27,11 @@ CREATE TABLE identity.staff (
     status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'offboarded')),
     created_at    TIMESTAMP(3) NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     created_by    TEXT NOT NULL CHECK (created_by ~ '^(user:stf_[A-Za-z0-9]{16,32}|bootstrap:offline)$'),
-    status_at     TIMESTAMP(3) NOT NULL DEFAULT (now() AT TIME ZONE 'UTC')
+    status_at     TIMESTAMP(3) NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+    -- WebAuthn user handle：32 位元組隨機值，不含 email、姓名或員工 id；不可變（H02-C）
+    webauthn_handle BYTEA NOT NULL UNIQUE
+                    DEFAULT (uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()))
+                    CHECK (octet_length(webauthn_handle) = 32)
 );
 -- 聯絡用 email 不作為身分或授權依據（K06：不得以 email 授權）；另表存放、可遮罩
 CREATE TABLE identity.staff_contact (
@@ -62,8 +66,11 @@ CREATE TABLE identity.webauthn_challenge (
     created_at     TIMESTAMP(3) NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     expires_at     TIMESTAMP(3) NOT NULL,
     consumed_at    TIMESTAMP(3),
+    -- 用途綁定（B-F01）：register＝註冊授權（邀請）雜湊；step_up＝操作意圖摘要；login 不綁
+    binding        TEXT CHECK (binding IS NULL OR binding ~ '^[0-9a-f]{64}$'),
     CHECK (expires_at > created_at AND expires_at <= created_at + interval '5 minutes'),
-    CHECK (purpose = 'login' OR staff_id IS NOT NULL)
+    CHECK (purpose = 'login' OR staff_id IS NOT NULL),
+    CHECK ((purpose = 'login') = (binding IS NULL))
 );
 
 -- ═══════════════════════════ 3. 工作階段（H02-D 使用）══════════════════════════
@@ -154,7 +161,8 @@ CREATE FUNCTION identity.staff_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'staff rows are never deleted' USING ERRCODE = 'insufficient_privilege'; END IF;
-  IF NEW.id <> OLD.id OR NEW.created_at <> OLD.created_at OR NEW.created_by <> OLD.created_by THEN
+  IF NEW.id <> OLD.id OR NEW.created_at <> OLD.created_at OR NEW.created_by <> OLD.created_by
+     OR NEW.webauthn_handle <> OLD.webauthn_handle THEN
     RAISE EXCEPTION 'staff identity fields are immutable' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF OLD.status = 'offboarded' AND NEW.status <> 'offboarded' THEN
@@ -211,6 +219,19 @@ $$;
 CREATE TRIGGER session_guard BEFORE UPDATE OR DELETE ON identity.staff_session
   FOR EACH ROW EXECUTE FUNCTION identity.session_guard();
 
+-- ═══════════════════════════ 6a. Offline-context check (B-F05, first part; H02-C) ═══════════════════════════
+-- Inside a SECURITY DEFINER function owned by the owner, current_user becomes yy_identity_owner,
+-- so current_user alone cannot prove an offline operation.
+-- Additionally require that the actual login role (session_user) is a member of yy_identity_owner.
+-- yy_identity_svc is not (the h02-b self-check enforces this), so calling an owner function through the
+-- service can never satisfy this check.
+CREATE FUNCTION identity.offline_context() RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT current_user::text = 'yy_identity_owner'
+     AND session_user::text <> 'yy_identity_svc'
+     AND pg_has_role(session_user, 'yy_identity_owner', 'MEMBER')
+$$;
+
 -- 授予：新增時檢查授予者與核准者資格；之後只可撤銷一次；不可刪除
 --   - granted_by＝bootstrap:offline：只能由離線擁有者角色執行，只能授予 identity_admin／identity_approver，
 --     且該角色的關鍵權限（role.grant／role.approve）目前沒有任何 active 持有者（單人情境起始；之後線上無自我提權路徑）。
@@ -243,13 +264,15 @@ BEGIN
     IF NEW.role_key NOT IN ('identity_admin', 'identity_approver') THEN
       RAISE EXCEPTION 'offline bootstrap may only seed identity_admin or identity_approver' USING ERRCODE = 'insufficient_privilege';
     END IF;
+    -- serialize: two concurrent transactions cannot both conclude that no holder exists yet
+    PERFORM pg_advisory_xact_lock(hashtext('identity.bootstrap'));
     SELECT EXISTS (
       SELECT 1 FROM identity.staff_role sr
         JOIN identity.role_permission rp ON rp.role_key = sr.role_key
          AND rp.permission_key = CASE NEW.role_key WHEN 'identity_admin' THEN 'identity.role.grant' ELSE 'identity.role.approve' END
         JOIN identity.staff s ON s.id = sr.staff_id AND s.status = 'active'
        WHERE sr.revoked_at IS NULL) INTO has_granter;
-    IF current_user::text <> 'yy_identity_owner' OR has_granter THEN
+    IF NOT identity.offline_context() OR has_granter THEN
       RAISE EXCEPTION 'offline bootstrap only by the owner role and only before any active granter exists'
         USING ERRCODE = 'insufficient_privilege';
     END IF;
@@ -290,7 +313,7 @@ CREATE TRIGGER staff_role_guard BEFORE INSERT OR UPDATE OR DELETE ON identity.st
 CREATE FUNCTION identity.catalog_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  IF current_setting('identity.catalog_migration', true) IS DISTINCT FROM 'on' OR current_user::text <> 'yy_identity_owner' THEN
+  IF current_setting('identity.catalog_migration', true) IS DISTINCT FROM 'on' OR NOT identity.offline_context() THEN
     RAISE EXCEPTION 'role/permission catalog changes only in an owner migration' USING ERRCODE = 'insufficient_privilege';
   END IF;
   RETURN coalesce(NEW, OLD);
@@ -322,7 +345,8 @@ INSERT INTO identity.role (key, description) VALUES
   ('staff_workshop',    'K06 工坊'),
   ('staff_inventory',   'K06 庫存'),
   ('content_editor',    'D4 增補：內容編輯'),
-  ('content_publisher', 'D4 增補：內容發布'),
+  ('content_publisher', 'D4 增補：內容核實與發布（不含撤下）'),
+  ('content_takedown',  'D4 增補：緊急撤下（與發布分權）'),
   ('identity_admin',    '身分管理（授予）'),
   ('identity_approver', '身分核准（第二人）'),
   ('admin',             'K06 系統管理；不自動擁有發布、撤下、核准');
@@ -332,7 +356,7 @@ INSERT INTO identity.role_permission (role_key, permission_key) VALUES
   ('content_publisher', 'content.hero.asset.read'),
   ('content_publisher', 'content.hero.asset.verify'),
   ('content_publisher', 'content.hero.publish'),
-  ('content_publisher', 'content.hero.takedown'),
+  ('content_takedown',  'content.hero.takedown'),
   ('identity_admin',    'identity.staff.manage'),
   ('identity_admin',    'identity.role.grant'),
   ('identity_admin',    'identity.credential.revoke'),

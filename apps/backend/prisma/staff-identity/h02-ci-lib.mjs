@@ -1,0 +1,101 @@
+// WO-H02-K06-IDENTITY-01: shared setup for the real PostgreSQL acceptance harnesses (CI throwaway DB only).
+// Safety valve: only host=localhost/127.0.0.1 with a database named exactly yy_h02ci is accepted. Synthetic data only.
+// Every role logs in with its own credentials (yy_identity_svc, yy_app). The admin connection only installs,
+// and simulates the offline owner via SET ROLE.
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(join(here, "../../package.json"));
+const DB = "yy_h02ci";
+const PW = { yy_identity_svc: "h02ci-svc-throwaway", yy_app: "h02ci-app-throwaway" }; // exists only in the throwaway container
+export const INSTALL = ["h02-b.sql", "h02-c.sql"];
+
+export function harness(label) {
+  const adminUrl = process.env.H02_DATABASE_URL;
+  if (!adminUrl) {
+    console.error("H02_DATABASE_URL is required (runs only against the CI throwaway PostgreSQL)");
+    process.exit(2);
+  }
+  const base = new URL(adminUrl);
+  if (!["localhost", "127.0.0.1"].includes(base.hostname) || decodeURIComponent(base.pathname) !== "/" + DB) {
+    console.error(`H02_DATABASE_URL may only point at the local throwaway test database (host=localhost, database name = ${DB})`);
+    process.exit(2);
+  }
+  const urlAs = (user) => {
+    const x = new URL(adminUrl);
+    x.username = user;
+    x.password = PW[user];
+    return x.toString();
+  };
+  const results = [];
+  const clients = [];
+  const h = {
+    pg: null,
+    results,
+    check: (cond, n, why) => results.push([cond ? "PASS" : "FAIL", n + (!cond && why ? `: ${why}` : "")]),
+    errOf: async (p) => p.then(() => null, (e) => e),
+    codeOf: (e) => (e ? `${e.code ?? ""} ${e.message}` : "OK"),
+    denied: (e) => e?.code === "42501",
+    async connect(url) {
+      const c = new h.pg.Client({ connectionString: url });
+      await c.connect();
+      clients.push(c);
+      return c;
+    },
+    pool(user, max = 4) {
+      const p = new h.pg.Pool({ connectionString: urlAs(user), max });
+      clients.push(p);
+      return p;
+    },
+    urlAs,
+    adminUrl,
+    print() {
+      for (const [s, n] of results) console.log(`${s} ${n}`);
+      const fail = results.filter(([s]) => s === "FAIL").length;
+      console.log(`\n${label} 驗收：${results.length - fail}/${results.length} 通過`);
+      return fail;
+    },
+    async end() {
+      for (const c of clients.reverse()) await c.end().catch(() => undefined);
+    },
+    /** Create the roles, rebuild the identity schema, and install INSTALL as yy_identity_owner. Returns the admin and owner connections */
+    async setup() {
+      const { default: pg } = await import(require.resolve("pg"));
+      h.pg = pg;
+      const admin = await h.connect(adminUrl);
+      console.log(`Real PostgreSQL ${(await admin.query("SHOW server_version")).rows[0].server_version}`);
+      await admin.query(`SET TimeZone = 'UTC'`);
+      for (const [r, attrs] of [["yy_identity_owner", "NOLOGIN"], ["yy_identity_svc", "LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"], ["yy_app", "LOGIN NOINHERIT"]]) {
+        if (!(await admin.query(`SELECT 1 FROM pg_roles WHERE rolname=$1`, [r])).rowCount) await admin.query(`CREATE ROLE ${r} ${attrs}`);
+      }
+      for (const r of ["yy_identity_svc", "yy_app"]) {
+        await admin.query(`ALTER ROLE ${r} PASSWORD '${PW[r]}'`);
+        await admin.query(`ALTER ROLE ${r} SET TimeZone = 'UTC'`);
+      }
+      await admin.query(`ALTER ROLE yy_identity_svc SET default_transaction_isolation = 'read committed'`);
+      await admin.query(`DROP SCHEMA IF EXISTS identity CASCADE`);
+      await admin.query(`CREATE SCHEMA identity AUTHORIZATION yy_identity_owner`);
+      await admin.query(`REVOKE ALL ON SCHEMA identity FROM PUBLIC`);
+      await admin.query(`GRANT USAGE ON SCHEMA public TO yy_app`);
+      try {
+        await admin.query("SET ROLE yy_identity_owner");
+        for (const f of INSTALL) await admin.query(readFileSync(join(here, f), "utf8"));
+        h.check(true, `${label}00 ${INSTALL.join(" + ")} 以 yy_identity_owner 安裝，安裝時自我檢查通過`);
+      } catch (e) {
+        h.check(false, `${label}00 安裝`, e.message);
+        h.print();
+        process.exit(1);
+      } finally {
+        await admin.query("RESET ROLE");
+      }
+      const owner = await h.connect(adminUrl); // simulates the offline owner (SET ROLE)
+      await owner.query(`SET TimeZone = 'UTC'`);
+      await owner.query(`SET ROLE yy_identity_owner`);
+      return { admin, owner };
+    },
+  };
+  return h;
+}

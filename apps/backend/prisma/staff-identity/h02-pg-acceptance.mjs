@@ -2,95 +2,21 @@
 //
 // 只在 CI 拋棄式 service container 執行（.github/workflows/h02-identity-db.yml）。
 // 用法：H02_DATABASE_URL=postgresql://<admin>@localhost:5432/yy_h02ci node apps/backend/prisma/staff-identity/h02-pg-acceptance.mjs
-// 安全閥：只接受 host=localhost／127.0.0.1 且資料庫名完全等於 yy_h02ci。只用合成資料。
-// 每個角色用自己的登入憑證開獨立連線（yy_identity_svc、yy_app）；管理連線只做安裝與以 SET ROLE 模擬離線擁有者。
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+// 安全閥、角色建立、安裝（h02-b＋h02-c）見 h02-ci-lib.mjs。只用合成資料。
+import { harness } from "./h02-ci-lib.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const require = createRequire(join(here, "../../package.json"));
-const DB = "yy_h02ci";
-const PW = { yy_identity_svc: "h02ci-svc-throwaway", yy_app: "h02ci-app-throwaway" }; // 只存在於拋棄式容器
-
-const adminUrl = process.env.H02_DATABASE_URL;
-if (!adminUrl) {
-  console.error("需要 H02_DATABASE_URL（只在 CI 拋棄式 PostgreSQL 執行）");
-  process.exit(2);
-}
-const base = new URL(adminUrl);
-if (!["localhost", "127.0.0.1"].includes(base.hostname) || decodeURIComponent(base.pathname) !== "/" + DB) {
-  console.error(`H02_DATABASE_URL 只允許本機拋棄式測試資料庫（host=localhost、資料庫名＝${DB}）`);
-  process.exit(2);
-}
-const urlAs = (user) => {
-  const x = new URL(adminUrl);
-  x.username = user;
-  x.password = PW[user];
-  return x.toString();
-};
-
-const { default: pg } = await import(require.resolve("pg"));
-const results = [];
-const check = (cond, n, why) => results.push([cond ? "PASS" : "FAIL", n + (!cond && why ? `：${why}` : "")]);
-const clients = [];
-async function connect(url) {
-  const c = new pg.Client({ connectionString: url });
-  await c.connect();
-  clients.push(c);
-  return c;
-}
-const errOf = async (p) => p.then(() => null, (e) => e);
-const codeOf = (e) => (e ? `${e.code ?? ""} ${e.message}` : "OK");
-const denied = (e) => e?.code === "42501";
-function print() {
-  for (const [s, n] of results) console.log(`${s} ${n}`);
-  const fail = results.filter(([s]) => s === "FAIL").length;
-  console.log(`\nh02 驗收：${results.length - fail}/${results.length} 通過`);
-  return fail;
-}
-
-// ── 0. 角色與安裝 ─────────────────────────────────────────────────────────────
-const admin = await connect(adminUrl);
-console.log(`真 PostgreSQL ${(await admin.query("SHOW server_version")).rows[0].server_version}`);
-await admin.query(`SET TimeZone = 'UTC'`);
-for (const [r, attrs] of [["yy_identity_owner", "NOLOGIN"], ["yy_identity_svc", "LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"], ["yy_app", "LOGIN NOINHERIT"]]) {
-  if (!(await admin.query(`SELECT 1 FROM pg_roles WHERE rolname=$1`, [r])).rowCount) await admin.query(`CREATE ROLE ${r} ${attrs}`);
-}
-for (const r of ["yy_identity_svc", "yy_app"]) {
-  await admin.query(`ALTER ROLE ${r} PASSWORD '${PW[r]}'`);
-  await admin.query(`ALTER ROLE ${r} SET TimeZone = 'UTC'`);
-}
-await admin.query(`ALTER ROLE yy_identity_svc SET default_transaction_isolation = 'read committed'`);
-await admin.query(`DROP SCHEMA IF EXISTS identity CASCADE`);
-await admin.query(`CREATE SCHEMA identity AUTHORIZATION yy_identity_owner`);
-await admin.query(`REVOKE ALL ON SCHEMA identity FROM PUBLIC`);
-await admin.query(`GRANT USAGE ON SCHEMA public TO yy_app`);
-try {
-  await admin.query("SET ROLE yy_identity_owner");
-  await admin.query(readFileSync(join(here, "h02-b.sql"), "utf8"));
-  check(true, "H02-B00 h02-b.sql 以 yy_identity_owner 安裝，安裝時自我檢查通過");
-} catch (e) {
-  check(false, "H02-B00 安裝", e.message);
-  print();
-  process.exit(1);
-} finally {
-  await admin.query("RESET ROLE");
-}
-
-const svc = await connect(urlAs("yy_identity_svc"));
-const app = await connect(urlAs("yy_app"));
-const owner = await connect(adminUrl); // 模擬離線擁有者（SET ROLE）
-await owner.query(`SET TimeZone = 'UTC'`);
-await owner.query(`SET ROLE yy_identity_owner`);
+const h = harness("H02-B");
+const { check, errOf, codeOf, denied } = h;
+const { admin, owner } = await h.setup();
+const svc = await h.connect(h.urlAs("yy_identity_svc"));
+const app = await h.connect(h.urlAs("yy_app"));
 
 try {
 // ── 1. 信任邊界：一般後台、H02 服務 ─────────────────────────────────────────────
 {
   const tables = (await admin.query(
     `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='identity' AND c.relkind='r' ORDER BY 1`)).rows.map((r) => r.relname);
-  check(tables.length === 10, "H02-B01 identity schema 10 張表", tables.join(","));
+  check(tables.length === 11, "H02-B01 identity schema 11 張表（含 H02-C 註冊邀請 staff_enrollment）", tables.join(","));
   for (const t of tables) {
     const e1 = await errOf(app.query(`SELECT 1 FROM identity.${t} LIMIT 1`));
     check(denied(e1), `H02-B02 yy_app 讀不到 identity.${t}（連 schema 都不能用）`, codeOf(e1));
@@ -187,8 +113,13 @@ const grant = (c, staff, role, by, approvedBy = null) =>
   }
   const sens = (await owner.query(`SELECT role_key, sensitive FROM identity.role_sensitivity ORDER BY 1`)).rows;
   const m = Object.fromEntries(sens.map((r) => [r.role_key, r.sensitive]));
-  check(m.content_publisher && m.identity_admin && m.identity_approver && !m.content_editor && !m.admin && !m.staff_sales,
-    "H02-B31 角色敏感度由權限推導（發布者、身分管理、核准者為敏感；編輯、admin、K06 業務角色不敏感）", JSON.stringify(m));
+  check(m.content_publisher && m.content_takedown && m.identity_admin && m.identity_approver && !m.content_editor && !m.admin && !m.staff_sales,
+    "H02-B31 角色敏感度由權限推導（發布者、撤下者、身分管理、核准者為敏感；編輯、admin、K06 業務角色不敏感）", JSON.stringify(m));
+  const rp = async (r, p) => (await owner.query(`SELECT 1 FROM identity.role_permission WHERE role_key=$1 AND permission_key=$2`, [r, p])).rowCount === 1;
+  check(await rp("content_publisher", "content.hero.publish") && !(await rp("content_publisher", "content.hero.takedown")),
+    "H02-B32 D4 分權：發布角色不含撤下");
+  check(await rp("content_takedown", "content.hero.takedown") && !(await rp("content_takedown", "content.hero.publish")) && !(await rp("content_takedown", "content.hero.asset.verify")),
+    "H02-B32 D4 分權：撤下角色只有撤下（不含發布、核實）");
 }
 
 // ── 5. 員工、憑證、session、挑戰、稽核的不變量 ─────────────────────────────────────
@@ -230,10 +161,21 @@ const grant = (c, staff, role, by, approvedBy = null) =>
   const e12 = await errOf(owner.query(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES ('not-a-hash',$1,'crd_0000000000000001',now() + interval '1 hour',$2)`, [D, h(5)]));
   check(e12?.code === "23514", "H02-B42 session 主鍵只能是 SHA-256（不得存明文識別碼）", codeOf(e12));
 
-  const e13 = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,staff_id,expires_at) VALUES ($1,'register',$2,(now() AT TIME ZONE 'UTC') + interval '10 minutes')`, [h(7), D]));
+  const e13 = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,staff_id,binding,expires_at) VALUES ($1,'register',$2,$3,(now() AT TIME ZONE 'UTC') + interval '10 minutes')`, [h(7), D, h(70)]));
   check(e13?.code === "23514", "H02-B43 挑戰時效不可超過 5 分鐘", codeOf(e13));
   const e14 = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,expires_at) VALUES ($1,'step_up',(now() AT TIME ZONE 'UTC') + interval '1 minute')`, [h(8)]));
   check(e14?.code === "23514", "H02-B43 step-up／註冊挑戰必須綁定員工", codeOf(e14));
+  const e14b = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,staff_id,expires_at) VALUES ($1,'step_up',$2,(now() AT TIME ZONE 'UTC') + interval '1 minute')`, [h(81), D]));
+  check(e14b?.code === "23514", "H02-B43 step-up／註冊挑戰必須綁定用途摘要（B-F01）", codeOf(e14b));
+  const e14c = await errOf(owner.query(`INSERT INTO identity.webauthn_challenge(challenge_hash,purpose,binding,expires_at) VALUES ($1,'login',$2,(now() AT TIME ZONE 'UTC') + interval '1 minute')`, [h(82), h(83)]));
+  check(e14c?.code === "23514", "H02-B43 登入挑戰不帶綁定", codeOf(e14c));
+
+  const hd = (await owner.query(`SELECT id, webauthn_handle FROM identity.staff ORDER BY id`)).rows;
+  check(hd.every((r) => r.webauthn_handle.length === 32) && new Set(hd.map((r) => r.webauthn_handle.toString("hex"))).size === hd.length
+    && hd.every((r) => !r.webauthn_handle.toString("latin1").includes(r.id)),
+    "H02-B45 每位員工有 32 位元組隨機 WebAuthn user handle（互不相同、不含員工 id）");
+  const e16 = await errOf(owner.query(`UPDATE identity.staff SET webauthn_handle=$2 WHERE id=$1`, [D, Buffer.alloc(32, 1)]));
+  check(e16?.code === "42501", "H02-B45 user handle 不可變", codeOf(e16));
 
   await owner.query(`INSERT INTO identity.audit(actor,action,target,outcome) VALUES ('system:ci','identity.test','x','allow')`);
   for (const [what, sql] of [["UPDATE", `UPDATE identity.audit SET outcome='deny'`], ["DELETE", `DELETE FROM identity.audit`], ["TRUNCATE", `TRUNCATE identity.audit`]]) {
@@ -242,6 +184,25 @@ const grant = (c, staff, role, by, approvedBy = null) =>
   }
   const e15 = await errOf(owner.query(`INSERT INTO identity.audit(actor,action,outcome) VALUES ('admin-key:request:1','x.y','allow')`));
   check(e15?.code === "23514", "H02-B44 稽核 actor 必須是個人身分或系統（共用 admin key 不得成為身分）", codeOf(e15));
+}
+
+// ── 5b. bootstrap 序列化（B-F05）：兩筆並行交易不能同時判定「尚無核准者」───────────────
+{
+  await owner.query(`UPDATE identity.staff_role SET revoked_at=now(), revoked_by='bootstrap:offline' WHERE staff_id=$1 AND role_key='identity_approver'`, [B]);
+  const owner2 = await h.connect(h.adminUrl);
+  await owner2.query(`SET ROLE yy_identity_owner`);
+  await owner.query("BEGIN");
+  await owner2.query("BEGIN");
+  await grant(owner, C, "identity_approver", "bootstrap:offline");
+  const second = errOf(grant(owner2, D, "identity_approver", "bootstrap:offline")); // 會等第一筆的 advisory lock
+  await new Promise((r) => setTimeout(r, 300));
+  await owner.query("COMMIT");
+  const e = await second;
+  await owner2.query("ROLLBACK");
+  const n = (await owner.query(`SELECT count(*)::int n FROM identity.staff_role WHERE role_key='identity_approver' AND revoked_at IS NULL`)).rows[0].n;
+  check(e?.code === "42501" && n === 1, "H02-B13 並行 bootstrap 序列化：第二筆等待後被拒，只會有一位核准者", `${codeOf(e)} n=${n}`);
+  const e2 = await errOf(admin.query(`SELECT set_config('identity.catalog_migration','on',false); INSERT INTO identity.role VALUES ('rogue','x')`));
+  check(e2 !== null, "H02-B14 管理連線未切換成擁有者，即使開啟 migration 旗標也不能改目錄", codeOf(e2));
 }
 
 // ── 6. 暫存表劫持：守門函式固定 search_path ───────────────────────────────────────
@@ -255,5 +216,6 @@ const grant = (c, staff, role, by, approvedBy = null) =>
 } catch (e) {
   check(false, "H02-B99 未預期例外（後續項目未執行）", codeOf(e));
 }
-for (const c of clients.reverse()) await c.end().catch(() => undefined);
-process.exit(print() ? 1 : 0);
+const failed = h.print();
+await h.end();
+process.exit(failed ? 1 : 0);
