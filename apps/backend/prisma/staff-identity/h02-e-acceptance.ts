@@ -221,12 +221,15 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
   const open = (await owner.query(`SELECT count(*)::int n FROM identity.step_up_grant WHERE session_hash=$1 AND consumed_at IS NULL`, [sha256hex(br[A].session)])).rows[0].n;
   check(tries.every((s) => s === 403) && open === 1 && (await br[T2].req("GET", "/me")).status === 200,
     "H02-E-09 CSRF 缺少、錯誤、拿另一 session 的、外站 Origin、無 Origin、跨站 fetch metadata 全部拒絕；授權單未被消耗", tries.join(","));
+  const used = br[A].grant;
   const okr = await br[A].req("POST", `/staff/${T2}/sessions/revoke`);
   const j = await okr.json();
   check(okr.status === 200 && j.sessionsRevoked >= 1 && (await br[T2].req("GET", "/me")).status === 401,
     "H02-E14 正確 CSRF＋授權單：撤銷他人全部 session，對方立即登出", JSON.stringify(j));
+  br[A].grant = used;
   const replay = await br[A].req("POST", `/staff/${T2}/sessions/revoke`);
-  check(replay.status === 403 && (await lastAudit("identity.session.revoke")).detail.reason === "step_up_required", "H02-E-12 授權單一次性：重送被拒");
+  br[A].grant = "";
+  check(replay.status === 403 && (await lastAudit("identity.session.revoke")).detail.reason === "step_up_used", "H02-E-12 授權單一次性：以同一授權單重送被拒（step_up_used）");
   br[T2] = await new Browser().login(auth[T2]);
   check((await br[T2].req("GET", "/me")).status === 200, "H02-E14 撤銷 session 不影響對方憑證（可重新登入）");
 }
