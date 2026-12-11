@@ -80,7 +80,9 @@ const offlineInvite = async (staff: string) => {
 };
 const registerViaHttp = async (token: string, a: SoftAuthenticator) => {
   const b = new Browser();
-  const o = await (await b.req("POST", "/register/begin", { body: { enrollmentToken: token } })).json();
+  const begin = await b.req("POST", "/register/begin", { body: { enrollmentToken: token } });
+  if (begin.status !== 200) return begin.status;
+  const o = await begin.json();
   return (await b.req("POST", "/register/finish", { body: { enrollmentToken: token, response: a.register(o) } })).status;
 };
 const grantRole = async (staff: string, role: string, by: string, approver?: string) =>
