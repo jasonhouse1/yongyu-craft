@@ -266,7 +266,7 @@ $$;
 -- member is active. Unknown, revoked and suspended look identical; nothing is consumed.
 CREATE FUNCTION identity.passkey_login_credential(p_credential_id text)
   RETURNS TABLE (public_key bytea, sign_count bigint, transports text[])
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $$
   SELECT c.public_key, c.sign_count, c.transports
     FROM identity.staff_credential c JOIN identity.staff s ON s.id = c.staff_id
    WHERE c.credential_id = p_credential_id AND c.revoked_at IS NULL AND s.status = 'active'
