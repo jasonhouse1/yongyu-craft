@@ -24,7 +24,7 @@ export async function simulatedGrant(owner, sessionHash, action, target, params 
   const it = (await owner.query(
     `INSERT INTO identity.op_intent(id, session_hash, actor, env, action, target, params, digest, created_at, expires_at, confirmed_at)
      SELECT $1, s.id_hash, s.staff_id, identity.deployment_env(), $3, $4, jsonb_strip_nulls($5::jsonb),
-            identity.op_digest_v1(identity.deployment_env(), s.id_hash, s.staff_id, $3, $4, $5::jsonb, NULL, 1), t.at, t.at + interval '5 minutes', t.at
+            identity.op_digest_v1($1, identity.deployment_env(), s.id_hash, s.staff_id, $3, $4, $5::jsonb, NULL, 1), t.at, t.at + interval '5 minutes', t.at
        FROM identity.staff_session s, (SELECT (clock_timestamp() AT TIME ZONE 'UTC') - make_interval(mins => $6::int) AS at) t
       WHERE s.id_hash = $2 RETURNING digest, created_at, expires_at`, [id, sessionHash, action, target, JSON.stringify(params), ageMin])).rows[0];
   const g = await owner.query(

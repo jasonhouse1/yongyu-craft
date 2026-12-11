@@ -5,7 +5,7 @@
 -- to their objects lives here, as DROP/CREATE or CREATE OR REPLACE.
 --
 -- Principles (GPT 3f00a42 ruling):
---   F-01  The operation digest covers env, session, actor, action, target, full params, request id and version.
+--   F-01  The operation digest covers intent id, env, session, actor, action, target, full params, request id and version.
 --         Versioned canonical serialization: 'yy-h02-op/v1' + newline + the PostgreSQL jsonb text of a fixed-key
 --         object (jsonb sorts keys and drops duplicates). Only the database computes digests.
 --   F-02  Trusted operation intent (R6-F04): a back office may only *propose* an operation (op_intent). The H02
@@ -53,11 +53,12 @@ CREATE FUNCTION identity.deployment_env() RETURNS text
 $$;
 
 -- ═══════════════════════════ 2. Canonical operation digest v1 (F-01) ═══════════════════════════════
-CREATE FUNCTION identity.op_digest_v1(p_env text, p_session_hash text, p_actor text, p_action text, p_target text,
+-- p_intent_id makes every intent (and its challenge binding) unique, even when one session repeats the same operation.
+CREATE FUNCTION identity.op_digest_v1(p_intent_id text, p_env text, p_session_hash text, p_actor text, p_action text, p_target text,
                                       p_params jsonb, p_request_id text, p_version integer)
   RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT encode(sha256(convert_to('yy-h02-op/v1' || chr(10) || jsonb_build_object(
-    'env', p_env, 'session', p_session_hash, 'actor', p_actor, 'action', p_action, 'target', p_target,
+    'intent', p_intent_id, 'env', p_env, 'session', p_session_hash, 'actor', p_actor, 'action', p_action, 'target', p_target,
     'params', jsonb_strip_nulls(coalesce(p_params, '{}'::jsonb)), 'request', p_request_id, 'version', p_version)::text,
     'UTF8')), 'hex')
 $$;
@@ -97,7 +98,7 @@ CREATE TABLE identity.op_intent (
     expires_at    TIMESTAMP(3) NOT NULL,
     confirmed_at  TIMESTAMP(3),
     CHECK (expires_at > created_at AND expires_at <= created_at + interval '5 minutes'),
-    CHECK (digest = identity.op_digest_v1(env, session_hash, actor, action, target, params, request_id, version))
+    CHECK (digest = identity.op_digest_v1(id, env, session_hash, actor, action, target, params, request_id, version))
 );
 CREATE INDEX op_intent_open_idx ON identity.op_intent(session_hash) WHERE confirmed_at IS NULL;
 
@@ -239,7 +240,7 @@ BEGIN
   SELECT * INTO g FROM identity.step_up_grant WHERE id = p_grant_id FOR UPDATE;
   IF g.id IS NULL OR g.session_hash <> p_ss.id_hash THEN RETURN 'step_up_mismatch'; END IF;
   IF g.consumed_at IS NOT NULL THEN RETURN 'step_up_used'; END IF;
-  IF g.op_digest <> identity.op_digest_v1(identity.deployment_env(), p_ss.id_hash, p_ss.staff_id, p_action, p_target,
+  IF g.op_digest <> identity.op_digest_v1(g.intent_id, identity.deployment_env(), p_ss.id_hash, p_ss.staff_id, p_action, p_target,
                                           p_params, p_request_id, p_version) THEN
     RETURN 'step_up_mismatch';
   END IF;
@@ -383,7 +384,7 @@ BEGIN
   now_utc := clock_timestamp() AT TIME ZONE 'UTC';
   INSERT INTO identity.op_intent(id, session_hash, actor, env, action, target, params, request_id, version, digest, created_at, expires_at)
   VALUES (new_id, ss.id_hash, ss.staff_id, identity.deployment_env(), p_action, p_target, prm, req.id, ver,
-          identity.op_digest_v1(identity.deployment_env(), ss.id_hash, ss.staff_id, p_action, p_target, prm, req.id, ver),
+          identity.op_digest_v1(new_id, identity.deployment_env(), ss.id_hash, ss.staff_id, p_action, p_target, prm, req.id, ver),
           now_utc, now_utc + interval '5 minutes');
   PERFORM identity.audit_write('user:' || ss.staff_id, 'step_up.propose', new_id, 'allow', jsonb_build_object('action', p_action));
   RETURN QUERY SELECT true, NULL::text, new_id, (now_utc + interval '5 minutes') AT TIME ZONE 'UTC';
