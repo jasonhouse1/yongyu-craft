@@ -52,7 +52,7 @@ jobs:
       EXPECT_C: "53"
       EXPECT_D: "41"
       EXPECT_E: "39"
-      EXPECT_F: "45"
+      EXPECT_F: "46"
       EXPECT_U: "60"
     steps:
       - uses: actions/checkout@v4

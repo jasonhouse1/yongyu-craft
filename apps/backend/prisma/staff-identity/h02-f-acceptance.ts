@@ -180,17 +180,22 @@ const bV2 = await new Browser().login(au[V2]);
 
   // 偽造斷言：未註冊的驗證器、UV=false、外站 origin、被竄改的簽章計數 → 都不簽發
   const before = (await owner.query(`SELECT count(*)::int n FROM identity.step_up_grant`)).rows[0].n;
-  const i1 = await propose(bA, "identity.session.revoke", T1);
-  const b1 = await (await bA.req("POST", `/step-up/intents/${i1}/begin`)).json();
-  const rogue = await post(bA, `/step-up/intents/${i1}/finish`, { response: new SoftAuthenticator(-7, ORIGIN).login(b1) });
-  const after = await post(bA, `/step-up/intents/${i1}/finish`, { response: au[A].login(b1) });
-  const i2 = await propose(bA, "identity.session.revoke", T1);
-  const noUv = await confirm(bA, au[A], i2, { userVerified: false });
-  const i3 = await propose(bA, "identity.session.revoke", T1);
-  const foreign = await confirm(bA, au[A], i3, { origin: "https://evil.test" });
-  const i4 = await propose(bA, "identity.session.revoke", T1);
-  const oldCount = await confirm(bA, au[A], i4, { counter: 1 });
+  const neg = await new Browser().login(au[A]); // 失敗的意圖會佔用每個 session 最多 5 個未確認意圖的額度
+  const i1 = await propose(neg, "identity.session.revoke", T1);
+  const b1 = await (await neg.req("POST", `/step-up/intents/${i1}/begin`)).json();
+  const rogue = await post(neg, `/step-up/intents/${i1}/finish`, { response: new SoftAuthenticator(-7, ORIGIN).login(b1) });
+  const after = await post(neg, `/step-up/intents/${i1}/finish`, { response: au[A].login(b1) });
+  const i2 = await propose(neg, "identity.session.revoke", T1);
+  const noUv = await confirm(neg, au[A], i2, { userVerified: false });
+  const i3 = await propose(neg, "identity.session.revoke", T1);
+  const foreign = await confirm(neg, au[A], i3, { origin: "https://evil.test" });
+  const i4 = await propose(neg, "identity.session.revoke", T1);
+  const oldCount = await confirm(neg, au[A], i4, { counter: 1 });
+  const i5 = await propose(neg, "identity.session.revoke", T1);
+  const i6 = await propose(neg, "identity.session.revoke", T1);
   const n = (await owner.query(`SELECT count(*)::int n FROM identity.step_up_grant`)).rows[0].n;
+  check(!!i1 && !!i5 && i6 === "" && (await lastAudit("step_up.propose")).detail.reason === "too_many_open_intents",
+    "H02-F 每個 session 最多 5 個未確認的操作意圖（防止濫發挑戰）");
   check(rogue.status === 403 && after.status === 403 && !noUv && !foreign && !oldCount && n === before,
     "H02-F-01 未註冊驗證器、用者未驗證、外站 origin、簽章計數倒退 → 不簽發；失敗即燒掉該挑戰（同一挑戰不能再用真斷言補簽）",
     `${rogue.status} ${after.status} ${n}/${before}`);
