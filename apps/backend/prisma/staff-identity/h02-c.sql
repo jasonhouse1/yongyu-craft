@@ -109,11 +109,15 @@ BEGIN
 END;
 $$;
 
--- Global lock order (D-F01). Every function takes row locks in this order and never goes backwards:
---   challenge → enrollment → staff (ascending id when more than one) → credential → session.
--- Per-staff serialization: operations touching several rows of one staff member (suspension, revoking a
--- credential, logging out all devices) take the staff row exclusively (FOR NO KEY UPDATE, the same lock an
--- UPDATE of staff.status takes); single-row operations (validate, logout, login) take it FOR SHARE.
+-- Global lock order (D-F01). The staff row is the serialization unit:
+--   1. a one-time challenge may be consumed first (its own row only; nothing waits on it afterwards);
+--   2. then staff rows — when more than one, in ascending id order;
+--   3. only then rows belonging to the locked staff: enrollment → credential → session → staff_role → step_up_grant.
+-- Operations touching several rows of one staff member (suspension, revoking a credential, logging out all
+-- devices, issuing an invite, cross-staff admin actions on the target) take that staff row exclusively
+-- (FOR NO KEY UPDATE, the same lock an UPDATE of staff.status takes); single-row operations (validate, logout,
+-- login, registration) take it FOR SHARE. Unlocked peeks are only used to learn which staff row to lock and
+-- read immutable columns (staff_id of a credential/session/enrollment).
 CREATE FUNCTION identity.staff_lock(p_staff text, p_exclusive boolean) RETURNS identity.staff
   LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -150,6 +154,8 @@ DECLARE
 BEGIN
   PERFORM identity.txn_guard();
   PERFORM identity.challenge_sweep();
+  -- lock order: staff before its enrollment (peek the immutable staff_id first)
+  PERFORM identity.staff_lock(x.staff_id, false) FROM identity.staff_enrollment x WHERE x.token_hash = p_token_hash;
   SELECT * INTO e FROM identity.staff_enrollment
    WHERE token_hash = p_token_hash AND consumed_at IS NULL AND revoked_at IS NULL
      AND expires_at > (clock_timestamp() AT TIME ZONE 'UTC')
@@ -197,14 +203,13 @@ BEGIN
   IF ch_staff IS NULL THEN
     why := 'challenge_invalid';
   ELSE
+    s := identity.staff_lock(ch_staff, false);  -- lock order: challenge → staff → enrollment
     SELECT * INTO e FROM identity.staff_enrollment
      WHERE token_hash = p_token_hash AND consumed_at IS NULL AND revoked_at IS NULL
        AND expires_at > (clock_timestamp() AT TIME ZONE 'UTC')
      FOR UPDATE;
     IF e.id IS NULL OR e.staff_id <> ch_staff THEN
       why := 'enrollment_invalid';
-    ELSE
-      s := identity.staff_lock(ch_staff, false);  -- lock order: challenge → enrollment → staff
     END IF;
     IF why IS NOT NULL THEN
       NULL;

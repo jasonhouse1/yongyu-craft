@@ -51,7 +51,8 @@ jobs:
       EXPECT_B: "85"
       EXPECT_C: "53"
       EXPECT_D: "41"
-      EXPECT_U: "43"
+      EXPECT_E: "39"
+      EXPECT_U: "55"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,7 +78,7 @@ jobs:
         shell: bash
         run: |
           cd apps/backend
-          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts
+          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts prisma/staff-identity/h02-e-acceptance.ts
 
       - name: H02-B identity data model (independent logins per role)
         env:
@@ -120,3 +121,15 @@ jobs:
           cd ../..
           if grep -q "^FAIL" h02d.log; then echo "H02-D acceptance has failures"; exit 1; fi
           grep -Fx "H02-D 驗收：${EXPECT_D}/${EXPECT_D} 通過" h02d.log
+
+      - name: H02-E RBAC, CSRF, online administration on real PostgreSQL + real HTTP (svc login)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-e-acceptance.ts | tee ../../h02e.log
+          cd ../..
+          if grep -q "^FAIL" h02e.log; then echo "H02-E acceptance has failures"; exit 1; fi
+          grep -Fx "H02-E 驗收：${EXPECT_E}/${EXPECT_E} 通過" h02e.log

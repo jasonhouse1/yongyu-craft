@@ -273,8 +273,9 @@ let crdX = "";
        FROM pg_proc p WHERE p.pronamespace='identity'::regnamespace`)).rows;
   const exposed = fns.filter((f: any) => f.svc).map((f: any) => f.proname).sort();
   check(JSON.stringify(exposed) === JSON.stringify(["passkey_challenge_burn", "passkey_login_begin", "passkey_login_credential", "passkey_login_finish",
-    "passkey_registration_begin", "passkey_registration_finish", "session_logout", "session_logout_all", "session_revoke_own_credential", "session_validate"]),
-    "H02-C50 服務帳號只能執行 6 個 passkey 函式＋4 個 session 函式（H02-D）", exposed.join(","));
+    "passkey_registration_begin", "passkey_registration_finish", "session_logout", "session_logout_all", "session_revoke_own_credential", "session_validate"]
+    .concat(["credential_revoke_other", "rbac_authorize", "staff_enrollment_issue", "staff_sessions_revoke", "staff_set_status", "staff_whoami"]).sort()),
+    "H02-C50 服務帳號只能執行 6 個 passkey 函式＋4 個 session 函式（H02-D）＋6 個 RBAC／管理函式（H02-E）", exposed.join(","));
   const bad = fns.filter((f: any) => !(f.proconfig ?? []).some((c: string) => c.startsWith("search_path=") && c.trim().endsWith("pg_temp")));
   check(bad.length === 0, "H02-C50 所有函式固定 search_path 且 pg_temp 最後", bad.map((f: any) => f.proname).join(","));
 }
