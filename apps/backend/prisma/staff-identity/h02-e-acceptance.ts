@@ -367,8 +367,9 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
   const EXPECT = ["credential_revoke_other", "passkey_challenge_burn", "passkey_login_begin", "passkey_login_credential", "passkey_login_finish",
     "passkey_registration_begin", "passkey_registration_finish", "rbac_authorize", "session_logout", "session_logout_all", "session_revoke_own_credential",
     "session_validate", "staff_enrollment_issue", "staff_sessions_revoke", "staff_set_status", "staff_whoami",
-    "approval_request_approve", "approval_request_create", "approval_request_list", "staff_role_grant", "step_up_abort", "step_up_begin", "step_up_finish", "step_up_intent_view", "step_up_propose", "service_token_issue"].sort();
-  check(JSON.stringify(exposed) === JSON.stringify(EXPECT), "H02-E-11 服務帳號可執行的函式恰為 26 個（passkey 6＋session 4＋RBAC/管理 6＋step-up／雙人核准 9＋權杖簽發 1）", exposed.join(","));
+    "approval_request_approve", "approval_request_create", "approval_request_list", "staff_role_grant", "step_up_abort", "step_up_begin", "step_up_finish", "step_up_intent_view", "step_up_propose", "service_token_issue",
+    "passkey_add_own_abort", "passkey_add_own_begin", "passkey_add_own_finish", "staff_role_revoke"].sort();
+  check(JSON.stringify(exposed) === JSON.stringify(EXPECT), "H02-E-11 服務帳號可執行的函式恰為 30 個（passkey 6＋session 4＋RBAC/管理 6＋step-up／雙人核准 9＋權杖簽發 1＋I-A 本人加 passkey 3／撤銷角色 1）", exposed.join(","));
   const secdef = fns.filter((f: any) => f.prosecdef);
   check(secdef.every((f: any) => f.owner === "yy_identity_owner" && (f.svc || f.proname === "credential_revoke" || f.proname === "token_public_keys")) && fns.every((f: any) => !f.app && !f.pub)
     && secdef.filter((f: any) => f.proname !== "credential_revoke").every((f: any) => f.cfg.includes("lock_timeout=3s")),

@@ -94,7 +94,8 @@ const lastAudit = async (action: string) =>
 const tokenCount = async () => (await owner.query(`SELECT count(*)::int n FROM identity.service_token`)).rows[0].n as number;
 const keys = () => readTokenPublicKeys(verifier);
 const PUB = { version: "3", lock_version: "7", generation: "2", nonce: "n-abc" };
-const X = (req: string, aud: "media-publish-service" | "media-takedown-service" = "media-publish-service") => ({ aud, env: "ci", req });
+const X = (req: string, aud: "media-publish-service" | "media-takedown-service" = "media-publish-service") =>
+  ({ aud, env: "ci", op: (aud === "media-takedown-service" ? "takedown" : "publish") as "publish" | "takedown", req });
 
 try {
 // ── 0. 合成組織與離線登錄的簽發鑰匙 ────────────────────────────────────────────────

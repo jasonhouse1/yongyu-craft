@@ -20,6 +20,7 @@ function spyStore() {
     async revokeSessions(...a) { calls.push(["sessions", ...a]); return { ok: true, reason: null, revoked: 1 }; },
     async revokeCredential(...a) { calls.push(["credential", ...a]); return { ok: true, reason: null }; },
     async grantRole(...a) { calls.push(["role", ...a]); return { ok: true, reason: null }; },
+    async revokeRole(...a) { calls.push(["unrole", ...a]); return { ok: true, reason: null }; },
     async requestApproval(...a) { calls.push(["request", ...a]); return { ok: true, reason: null, requestId: "apr_aaaaaaaaaaaaaaaa", expiresAt: new Date() }; },
     async listApprovals(...a) { calls.push(["list", ...a]); return []; },
     async approve(...a) { calls.push(["approve", ...a]); return { ok: true, reason: null, enrollmentId: "enr_aaaaaaaaaaaaaaaa", expiresAt: new Date() }; },
@@ -84,8 +85,19 @@ describe("H02-F grants and dual approval: input policy", () => {
     expect((await svc.setStatus(TOK, CSRF, "stf_bbbbbbbbbbbbbbbb", "suspended", undefined)).ok).toBe(false);
     expect((await svc.revokeSessions(TOK, CSRF, "stf_bbbbbbbbbbbbbbbb", "abc")).ok).toBe(false);
     expect((await svc.grantRole(TOK, CSRF, "stf_bbbbbbbbbbbbbbbb", "content_editor", null)).ok).toBe(false);
+    expect((await svc.revokeRole(TOK, CSRF, "stf_bbbbbbbbbbbbbbbb", "content_editor", undefined)).ok).toBe(false);
     expect((await svc.approve(TOK, CSRF, "apr_aaaaaaaaaaaaaaaa", "")).ok).toBe(false);
     expect(calls).toEqual([]);
+  });
+  it("I-A6 role revocation: well-formed target and role; hashes only", async () => {
+    const { store, calls } = spyStore();
+    const svc = new StaffAccessService(store);
+    expect((await svc.revokeRole(TOK, CSRF, "admin", "content_editor", "7")).ok).toBe(false);
+    expect((await svc.revokeRole(TOK, CSRF, "stf_bbbbbbbbbbbbbbbb", "Editor!", "7")).ok).toBe(false);
+    expect((await svc.revokeRole(TOK, "x", "stf_bbbbbbbbbbbbbbbb", "content_editor", "7")).ok).toBe(false);
+    expect(calls).toEqual([]);
+    expect((await svc.revokeRole(TOK, CSRF, "stf_bbbbbbbbbbbbbbbb", "content_editor", "7")).ok).toBe(true);
+    expect(calls).toEqual([["unrole", sha256hex(TOK), sha256hex(CSRF), "stf_bbbbbbbbbbbbbbbb", "content_editor", "7"]]);
   });
   it("approval requests: known kinds, well-formed target, role and reason", async () => {
     const { store, calls } = spyStore();

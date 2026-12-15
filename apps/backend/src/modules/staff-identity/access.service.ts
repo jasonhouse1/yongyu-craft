@@ -31,6 +31,8 @@ export interface IdentityAccessStore {
   revokeSessions(sessionHash: string, csrfHash: string, targetStaff: string, grantId: string): Promise<Outcome & { revoked: number }>;
   revokeCredential(sessionHash: string, csrfHash: string, credentialPk: string, grantId: string): Promise<Outcome>;
   grantRole(sessionHash: string, csrfHash: string, targetStaff: string, roleKey: string, grantId: string): Promise<Outcome>;
+  /** I-A6 */
+  revokeRole(sessionHash: string, csrfHash: string, targetStaff: string, roleKey: string, grantId: string): Promise<Outcome>;
   requestApproval(sessionHash: string, csrfHash: string, kind: ApprovalKind, targetStaff: string, roleKey: string | null, reason: string, grantId: string): Promise<Outcome & { requestId: string | null; expiresAt: Date | null }>;
   listApprovals(sessionHash: string): Promise<PendingApproval[]>;
   approve(sessionHash: string, csrfHash: string, requestId: string, tokenHash: string | null, grantId: string): Promise<Outcome & { enrollmentId: string | null; expiresAt: Date | null }>;
@@ -64,6 +66,10 @@ export class PgIdentityAccessStore implements IdentityAccessStore {
   }
   async grantRole(h: string, c: string, target: string, role: string, g: string) {
     const r = (await this.db.query(`SELECT * FROM identity.staff_role_grant($1, $2, $3, $4, $5)`, [h, c, target, role, g])).rows[0];
+    return { ok: r?.ok === true, reason: r?.reason ?? null };
+  }
+  async revokeRole(h: string, c: string, target: string, role: string, g: string) {
+    const r = (await this.db.query(`SELECT * FROM identity.staff_role_revoke($1, $2, $3, $4, $5)`, [h, c, target, role, g])).rows[0];
     return { ok: r?.ok === true, reason: r?.reason ?? null };
   }
   async requestApproval(h: string, c: string, kind: ApprovalKind, target: string, role: string | null, reason: string, g: string) {
@@ -140,6 +146,17 @@ export class StaffAccessService {
     const s = this.h(sessionToken), c = this.h(csrfToken), g = parseGrantId(grantId);
     if (!s || !c || !g || typeof targetStaff !== "string" || !STAFF_ID.test(targetStaff) || typeof roleKey !== "string" || !ROLE.test(roleKey)) return DENIED;
     return this.store.grantRole(s, c, targetStaff, roleKey, g);
+  }
+
+  /**
+   * I-A6 controlled role revocation: one identity manager (identity.role.grant) with a step-up grant bound to
+   * (identity.role.revoke, target, role_key). Never self; the last active holder of identity_admin / identity_approver
+   * stays (removing it is an offline-owner operation).
+   */
+  async revokeRole(sessionToken: unknown, csrfToken: unknown, targetStaff: unknown, roleKey: unknown, grantId: unknown): Promise<Outcome> {
+    const s = this.h(sessionToken), c = this.h(csrfToken), g = parseGrantId(grantId);
+    if (!s || !c || !g || typeof targetStaff !== "string" || !STAFF_ID.test(targetStaff) || typeof roleKey !== "string" || !ROLE.test(roleKey)) return DENIED;
+    return this.store.revokeRole(s, c, targetStaff, roleKey, g);
   }
 
   /** Requester A: sensitive role grant, account recovery or reactivation of a suspended staff member */

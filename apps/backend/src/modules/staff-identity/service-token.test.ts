@@ -1,7 +1,7 @@
 // H02-G unit acceptance: request digest, JWS signing/verification rules, issuing-service input policy (no database).
 // Database-side grant consumption, jti recording and the public-key source are verified on real PostgreSQL
 // by prisma/staff-identity/h02-g-acceptance.ts.
-import { createHash, generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   StaffServiceTokenService, rawPublicKey, serviceRequestDigest, signServiceToken, verifyServiceToken,
@@ -21,7 +21,13 @@ const claims = (o: Partial<ServiceTokenClaims> = {}): ServiceTokenClaims => ({
   iss: "h02-identity", aud: "media-publish-service", env: "ci", op: "publish", req: REQ, sid: "a".repeat(64),
   sub: "user:stf_aaaaaaaaaaaaaaaa", amr: ["webauthn", "uv"], authAt: T - 30, iat: T - 5, exp: T + 55, jti: "b".repeat(32), ...o,
 });
-const X: VerifyExpectation = { aud: "media-publish-service", env: "ci", req: REQ, nowMs: NOW };
+const X: VerifyExpectation = { aud: "media-publish-service", env: "ci", op: "publish", req: REQ, nowMs: NOW };
+/** Signs arbitrary header/payload text (to build validly signed but non-canonical tokens) */
+const signRaw = (header: string, payload: string, k: KeyObject = K1) => {
+  const input = `${Buffer.from(header).toString("base64url")}.${Buffer.from(payload).toString("base64url")}`;
+  return `${input}.${sign(null, Buffer.from(input, "ascii"), k).toString("base64url")}`;
+};
+const HDR = JSON.stringify({ alg: "EdDSA", typ: "JWT", kid: "h02-key1" });
 const tamper = (tok: string, f: (c: Record<string, unknown>) => void) => {
   const [h, p, s] = tok.split(".");
   const c = JSON.parse(Buffer.from(p, "base64url").toString());
@@ -82,8 +88,50 @@ describe("verifyServiceToken", () => {
     expect(v({ exp: T + 120 })).toEqual({ ok: false, reason: "bad_lifetime" });
     expect(v({ iat: T - 100, exp: T - 40, authAt: T - 100 })).toEqual({ ok: false, reason: "expired" });
     expect(v({ iat: T + 60, exp: T + 100, authAt: T })).toEqual({ ok: false, reason: "not_yet_valid" });
+    // I-A: strict expiry (no grace) and a small forward tolerance only for iat
+    expect(v({ iat: T - 60, exp: T, authAt: T - 60 })).toEqual({ ok: false, reason: "expired" });
+    expect(v({ iat: T - 59, exp: T + 1, authAt: T - 60 }).ok).toBe(true);
+    expect(v({ iat: T + 5, exp: T + 60, authAt: T }).ok).toBe(true);
+    expect(v({ iat: T + 6, exp: T + 60, authAt: T }).ok === false).toBe(true);
     expect(v({ authAt: T - 700 })).toEqual({ ok: false, reason: "step_up_stale" });
     expect(v({ authAt: T })).toEqual({ ok: false, reason: "step_up_stale" }); // after iat: impossible
+  });
+});
+
+describe("verifyServiceToken — I-A strict schema", () => {
+  const keys = [key("h02-key1")];
+  it("requires amr exactly [webauthn, uv]", () => {
+    for (const amr of [[], ["webauthn"], ["uv", "webauthn"], ["webauthn", "uv", "pwd"], "webauthn uv"]) {
+      expect(verifyServiceToken(signServiceToken(claims({ amr: amr as never }), "h02-key1", K1), keys, X)).toEqual({ ok: false, reason: "bad_amr" });
+    }
+  });
+  it("requires the expected operation even when the audience allows it", () => {
+    const t = signServiceToken(claims(), "h02-key1", K1);
+    expect(verifyServiceToken(t, keys, { ...X, op: "rollback" })).toEqual({ ok: false, reason: "bad_op" });
+  });
+  it("rejects unknown or missing claims, duplicate keys and non-canonical encodings even when validly signed", () => {
+    const body = JSON.stringify(claims());
+    expect(verifyServiceToken(signServiceToken({ ...claims(), extra: 1 } as never, "h02-key1", K1), keys, X)).toEqual({ ok: false, reason: "bad_claims" });
+    const { jti: _jti, ...noJti } = claims();
+    expect(verifyServiceToken(signServiceToken(noJti as never, "h02-key1", K1), keys, X)).toEqual({ ok: false, reason: "bad_claims" });
+    expect(verifyServiceToken(signRaw(HDR, body.replace('"sub":"user:stf_aaaaaaaaaaaaaaaa"', '"sub":"user:stf_bbbbbbbbbbbbbbbb","sub":"user:stf_aaaaaaaaaaaaaaaa"')), keys, X)).toEqual({ ok: false, reason: "bad_claims" });
+    expect(verifyServiceToken(signRaw(HDR, JSON.stringify(claims(), null, 1)), keys, X)).toEqual({ ok: false, reason: "bad_claims" });
+    const reordered = JSON.stringify(Object.fromEntries(Object.entries(claims()).reverse()));
+    expect(verifyServiceToken(signRaw(HDR, reordered), keys, X)).toEqual({ ok: false, reason: "bad_claims" });
+    expect(verifyServiceToken(signRaw(HDR, "[]"), keys, X)).toEqual({ ok: false, reason: "bad_claims" });
+    expect(verifyServiceToken(signRaw(HDR, body), keys, X).ok).toBe(true); // the canonical form itself is fine
+  });
+  it("rejects non-canonical headers and non-JSON parts", () => {
+    const body = JSON.stringify(claims());
+    expect(verifyServiceToken(signRaw('{"alg":"EdDSA", "typ":"JWT","kid":"h02-key1"}', body), keys, X)).toEqual({ ok: false, reason: "bad_header" });
+    expect(verifyServiceToken(signRaw('{"typ":"JWT","alg":"EdDSA","kid":"h02-key1"}', body), keys, X)).toEqual({ ok: false, reason: "bad_header" });
+    expect(verifyServiceToken(signRaw("not json", body), keys, X)).toEqual({ ok: false, reason: "malformed" });
+  });
+  it("rejects non-positive times and bad environments", () => {
+    const v = (o: Partial<ServiceTokenClaims>, x = X) => verifyServiceToken(signServiceToken(claims(o), "h02-key1", K1), keys, x);
+    expect(v({ authAt: 0 })).toEqual({ ok: false, reason: "bad_claims" });
+    expect(v({ iat: 1.5 as never })).toEqual({ ok: false, reason: "bad_claims" });
+    expect(v({ env: "CI" }, { ...X, env: "CI" })).toEqual({ ok: false, reason: "bad_env" });
   });
 });
 
@@ -114,10 +162,26 @@ describe("StaffServiceTokenService input policy", () => {
     expect(JSON.stringify(calls)).not.toContain(CSRF);
     expect(o.ok && verifyServiceToken(o.token, [key("h02-key1")], { ...X, nowMs: (T + 1) * 1000 }).ok).toBe(true);
   });
-  it("refuses to sign when the database digest disagrees, and requires an Ed25519 key", async () => {
+  it("refuses to sign when the database digest disagrees (redo_intent), and requires an Ed25519 key", async () => {
     const s = new StaffServiceTokenService(spy({ req: "f".repeat(64) }).store, { kid: "h02-key1", privateKey: K1 });
-    await expect(s.issue(TOK, CSRF, "7", "publish", "home", { version: "3", nonce: "n1" })).rejects.toThrow();
+    expect(await s.issue(TOK, CSRF, "7", "publish", "home", { version: "3", nonce: "n1" })).toEqual({ ok: false, reason: "redo_intent" });
     expect(() => new StaffServiceTokenService(spy().store, { kid: "h02-key1", privateKey: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey })).toThrow();
     expect(() => new StaffServiceTokenService(spy().store, { kid: "bad kid", privateKey: K1 })).toThrow();
+  });
+});
+
+describe("StaffServiceTokenService — I-A signing failure after the database commit", () => {
+  it("returns redo_intent once and never retries the spent grant", async () => {
+    const calls: unknown[] = [];
+    const store: IdentityServiceTokenStore = {
+      async issue(i) {
+        calls.push(i);
+        return { ok: true, reason: null, aud: "media-publish-service", env: "ci", op: "publish", req: REQ, sid: "a".repeat(64),
+          sub: "user:stf_aaaaaaaaaaaaaaaa", authAt: T - 30, iat: T, exp: T + 60, jti: "c".repeat(32), kid: "h02-key1" };
+      },
+    };
+    const s = new StaffServiceTokenService(store, { kid: "h02-key1", privateKey: K1 }, () => { throw new Error("hsm unavailable"); });
+    expect(await s.issue(TOK, CSRF, "7", "publish", "home", { version: "3", nonce: "n1" })).toEqual({ ok: false, reason: "redo_intent" });
+    expect(calls).toHaveLength(1);
   });
 });

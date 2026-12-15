@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../package.json"));
 const DB = "yy_h02ci";
 const PW = { yy_identity_svc: "h02ci-svc-throwaway", yy_app: "h02ci-app-throwaway", yy_h02ci_verifier: "h02ci-verifier-throwaway" }; // exists only in the throwaway container
-export const INSTALL = ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql"];
+export const INSTALL = ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql"];
 
 let nSimIntent = 0;
 /**

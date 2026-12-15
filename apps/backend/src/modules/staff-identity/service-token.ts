@@ -41,6 +41,10 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const JTI = /^[0-9a-f]{32}$/;
 const SUB = /^user:stf_[A-Za-z0-9]{16,32}$/;
 const PARAM_KEY = /^[a-z][a-z_]{0,30}$/;
+const ENV = /^[a-z][a-z0-9_-]{1,30}$/;
+/** I-A: the exact claim set, in the order the issuer serializes it (the encoding itself is checked byte for byte) */
+const CLAIM_KEYS = ["iss", "aud", "env", "op", "req", "sid", "sub", "amr", "authAt", "iat", "exp", "jti"] as const;
+const AMR = ["webauthn", "uv"] as const;
 
 /**
  * Request digest v1 — identical to identity.service_request_digest_v1:
@@ -74,35 +78,44 @@ export type PublicKeyRecord = { kid: string; alg: string; publicKey: string; act
 export type VerifyExpectation = {
   aud: TokenAudience;
   env: string;
+  op: TokenOp; // the operation the entry program is about to execute
   req: string; // the entry program's own serviceRequestDigest of the request it is about to execute
   nowMs?: number;
-  skewSeconds?: number; // clock tolerance, default 30
+  iatSkewSeconds?: number; // tolerance for an issuer clock slightly ahead, default 5 (exp has no grace at all)
   maxAuthAgeSeconds?: number; // step-up freshness, default 600 (hero R6: 10 minutes)
 };
 export type VerifyResult = { ok: true; claims: ServiceTokenClaims } | { ok: false; reason: string };
 
+const decode = (part: string): unknown => JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+
 /**
- * Key rules (same as the hero approval keys): not revoked; activated at or before iat; if retired, iat before retirement.
- * Claims: exact header, iss, aud, env, op allowed for aud, personal sub, req match, 0 < exp - iat ≤ 60, not expired,
- * iat not in the future, step-up fresh. jti one-time use is enforced by the entry program's database, not here.
+ * I-A strict verification (for the entry programs; integration is I-C):
+ *   - encoding: three base64url parts; header and payload must be byte-identical to the issuer's canonical JSON
+ *     (exact key sets and order, no duplicate keys, no whitespace, no unknown members);
+ *   - key: known kid, EdDSA, not revoked, activated at or before iat, and if retired, iat before retirement;
+ *   - claims: iss, aud, env, op (as expected AND allowed for aud), personal sub, req match, amr exactly webauthn+uv,
+ *     0 < exp - iat ≤ 60, strict expiry (now < exp, no grace), iat at most iatSkewSeconds ahead, step-up fresh.
+ * jti one-time use is enforced by the entry program's database, not here.
  */
 export function verifyServiceToken(token: unknown, keys: readonly PublicKeyRecord[], x: VerifyExpectation): VerifyResult {
   const fail = (reason: string): VerifyResult => ({ ok: false, reason });
   if (typeof token !== "string" || token.length > 2048) return fail("malformed");
   const parts = token.split(".");
   if (parts.length !== 3 || !parts.every((p) => B64URL_PART.test(p))) return fail("malformed");
-  let header: Record<string, unknown>, claims: Record<string, unknown>;
+  let header: unknown, payload: unknown;
   try {
-    header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
-    claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    header = decode(parts[0]);
+    payload = decode(parts[1]);
   } catch {
     return fail("malformed");
   }
-  if (!header || typeof header !== "object" || Object.keys(header).sort().join(",") !== "alg,kid,typ"
-      || header.alg !== "EdDSA" || header.typ !== "JWT" || typeof header.kid !== "string" || !KID.test(header.kid)) {
+  if (!header || typeof header !== "object" || Array.isArray(header)) return fail("bad_header");
+  const hd = header as Record<string, unknown>;
+  if (hd.alg !== "EdDSA" || hd.typ !== "JWT" || typeof hd.kid !== "string" || !KID.test(hd.kid)
+      || parts[0] !== json64({ alg: "EdDSA", typ: "JWT", kid: hd.kid })) {
     return fail("bad_header");
   }
-  const key = keys.find((k) => k.kid === header.kid);
+  const key = keys.find((k) => k.kid === hd.kid);
   if (!key || key.alg !== "EdDSA" || !TOKEN.test(key.publicKey)) return fail("unknown_key");
   let pub: KeyObject;
   try {
@@ -111,25 +124,29 @@ export function verifyServiceToken(token: unknown, keys: readonly PublicKeyRecor
     return fail("unknown_key");
   }
   if (!verify(null, Buffer.from(`${parts[0]}.${parts[1]}`, "ascii"), pub, Buffer.from(parts[2], "base64url"))) return fail("bad_signature");
-  const c = claims as Partial<ServiceTokenClaims>;
-  const now = Math.floor((x.nowMs ?? Date.now()) / 1000);
-  const skew = x.skewSeconds ?? 30;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return fail("bad_claims");
+  const c = payload as Record<string, unknown>;
+  if (Object.keys(c).length !== CLAIM_KEYS.length || !CLAIM_KEYS.every((k) => Object.prototype.hasOwnProperty.call(c, k))) return fail("bad_claims");
+  if (parts[1] !== json64(Object.fromEntries(CLAIM_KEYS.map((k) => [k, c[k]])))) return fail("bad_claims");
   if (!Number.isSafeInteger(c.iat) || !Number.isSafeInteger(c.exp) || !Number.isSafeInteger(c.authAt)) return fail("bad_claims");
   const iat = c.iat as number, exp = c.exp as number, authAt = c.authAt as number;
+  if (iat <= 0 || authAt <= 0) return fail("bad_claims");
   if (key.revokedAt) return fail("key_revoked");
   if (Math.floor(key.activatedAt.getTime() / 1000) > iat || (key.retiredAt && iat * 1000 >= key.retiredAt.getTime())) return fail("key_not_valid_at_iat");
   if (c.iss !== TOKEN_ISSUER) return fail("bad_issuer");
   if (c.aud !== x.aud) return fail("bad_audience");
-  if (c.env !== x.env) return fail("bad_env");
-  if (!c.op || !TOKEN_OPS.includes(c.op) || audienceOf(c.op) !== c.aud) return fail("bad_op");
+  if (typeof c.env !== "string" || !ENV.test(c.env) || c.env !== x.env) return fail("bad_env");
+  if (typeof c.op !== "string" || !TOKEN_OPS.includes(c.op as TokenOp) || c.op !== x.op || audienceOf(c.op as TokenOp) !== c.aud) return fail("bad_op");
   if (typeof c.sub !== "string" || !SUB.test(c.sub)) return fail("bad_subject");
+  if (!Array.isArray(c.amr) || c.amr.length !== AMR.length || !AMR.every((m, i) => (c.amr as unknown[])[i] === m)) return fail("bad_amr");
   if (typeof c.jti !== "string" || !JTI.test(c.jti) || typeof c.sid !== "string" || !HEX64.test(c.sid)) return fail("bad_claims");
   if (typeof c.req !== "string" || !HEX64.test(c.req) || c.req !== x.req) return fail("request_mismatch");
   if (exp <= iat || exp - iat > TOKEN_TTL_SECONDS) return fail("bad_lifetime");
-  if (now >= exp + skew) return fail("expired");
-  if (iat > now + skew) return fail("not_yet_valid");
+  const now = Math.floor((x.nowMs ?? Date.now()) / 1000);
+  if (now >= exp) return fail("expired");
+  if (iat > now + (x.iatSkewSeconds ?? 5)) return fail("not_yet_valid");
   if (authAt > iat || now - authAt > (x.maxAuthAgeSeconds ?? 600)) return fail("step_up_stale");
-  return { ok: true, claims: c as ServiceTokenClaims };
+  return { ok: true, claims: c as unknown as ServiceTokenClaims };
 }
 
 /** Reads the single trusted public-key source (run as a member of yy_identity_keyread) */
@@ -159,10 +176,12 @@ export class PgIdentityServiceTokenStore implements IdentityServiceTokenStore {
 
 export type SigningKey = { kid: string; privateKey: KeyObject };
 export type IssueResult = { ok: true; token: string; jti: string; expiresAt: Date } | { ok: false; reason: string };
+/** Signing step, replaceable in tests (I-A: a failure after the database committed must never reuse the grant) */
+export type TokenSigner = (claims: ServiceTokenClaims, kid: string, privateKey: KeyObject) => string;
 
 export class StaffServiceTokenService {
   private readonly publicKey: string;
-  constructor(private readonly store: IdentityServiceTokenStore, private readonly key: SigningKey) {
+  constructor(private readonly store: IdentityServiceTokenStore, private readonly key: SigningKey, private readonly signer: TokenSigner = signServiceToken) {
     if (!KID.test(key.kid)) throw new Error("signing kid must match h02-<id>");
     this.publicKey = rawPublicKey(key.privateKey); // throws unless Ed25519
   }
@@ -171,7 +190,12 @@ export class StaffServiceTokenService {
     return typeof token === "string" && TOKEN.test(token) ? sha256hex(token) : null;
   }
 
-  /** Exchange one confirmed step-up grant for one signed service token for exactly that operation */
+  /**
+   * Exchange one confirmed step-up grant for one signed service token for exactly that operation.
+   * I-A: the database commits the consumption and the jti before signing. If anything fails after that commit
+   * (digest drift, signer error), the result is "redo_intent": the grant is spent for good (a retry with it is
+   * step_up_used) and the staff member has to propose and confirm the operation again. Nothing is retried here.
+   */
   async issue(sessionToken: unknown, csrfToken: unknown, grantId: unknown, op: unknown, target: unknown, params: unknown): Promise<IssueResult> {
     const s = this.h(sessionToken), c = this.h(csrfToken), g = parseGrantId(grantId);
     const p = params === undefined || params === null ? {} : params;
@@ -183,11 +207,17 @@ export class StaffServiceTokenService {
     const prm = p as Record<string, string>;
     const r = await this.store.issue({ sessionHash: s, csrfHash: c, grantId: g, op: op as TokenOp, target, params: prm, kid: this.key.kid, publicKey: this.publicKey });
     if (!r.ok) return { ok: false, reason: r.reason ?? "denied" };
-    if (r.req !== serviceRequestDigest(op, target, prm) || r.kid !== this.key.kid) throw new Error("service token digest drift");
+    if (r.req !== serviceRequestDigest(op, target, prm) || r.kid !== this.key.kid) return { ok: false, reason: "redo_intent" };
     const claims: ServiceTokenClaims = {
       iss: TOKEN_ISSUER, aud: r.aud, env: r.env, op: r.op, req: r.req, sid: r.sid, sub: r.sub,
       amr: ["webauthn", "uv"], authAt: r.authAt, iat: r.iat, exp: r.exp, jti: r.jti,
     };
-    return { ok: true, token: signServiceToken(claims, this.key.kid, this.key.privateKey), jti: r.jti, expiresAt: new Date(r.exp * 1000) };
+    let token: string;
+    try {
+      token = this.signer(claims, this.key.kid, this.key.privateKey);
+    } catch {
+      return { ok: false, reason: "redo_intent" };
+    }
+    return { ok: true, token, jti: r.jti, expiresAt: new Date(r.exp * 1000) };
   }
 }

@@ -16,12 +16,22 @@
 //   session's own hash, so the cookie alone proves nothing (a cross-site page can neither read it nor set the header).
 // - E-F05: per-client rate limit and body-size cap (in-memory; a multi-instance deployment must swap in a shared store
 //   before the router is mounted).
+// WO-H02-HERO-INTEGRATION-01 I-A additions:
+// - I-A1 trusted confirmation page (GET /confirm, confirm.js, confirm.css; see confirm-page.ts) and security headers on
+//   every response (frame-ancestors 'none', X-Frame-Options DENY, nosniff, COOP/CORP same-origin, no-referrer).
+// - Origin isolation: the router serves exactly the H02 origins; constructing it with an origin that is also listed as
+//   a business back-office origin throws, so a back office can never become "same-origin" with H02 (cookies, CSRF
+//   header, confirmation page).
+// - I-A5 own extra passkey (POST /passkeys/add/begin|finish), I-A6 role revocation (POST /staff/:id/roles/revoke).
+// - G: a failure after the database committed the token issue is "redo_intent" (409); the grant is never reused.
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import type { StaffAccessService } from "./access.service";
 import { StepUpError, type StaffStepUpService } from "./step-up.service";
 import { PasskeyError, STAFF_PRELOGIN_COOKIE, STAFF_PRELOGIN_COOKIE_OPTIONS, type StaffPasskeyService } from "./passkey.service";
 import { STAFF_SESSION_COOKIE, STAFF_SESSION_COOKIE_OPTIONS, type StaffSessionService } from "./session.service";
 import type { StaffServiceTokenService } from "./service-token";
+import { CONFIRM_CSS, CONFIRM_HTML, CONFIRM_JS, CONFIRM_PAGE_CSP } from "./confirm-page";
+import { OwnPasskeyError, type StaffOwnPasskeyService } from "./own-passkey.service";
 
 export const STAFF_CSRF_HEADER = "x-yy-staff-csrf";
 /** E-F04: readable by same-origin script only (no HttpOnly); never accepted without the header + database hash check */
@@ -34,7 +44,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({ windowMs: 60_000,
 /** Fixed-window limiter keyed by client address; authentication ceremonies get the smaller budget */
 export function rateLimiter(limits: RateLimits) {
   const hits = new Map<string, { n: number; until: number }>();
-  const AUTH = /^\/(login|register|step-up)\//;
+  const AUTH = /^\/(login|register|step-up|passkeys)\//;
   return (req: Request, res: Response, next: NextFunction) => {
     const now = Date.now();
     if (hits.size > 10_000) for (const [k, v] of hits) if (v.until <= now) hits.delete(k);
@@ -115,13 +125,29 @@ export function createStaffIdentityRouter(deps: {
   stepUp: StaffStepUpService;
   /** H02-G: optional — only an H02 deployment that holds the signing private key mounts the token route */
   tokens?: StaffServiceTokenService;
+  /** I-A5: optional — mounts the own-passkey routes */
+  ownPasskeys?: StaffOwnPasskeyService;
+  /** The H02 origin(s): the only origins allowed to make state-changing requests */
   origins: readonly string[];
+  /** Business back-office origins (never allowed here; listed so a misconfiguration that overlaps them fails at start-up) */
+  businessOrigins?: readonly string[];
   limits?: RateLimits;
 }): Router {
   const { passkeys, sessions, access, stepUp } = deps;
+  if (deps.origins.length === 0 || deps.origins.some((o) => (deps.businessOrigins ?? []).includes(o))) {
+    throw new Error("H02 origins must be non-empty and disjoint from business back-office origins");
+  }
   const r = express.Router();
   r.use((_req, res, next) => {
-    res.set("Cache-Control", "no-store"); // E-F02: first, so parser/origin/limit errors are never cached either
+    res.set({
+      "Cache-Control": "no-store", // E-F02: first, so parser/origin/limit errors are never cached either
+      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+      "X-Frame-Options": "DENY",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    });
     next();
   });
   r.use(rateLimiter(deps.limits ?? DEFAULT_RATE_LIMITS));
@@ -137,6 +163,17 @@ export function createStaffIdentityRouter(deps: {
     res.clearCookie(STAFF_SESSION_COOKIE, STAFF_SESSION_COOKIE_OPTIONS);
     res.clearCookie(STAFF_CSRF_COOKIE, STAFF_CSRF_COOKIE_OPTIONS);
   };
+
+  // ── I-A1: trusted confirmation page (static; everything shown comes from the database through the JSON API) ──
+  r.get("/confirm", (_req, res) => {
+    res.set("Content-Security-Policy", CONFIRM_PAGE_CSP).type("html").send(CONFIRM_HTML);
+  });
+  r.get("/confirm.js", (_req, res) => {
+    res.type("application/javascript").send(CONFIRM_JS);
+  });
+  r.get("/confirm.css", (_req, res) => {
+    res.type("text/css").send(CONFIRM_CSS);
+  });
 
   // Registration with a one-time invite (the invite token travels in the body; it is not a session)
   r.post("/register/begin", wrap(async (req, res) => {
@@ -260,6 +297,32 @@ export function createStaffIdentityRouter(deps: {
     reply(res, await access.grantRole(session(req), csrf(req), req.params.id, req.body?.roleKey, grant(req)));
   }));
 
+  r.post("/staff/:id/roles/revoke", wrap(async (req, res) => {
+    reply(res, await access.revokeRole(session(req), csrf(req), req.params.id, req.body?.roleKey, grant(req)));
+  }));
+
+  // ── I-A5: add a passkey to the signed-in staff member's own account (one step-up grant per ceremony) ──
+  const own = deps.ownPasskeys;
+  if (own) {
+    r.post("/passkeys/add/begin", wrap(async (req, res) => {
+      try {
+        res.json(await own.begin(session(req), csrf(req), grant(req)));
+      } catch (e) {
+        if (!(e instanceof OwnPasskeyError)) throw e;
+        res.status(403).json({ error: e.code });
+      }
+    }));
+    r.post("/passkeys/add/finish", wrap(async (req, res) => {
+      try {
+        await own.finish(session(req), csrf(req), grant(req), req.body?.response, req.body?.label);
+        res.status(204).end();
+      } catch (e) {
+        if (!(e instanceof OwnPasskeyError)) throw e;
+        res.status(403).json({ error: e.code });
+      }
+    }));
+  }
+
   r.post("/credentials/:pk/revoke", wrap(async (req, res) => {
     reply(res, await access.revokeCredential(session(req), csrf(req), req.params.pk, grant(req)));
   }));
@@ -286,7 +349,9 @@ export function createStaffIdentityRouter(deps: {
       const b = req.body ?? {};
       const o = await tokens.issue(session(req), csrf(req), b.grantId, b.op, b.target, b.params);
       if (o.ok) res.json({ token: o.token, jti: o.jti, expiresAt: o.expiresAt.toISOString() });
-      else res.status(o.reason === "signing_key_unavailable" ? 503 : 403).json({ error: o.reason === "signing_key_unavailable" ? "unavailable" : "denied" });
+      else if (o.reason === "signing_key_unavailable") res.status(503).json({ error: "unavailable" });
+      else if (o.reason === "redo_intent") res.status(409).json({ error: "redo_intent" }); // grant spent; propose and confirm again
+      else res.status(403).json({ error: "denied" });
     }));
   }
 

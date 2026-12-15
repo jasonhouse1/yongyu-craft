@@ -54,7 +54,8 @@ jobs:
       EXPECT_E: "39"
       EXPECT_F: "46"
       EXPECT_G: "31"
-      EXPECT_U: "71"
+      EXPECT_I: "30"
+      EXPECT_U: "78"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,7 +84,7 @@ jobs:
         shell: bash
         run: |
           cd apps/backend
-          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts prisma/staff-identity/h02-e-acceptance.ts prisma/staff-identity/h02-f-acceptance.ts prisma/staff-identity/h02-g-acceptance.ts
+          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts prisma/staff-identity/h02-e-acceptance.ts prisma/staff-identity/h02-f-acceptance.ts prisma/staff-identity/h02-g-acceptance.ts prisma/staff-identity/h02-i-acceptance.ts
 
       - name: H02-B identity data model (independent logins per role)
         env:
@@ -162,3 +163,15 @@ jobs:
           cd ../..
           if grep -q "^FAIL" h02g.log; then echo "H02-G acceptance has failures"; exit 1; fi
           grep -Fx "H02-G 驗收：${EXPECT_G}/${EXPECT_G} 通過" h02g.log
+
+      - name: H02-I (I-A) trusted confirmation page, own passkey, role revocation, security generation, token guard v2 on real PostgreSQL + real HTTP + real WebAuthn
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-i-acceptance.ts | tee ../../h02i.log
+          cd ../..
+          if grep -q "^FAIL" h02i.log; then echo "H02-I acceptance has failures"; exit 1; fi
+          grep -Fx "H02-I 驗收：${EXPECT_I}/${EXPECT_I} 通過" h02i.log
