@@ -65,7 +65,7 @@ try {
   const a = await connect(ADMIN);
   await a.query(`SET TimeZone = 'UTC'; SET ROLE yy_identity_owner`);
   await a.query(`SELECT set_config('identity.deployment_env', 'ci', false)`);
-  for (const f of ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql"]) await a.query(sql(idDir, f));
+  for (const f of ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql", "h02-k.sql"]) await a.query(sql(idDir, f));
   const b = await connect(ADMIN);
   await b.query(`SET TimeZone = 'UTC'; SET ROLE yy_owner`);
   for (const f of ["r4.sql", "r5.sql", "r6.sql"]) await b.query(sql(here, f));
@@ -123,7 +123,7 @@ const newKey = async (kid) => {
   await idOwner.query(`INSERT INTO identity.token_signing_key(kid, public_key, activated_at) VALUES ($1, $2, (now() AT TIME ZONE 'UTC') - interval '1 minute')`, [kid, k]);
   keys[kid] = k;
 };
-let KID = "ici-key1";
+let KID = "h02-ici-key1";
 let nIntent = 0, nVer = 0;
 async function grant(action, target, params, sess) {
   const id = `int_id${String(++nIntent).padStart(14, "0")}`;
@@ -183,7 +183,7 @@ try {
                                      ["grt_idPPPPPPPPPPPPPP", P, "content_publisher", `user:${A}`, `user:${V}`], ["grt_idDDDDDDDDDDDDDD", D, "content_takedown", `user:${A}`, `user:${V}`]])
     await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ($1,$2,$3,$4,$5)`, [id, s, r, by, ap]);
   await idOwner.query(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES ($1,$2,'crd_PPPPPPPPPPPPPPPP',(now() AT TIME ZONE 'UTC') + interval '1 hour',$3),($4,$5,'crd_DDDDDDDDDDDDDDDD',(now() AT TIME ZONE 'UTC') + interval '1 hour',$6)`, [SESS, P, CSRF, SD, D, CD]);
-  await newKey("ici-key1");
+  await newKey("h02-ici-key1");
   await heroOwner.query(`INSERT INTO "site_media_approval_keys"("keyId","publicKey","activatedAt") VALUES ('key-id','MCowBQYDK2VwAyEA',(now() AT TIME ZONE 'UTC') - interval '1 hour')`);
   await app.query(`SELECT site_media_ensure_slot('home.hero')`);
   check(true, "ID-03 合成資料：員工 4 位（含發布者、撤下者）、passkey、session、角色、簽發鑰匙、Hero 槽位與核定鑰匙");
@@ -225,7 +225,7 @@ try {
     const after = await used();
     check(/key_revoked/.test(late?.message ?? "") && after.u === before.u,
       "ID-12 撤銷先：撤鑰提交後，同鑰匙簽出的未用權杖 → key_revoked，jti 未消耗", msg(late));
-    KID = "ici-key2";
+    KID = "h02-ici-key2";
     await newKey(KID);
   }
 
@@ -315,8 +315,79 @@ try {
     check(wrongRole?.code === "42501" && au?.actor === `user:${D}` && au.action === "taken_down",
       "ID-16 撤下：發布入口登入不能呼叫撤下入口（42501）；撤下入口以撤下者本人權杖成功，actor＝本人", `${msg(wrongRole)} ${JSON.stringify(au)}`);
   }
+  // ── 8. h02-k（IA-R03）：單調安全世代——時間戳看不出、計數器擋得住 ───────────────────────
+  if (SESS_) {
+    await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ('grt_idPeditorXXXXXX',$1,'content_editor',$2,NULL)`, [P, `user:${A}`]);
+    const s = await slot();
+    const v = await mkVersion();
+    const gid = await grant("content.hero.publish", "home.hero", { version: v.id, lock: String(s.l), generation: String(s.g), approval: "apr_idK" }, SESS_);
+    // 離線擁有者撤掉 P 的另一個角色，但把撤銷時間寫成一天前：時間戳安全世代（greatest(...) > created_at）看不出變動
+    await idOwner.query(`UPDATE identity.staff_role SET revoked_at = (now() AT TIME ZONE 'UTC') - interval '1 day', revoked_by = 'bootstrap:offline' WHERE id='grt_idPeditorXXXXXX'`);
+    const epochOk = (await idOwner.query(`SELECT identity.staff_security_epoch($1) <= g.created_at ok FROM identity.step_up_grant g WHERE g.id=$2`, [P, gid])).rows[0].ok;
+    const r = (await svc.query(`SELECT * FROM identity.service_token_issue($1,$2,$3,'publish','home.hero',$4::jsonb,$6,$5)`,
+      [SESS_, CSRF_, gid, JSON.stringify({ version: v.id, lock: String(s.l), generation: String(s.g), approval: "apr_idK" }), KID, keys[KID]])).rows[0];
+    const reason = (await idOwner.query(`SELECT detail->>'reason' r FROM identity.audit WHERE action='content.hero.publish' ORDER BY id DESC LIMIT 1`)).rows[0]?.r;
+    check(epochOk === true && r.ok === false && reason === "step_up_stale",
+      "ID-20 IA-R03：撤銷時間與授權單時間無法區分先後（時間戳世代判定「未變」）→ 單調計數器仍判定授權單過期（step_up_stale），不依賴時鐘精度",
+      JSON.stringify({ epochOk, ok: r.ok, reason }));
+  }
+
+  // ── 9. h02-k（IA-R02）：最後一位核准者——兩條連線同時撤銷兩位核准者 ──────────────────────
+  {
+    const A2 = "stf_BBBBBBBBBBBBBBBB", V2 = "stf_WWWWWWWWWWWWWWWW";
+    const SA = H("1"), CA = H("2"), SA2 = H("3"), CA2 = H("4");
+    await idOwner.query(`INSERT INTO identity.staff(id,display_name,created_by) VALUES ($1,'ID 合成 A2','bootstrap:offline'),($2,'ID 合成 V2','bootstrap:offline')`, [A2, V2]);
+    await idOwner.query(`INSERT INTO identity.staff_credential(id,staff_id,credential_id,public_key,algorithm) VALUES
+      ('crd_AAAAAAAAAAAAAAAA',$1,'idCredAAAAAAAAAAAAAA',decode(repeat('03',64),'hex'),-8),('crd_BBBBBBBBBBBBBBBB',$2,'idCredBBBBBBBBBBBBBB',decode(repeat('04',64),'hex'),-8)`, [A, A2]);
+    await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ('grt_idBBBBBBBBBBBBBB',$1,'identity_admin','bootstrap:offline',NULL),('grt_idWWWWWWWWWWWWWW',$2,'identity_approver','bootstrap:offline',NULL)`, [A2, V2]);
+    await idOwner.query(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES
+      ($1,$2,'crd_AAAAAAAAAAAAAAAA',(now() AT TIME ZONE 'UTC') + interval '1 hour',$3),($4,$5,'crd_BBBBBBBBBBBBBBBB',(now() AT TIME ZONE 'UTC') + interval '1 hour',$6)`, [SA, A, CA, SA2, A2, CA2]);
+    const g1 = await grant("identity.role.revoke", V, { role_key: "identity_approver" }, SA);
+    const g2 = await grant("identity.role.revoke", V2, { role_key: "identity_approver" }, SA2);
+    const c1 = await connect(urlAs("yy_identity_svc"));
+    const c2 = await connect(urlAs("yy_identity_svc"));
+    await c1.query("BEGIN");
+    const r1 = (await c1.query(`SELECT * FROM identity.staff_role_revoke($1,$2,$3,'identity_approver',$4)`, [SA, CA, V, g1])).rows[0];
+    let r2done = false;
+    const p2 = c2.query(`SELECT * FROM identity.staff_role_revoke($1,$2,$3,'identity_approver',$4)`, [SA2, CA2, V2, g2]).then((x) => { r2done = true; return x.rows[0]; }, (e) => { r2done = true; return e; });
+    await sleep(700);
+    const waited = !r2done;
+    await c1.query("COMMIT");
+    const r2 = await p2;
+    const holders = (await idOwner.query(`SELECT identity.critical_role_holders('identity_approver') n`)).rows[0].n;
+    check(r1.ok === true && waited && r2?.ok === false && r2.reason === "last_holder" && Number(holders) === 1,
+      "ID-21 IA-R02：兩位管理者同時各撤一位核准者 → 第二筆等第一筆提交後重新計數，得 last_holder；核准者恰剩 1 位（不會同時被撤光）",
+      JSON.stringify({ r1, waited, r2: r2?.reason ?? msg(r2), holders }));
+
+    // 線上停權最後一位核准者 → 提交時的延後檢查擋下（check_violation），狀態不變
+    const g3 = await grant("identity.staff.suspended", V2, {}, SA);
+    const e3 = await errOf(svc.query(`SELECT * FROM identity.staff_set_status($1,$2,$3,'suspended',$4)`, [SA, CA, V2, g3]));
+    const st = (await idOwner.query(`SELECT status FROM identity.staff WHERE id=$1`, [V2])).rows[0].status;
+    check(e3?.code === "23514" && /last active holder/.test(e3.message) && st === "active",
+      "ID-22 IA-R02：線上停權最後一位核准者 → 提交時延後檢查拒絕（23514），整筆回滾，對方仍為 active", `${msg(e3)} ${st}`);
+
+    // ── 10. h02-k（IA-R03）：新增 passkey 開始後、完成前撤掉另一把 passkey → 完成被拒 ─────────
+    const addOwn = async (label) => {
+      const g = await grant("passkey.add_own", A, {}, SA);
+      const ch = (label.charCodeAt(0) % 10).toString().repeat(64);
+      const b = (await svc.query(`SELECT * FROM identity.passkey_add_own_begin($1,$2,$3,$4)`, [SA, CA, g, ch])).rows[0];
+      return { g, ch, b };
+    };
+    const finish = (x, cred) => svc.query(`SELECT * FROM identity.passkey_add_own_finish($1,$2,$3,$4,$5,decode(repeat('05',64),'hex'),-8,0,'{}',true,'ID')`,
+      [SA, CA, x.g, x.ch, cred]).then((r) => r.rows[0]);
+    const ok1 = await addOwn("1");
+    const f1 = await finish(ok1, "idCredNEW1XXXXXXXXXX");
+    const ok2 = await addOwn("2");
+    const extra = (await idOwner.query(`SELECT id FROM identity.staff_credential WHERE credential_id='idCredNEW1XXXXXXXXXX'`)).rows[0].id;
+    await idOwner.query(`UPDATE identity.staff_credential SET revoked_at = now() AT TIME ZONE 'UTC', revoked_by = 'bootstrap:offline' WHERE id=$1`, [extra]);
+    const f2 = await finish(ok2, "idCredNEW2XXXXXXXXXX");
+    check(ok1.b.ok === true && f1.ok === true && ok2.b.ok === true && f2.ok === false && f2.reason === "step_up_stale",
+      "ID-23 IA-R03：新增 passkey 完成時重驗原授權單——開始與完成之間撤掉另一把 passkey（安全世代前進）→ 完成被拒（step_up_stale）；無變動時正常完成",
+      JSON.stringify({ b1: ok1.b, f1, b2: ok2.b, f2 }));
+  }
+
   const fin = await used();
-  const succ = (await root.query(`SELECT count(*)::int n FROM site_media_audit WHERE id LIKE 'ent\\_%'`)).rows[0].n;
+  const succ =(await root.query(`SELECT count(*)::int n FROM site_media_audit WHERE id LIKE 'ent\\_%'`)).rows[0].n;
   check(fin.u === fin.x && fin.x === succ, "ID-17 全程：消耗列數＝執行紀錄列數＝入口稽核列數（每次成功恰一筆，失敗零副作用）", JSON.stringify({ fin, succ }));
 } catch (e) {
   check(false, "ID-99 未預期例外（後續項目未執行）", msg(e) + "\n" + e.stack);

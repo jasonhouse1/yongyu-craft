@@ -96,6 +96,7 @@ BEGIN
     WHEN EXISTS (SELECT 1 FROM identity.staff_credential c WHERE c.id IN (ss.credential_id, g.credential_id)
                   AND (c.revoked_at IS NOT NULL OR c.staff_id <> st.staff_id)) THEN 'credential_revoked'
     WHEN g.id IS NULL OR g.consumed_at IS NULL OR g.session_hash <> st.session_hash THEN 'grant_invalid'
+    WHEN identity.grant_gen_stale(g.id, st.staff_id) THEN 'security_epoch_moved'          -- h02-k IA-R03 (monotonic counter)
     WHEN identity.staff_security_epoch(st.staff_id) > g.created_at THEN 'security_epoch_moved'
     WHEN NOT identity.staff_has_permission(st.staff_id, identity.op_permission('content.hero.' || st.op)) THEN 'permission_denied'
     ELSE NULL END;

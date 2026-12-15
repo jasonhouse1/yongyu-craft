@@ -105,6 +105,7 @@
     }
   },
   "candidate": {
-    "h02-j.sql": "WO-H02-HERO-INTEGRATION-01 I-C (not yet accepted). New: entry_token_check_v1 (locked re-check of the full issued record for the Hero v7 entry)."
+    "h02-j.sql": "WO-H02-HERO-INTEGRATION-01 I-C (not yet accepted). New: entry_token_check_v1 (locked re-check of the full issued record for the Hero v7 entry).",
+    "h02-k.sql": "WO-H02-HERO-INTEGRATION-01 I-C3 (not yet accepted). IA-R03 monotonic security generation (staff_security_gen + grant/request snapshots; grant_consume v4, approval_request_approve v3, passkey_add_own_finish v2); IA-R02 last-holder serialization (advisory lock + deferred commit check)."
   }
 }
