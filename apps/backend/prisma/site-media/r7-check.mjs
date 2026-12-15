@@ -132,7 +132,7 @@ async function owner(q, params) {
   await db.exec(`${SU} SET ROLE yy_identity_owner;`);
   try { return await db.query(q, params ?? []); } finally { await db.exec(SU); }
 }
-async function grant(action, target, params) {
+async function grant(action, target, params, sess = SESS) {
   // 全在一句 SQL 內完成：timestamp（無時區）不經 JS 往返（PGlite 會以本機時區解析，台北 +8 會讓授權單「已過期」）
   const id = `int_ic${String(++nIntent).padStart(14, "0")}`;
   await owner(
@@ -140,7 +140,7 @@ async function grant(action, target, params) {
      INSERT INTO identity.op_intent(id, session_hash, actor, env, action, target, params, digest, created_at, expires_at, confirmed_at)
      SELECT $1, s.id_hash, s.staff_id, identity.deployment_env(), $3, $4, jsonb_strip_nulls($5::jsonb),
             identity.op_digest_v1($1, identity.deployment_env(), s.id_hash, s.staff_id, $3, $4, $5::jsonb, NULL, 1), t.at, t.at + interval '5 minutes', t.at
-       FROM identity.staff_session s, t WHERE s.id_hash = $2`, [id, SESS, action, target, JSON.stringify(params)]);
+       FROM identity.staff_session s, t WHERE s.id_hash = $2`, [id, sess, action, target, JSON.stringify(params)]);
   const r = await owner(
     `INSERT INTO identity.step_up_grant(session_hash, op_digest, created_at, expires_at, intent_id, credential_id, challenge_hash)
      SELECT s.id_hash, i.digest, i.created_at, i.expires_at, i.id, s.credential_id, encode(sha256(convert_to(i.id, 'UTF8')), 'hex')
@@ -148,10 +148,11 @@ async function grant(action, target, params) {
      RETURNING id`, [id]);
   return String(r.rows[0].id);
 }
-async function issue(op, target, params) {
-  const gid = await grant(`content.hero.${op}`, target, params);
-  const r = (await as("yy_identity_svc", `SELECT * FROM identity.service_token_issue($1,$2,$3,$4,$5,$6::jsonb,'h02-ci-key1',$7)`,
-    [SESS, CSRF, gid, op, target, JSON.stringify(params), PUB])).rows[0];
+let KID = "h02-ci-key1", KPUB = null;
+async function issue(op, target, params, sess = SESS, csrf = CSRF) {
+  const gid = await grant(`content.hero.${op}`, target, params, sess);
+  const r = (await as("yy_identity_svc", `SELECT * FROM identity.service_token_issue($1,$2,$3,$4,$5,$6::jsonb,$8,$7)`,
+    [sess, csrf, gid, op, target, JSON.stringify(params), KPUB ?? PUB, KID])).rows[0];
   if (!r.ok) {
     const au = (await owner(`SELECT action, outcome, detail FROM identity.audit ORDER BY id DESC LIMIT 1`)).rows;
     throw new Error(`issue refused: ${r.reason} ${JSON.stringify(au)}`);
@@ -160,6 +161,7 @@ async function issue(op, target, params) {
            authAt: Number(r.auth_at), iat: Number(r.iat), exp: Number(r.exp), jti: r.jti };
 }
 let flowOk = true;
+let mk; // 建素材＋送審版本（IC-40 定義，後段沿用）
 try {
   await owner(`INSERT INTO identity.staff(id,display_name,created_by) VALUES ($1,'IC 合成 A','bootstrap:offline'),($2,'IC 合成 V','bootstrap:offline'),($3,'IC 合成 P','bootstrap:offline')`, [A, V, P]);
   await owner(`INSERT INTO identity.staff_credential(id,staff_id,credential_id,public_key,algorithm) VALUES ($1,$2,'icCredPPPPPPPPPPPPPP',decode(repeat('01',64),'hex'),-8)`, [CRD, P]);
@@ -174,14 +176,14 @@ try {
   await db.exec(SU);
   const app = (q, p) => as("yy_app", q, p);
   await app(`SELECT site_media_ensure_slot('home.hero')`);
-  const mk = async (n) => {
+  mk = async (n) => {
     const hash = (n.toString(16).padStart(4, "0") + "e".repeat(60)).slice(0, 64);
     await app(`INSERT INTO "media_assets"(id,"storageKey","fileHash","mimeType","byteSize",width,height,"hasAlpha","createdBy")
                VALUES ($1,$2,$3,'image/webp',100,1600,1000,true,'admin-key:request:r7')`, [`a${n}`, `a${n}.webp`, hash]);
     await app(`UPDATE "media_assets" SET provenance='verified',"provenanceRef"='WO-IC',"verifiedBy"='user:qa',"verifiedAt"=now() WHERE id=$1`, [`a${n}`]);
     await app(`INSERT INTO "site_media_versions"(id,"slotKey",revision,"assetId","assetHash","contractVersion",alt,metadata,"contentHash",status,"createdBy")
                VALUES ($1,'home.hero',$2,$3,$4,'hero-slot/v1','鑽戒','{"cx":0.5}',$5,'submitted','admin-key:request:r7')`,
-      [`v${n}`, n, `a${n}`, hash, ("c" + n.toString(16)).padEnd(64, "0")]);
+      [`v${n}`, n * 10, `a${n}`, hash, ("c" + n.toString(16)).padEnd(64, "0")]);
   };
   await mk(1);
   ok("IC-40 合成資料：H02 員工／passkey／session／角色／簽發鑰匙＋Hero 槽位／素材／送審版本");
@@ -236,9 +238,68 @@ if (flowOk) {
         `SELECT * FROM site_media_entry_v7_publish('h02-ci-key1', $1, $2::jsonb, 'home.hero', 'v1', $3, $4, $5::jsonb, 'apr_ic1')`,
         [PUB, JSON.stringify(t3), s0.l, s0.g, appr("v1", s0.g)], /key_revoked/);
     } catch (e) { bad("IC-48 撤鑰", e.message); }
+
+    // ── 回退／撤下／停權（換第二把簽發鑰匙；第一把已在 IC-48 撤銷）──
+    try {
+      const kp2 = generateKeyPairSync("ed25519");
+      KPUB = kp2.publicKey.export({ format: "jwk" }).x; KID = "h02-ci-key2";
+      await owner(`INSERT INTO identity.token_signing_key(kid, public_key, activated_at) VALUES ('h02-ci-key2', $1, (now() AT TIME ZONE 'UTC') - interval '1 minute')`, [KPUB]);
+      await db.exec(`${SU} SET ROLE yy_owner;`);
+      await db.query(`INSERT INTO "site_media_approval_keys"("keyId","publicKey","activatedAt") VALUES ('key-r7b','MCowBQYDK2VwAyEA',(now() AT TIME ZONE 'UTC') - interval '1 hour')`);
+      await db.exec(SU);
+      await mk(2);
+      const callAs = (fn, role, args) => as(role, `SELECT * FROM ${fn}`, args);
+      const apprB = (action, ver, ch, gen) => JSON.stringify({ ...JSON.parse(appr(ver, gen)), action, contentHash: ch, keyId: "key-r7b" });
+      // 發布 v2（v1 → superseded）
+      let s = await slot();
+      const pv2 = { version: "v2", lock: String(s.l), generation: String(s.g), approval: "apr_ic2" };
+      const t5 = await issue("publish", "home.hero", pv2);
+      await callAs("site_media_entry_v7_publish('h02-ci-key2', $1, $2::jsonb, 'home.hero', 'v2', $3, $4, $5::jsonb, 'apr_ic2')", "yy_media_entry_publish",
+        [KPUB, JSON.stringify(t5), s.l, s.g, apprB("publish", "v2", "c2".padEnd(64, "0"), s.g)]);
+      await db.exec(SU);
+      s = await slot();
+      const pr = { source: "v1", lock: String(s.l), generation: String(s.g), approval: "apr_ic3" };
+      const t6 = await issue("rollback", "home.hero", pr);
+      const rb = (ev) => callAs("site_media_entry_v7_rollback('h02-ci-key2', $1, $2::jsonb, 'home.hero', 'v1', $3, $4, $5::jsonb, 'apr_ic3', $6)", "yy_media_entry_publish",
+        [KPUB, JSON.stringify(t6), s.l, s.g, apprB("rollback", "v1", "c1".padEnd(64, "0"), s.g), ev]);
+      await expectFail("IC-50 回退：歷史證據不屬於來源版本（拿 v2 的核定當 v1 證據）→ P0422", "yy_media_entry_publish",
+        "SELECT * FROM site_media_entry_v7_rollback('h02-ci-key2', $1, $2::jsonb, 'home.hero', 'v1', $3, $4, $5::jsonb, 'apr_ic3', 'apr_ic2')",
+        [KPUB, JSON.stringify(t6), s.l, s.g, apprB("rollback", "v1", "c1".padEnd(64, "0"), s.g)], /evidence does not belong/);
+      const r = (await rb("apr_ic1")).rows[0];
+      await db.exec(SU);
+      const cp = (await db.query(`SELECT "rollbackSourceVersionId" src, status FROM site_media_versions WHERE id=$1`, ["ver_" + t6.jti])).rows[0];
+      if (r.auditId === "ent_" + t6.jti && cp?.src === "v1" && cp.status === "published") ok("IC-51 回退成功：歷史證據（v1 發布核定）鎖後重驗、複本 ver_<jti> 已發布、jti→唯一稽核");
+      else bad("IC-51 回退", JSON.stringify({ r, cp }));
+      // 撤下：另一位員工（content_takedown 角色、自己的 passkey 與 session）
+      const D = "stf_DDDDDDDDDDDDDDDD", SD = H("d"), CD = H("e");
+      await owner(`INSERT INTO identity.staff(id,display_name,created_by) VALUES ($1,'IC 合成 D','bootstrap:offline')`, [D]);
+      await owner(`INSERT INTO identity.staff_credential(id,staff_id,credential_id,public_key,algorithm) VALUES ('crd_DDDDDDDDDDDDDDDD',$1,'icCredDDDDDDDDDDDDDD',decode(repeat('02',64),'hex'),-8)`, [D]);
+      await owner(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ('grt_icDDDDDDDDDDDDDD',$1,'content_takedown',$2,$3)`, [D, `user:${A}`, `user:${V}`]);
+      await owner(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES ($1,$2,'crd_DDDDDDDDDDDDDDDD',(now() AT TIME ZONE 'UTC') + interval '1 hour',$3)`, [SD, D, CD]);
+      s = await slot();
+      const reason = "緊急撤下：IC 預檢";
+      const t7 = await issue("takedown", "home.hero", { lock: String(s.l), reason }, SD, CD);
+      await expectFail("IC-52 撤下權杖拿到發布入口角色 → 權限拒絕（角色分權）", "yy_media_entry_publish",
+        "SELECT * FROM site_media_entry_v7_takedown('h02-ci-key2', $1, $2::jsonb, 'home.hero', $3, $4)", [KPUB, JSON.stringify(t7), s.l, reason], /permission denied/);
+      await expectFail("IC-53 撤下理由與確認時不同 → req_mismatch", "yy_media_entry_takedown",
+        "SELECT * FROM site_media_entry_v7_takedown('h02-ci-key2', $1, $2::jsonb, 'home.hero', $3, $4)", [KPUB, JSON.stringify(t7), s.l, reason + "!"], /req_mismatch/);
+      const td = (await callAs("site_media_entry_v7_takedown('h02-ci-key2', $1, $2::jsonb, 'home.hero', $3, $4)", "yy_media_entry_takedown", [KPUB, JSON.stringify(t7), s.l, reason])).rows[0];
+      await db.exec(SU);
+      const au = (await db.query(`SELECT actor, action FROM site_media_audit WHERE id=$1`, [td.auditId])).rows[0];
+      if (au?.actor === `user:${D}` && au.action === "taken_down") ok("IC-54 撤下成功：actor＝撤下者本人（權杖 sub），jti→唯一稽核");
+      else bad("IC-54 撤下", JSON.stringify({ td, au }));
+      // 停權：簽發後才停權 → 未使用的權杖失效
+      await mk(3);
+      s = await slot();
+      const t8 = await issue("publish", "home.hero", { version: "v3", lock: String(s.l), generation: String(s.g), approval: "apr_ic4" });
+      await owner(`UPDATE identity.staff SET status='suspended' WHERE id=$1`, [P]);
+      await expectFail("IC-55 簽發後員工被停權 → 未使用權杖拒絕（staff_inactive／session_invalid）", "yy_media_entry_publish",
+        "SELECT * FROM site_media_entry_v7_publish('h02-ci-key2', $1, $2::jsonb, 'home.hero', 'v3', $3, $4, $5::jsonb, 'apr_ic4')",
+        [KPUB, JSON.stringify(t8), s.l, s.g, apprB("publish", "v3", "c3".padEnd(64, "0"), s.g)], /staff_inactive|session_invalid|security_epoch/);
+    } catch (e) { bad("IC-5x 回退／撤下／停權", e.message); }
     await db.exec(SU);
     const n = (await db.query(`SELECT (SELECT count(*) FROM site_media_entry_token_uses)::int u, (SELECT count(*) FROM site_media_entry_executions)::int x`)).rows[0];
-    if (n.u === 1 && n.x === 1) ok("IC-49 失敗呼叫零副作用：token_uses 1 列、executions 1 列（只有 IC-45）");
+    if (n.u === 4 && n.x === 4) ok("IC-49 失敗呼叫零副作用：token_uses 4 列＝executions 4 列（只有 4 次成功：發布 v1、發布 v2、回退、撤下）");
     else bad("IC-49 零副作用", JSON.stringify(n));
   }
 }
