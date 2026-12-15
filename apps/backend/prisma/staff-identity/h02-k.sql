@@ -324,8 +324,10 @@ END;
 $$;
 
 -- Commit-time backstop for every online path (role revocation, suspension / status change through the service login).
+-- SECURITY DEFINER: a DEFERRED trigger fires at COMMIT as the session's role (yy_identity_svc), outside the definer
+-- function that made the change; the service login has no EXECUTE on the internal lock / count helpers.
 CREATE FUNCTION identity.critical_role_commit_check() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $$
 DECLARE
   k text;
 BEGIN

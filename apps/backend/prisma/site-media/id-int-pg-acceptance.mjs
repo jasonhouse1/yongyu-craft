@@ -253,7 +253,7 @@ try {
   // ── 5. 入口交易回滾 = 零副作用；回應遺失查詢 ───────────────────────────────────────
   {
     // 停權再復職會讓舊 session／授權世代失效：重建 session
-    await idOwner.query(`UPDATE identity.staff_session SET revoked_at = coalesce(revoked_at, now() AT TIME ZONE 'UTC') WHERE id_hash=$1`, [SESS]);
+    await idOwner.query(`UPDATE identity.staff_session SET revoked_at = now() AT TIME ZONE 'UTC', revoke_reason = 'admin_revoke' WHERE id_hash=$1 AND revoked_at IS NULL`, [SESS]);
     const NS = H("f"), NC = H("9");
     await idOwner.query(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES ($1,$2,'crd_PPPPPPPPPPPPPPPP',(now() AT TIME ZONE 'UTC') + interval '1 hour',$3)`, [NS, P, NC]);
     SESS_ = NS; CSRF_ = NC;
