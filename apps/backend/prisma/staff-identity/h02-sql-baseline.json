@@ -92,9 +92,19 @@
           "change": "H02-G service tokens, public-key source, audit de-sensitization (accepted conditionally, #56 comment 7618898948)"
         }
       ]
+    },
+    "h02-i.sql": {
+      "sha256": "6bca0df9ef47d4afec9a6099a9154141f915551efbd1466d33bf9d133d84a2ae",
+      "accepted_at": "9b975d5",
+      "history": [
+        {
+          "commit": "6199ce5",
+          "change": "WO-H02-HERO-INTEGRATION-01 I-A reinforcement (conditional PASS, issue #56 comment 7736078982; frozen as 7th baseline by the same ruling)"
+        }
+      ]
     }
   },
   "candidate": {
-    "h02-i.sql": "WO-H02-HERO-INTEGRATION-01 I-A (not yet accepted). Supersedes in place: op_permission, grant_consume (security generation), step_up_finish (precheck before burn), approval_request_approve (requester generation), service_token_insert_guard (v2). New: passkey_add_own_*, staff_role_revoke, staff_security_epoch, staff_zz_status_clock."
+    "h02-j.sql": "WO-H02-HERO-INTEGRATION-01 I-C (not yet accepted). New: entry_token_check_v1 (locked re-check of the full issued record for the Hero v7 entry)."
   }
 }
