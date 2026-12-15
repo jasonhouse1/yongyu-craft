@@ -58,6 +58,10 @@ BEGIN
     RAISE EXCEPTION 'token environment mismatch' USING ERRCODE = 'P0403';
   END IF;
 
+  -- 業務參數一律必填：NULL 會被 jsonb_strip_nulls 從 req 拿掉，且 r4 的 "lockVersion" <> NULL 判斷為 NULL＝不攔（樂觀鎖失效）
+  IF p_slot IS NULL OR EXISTS (SELECT 1 FROM jsonb_each(p_params) e WHERE jsonb_typeof(e.value) <> 'string') THEN
+    RAISE EXCEPTION 'entry parameters must all be present' USING ERRCODE = 'P0422';
+  END IF;
   SELECT * INTO chk FROM identity.entry_token_check_v1(p_kid, p_public_key, p_claims, p_op, v_aud, p_slot, p_params);
 
   BEGIN
@@ -70,16 +74,16 @@ BEGIN
       RAISE EXCEPTION 'token replay (jti already consumed)' USING ERRCODE = 'P0403';
   END;
   subject := chk.subject;
-  expires_at := chk.expires_at;
+  expires_at := chk.valid_until;   -- 權杖 exp、session 絕對／閒置期限、step-up 時效中最早者；Hero 鎖後以實際時間重判
 END;
 $$;
 
--- 鎖後時間重判（L10 之後呼叫）：權杖嚴格 exp、無寬限。
+-- 鎖後時間重判（L10 之後呼叫）：valid_until＝權杖 exp／session 期限／step-up 時效的最早者，嚴格、無寬限。
 CREATE FUNCTION site_media_entry_v7_deadline(p_expires_at timestamptz) RETURNS void
   LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF clock_timestamp() >= p_expires_at THEN
-    RAISE EXCEPTION 'token expired while waiting for locks' USING ERRCODE = 'P0403';
+    RAISE EXCEPTION 'token or session expired while waiting for locks' USING ERRCODE = 'P0403';
   END IF;
 END;
 $$;

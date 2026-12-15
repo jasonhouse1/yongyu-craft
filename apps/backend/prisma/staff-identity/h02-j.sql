@@ -18,7 +18,7 @@
 
 CREATE FUNCTION identity.entry_token_check_v1(p_kid text, p_public_key text, p_claims jsonb,
                                               p_op text, p_aud text, p_target text, p_params jsonb)
-  RETURNS TABLE (subject text, sid text, req text, issued_at timestamptz, expires_at timestamptz)
+  RETURNS TABLE (subject text, sid text, req text, issued_at timestamptz, expires_at timestamptz, valid_until timestamptz)
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   st identity.service_token%ROWTYPE;
@@ -103,8 +103,12 @@ BEGIN
     RAISE EXCEPTION 'entry_token: %', why USING ERRCODE = 'P0403';
   END IF;
 
+  -- valid_until: the earliest instant any time-bound condition above stops holding (token exp, session absolute and
+  -- idle expiry, step-up age). The Hero entry re-checks it with the real clock after its own locks (L8–L10).
   RETURN QUERY SELECT 'user:' || st.staff_id, v_sid, st.req,
-    st.issued_at AT TIME ZONE 'UTC', st.expires_at AT TIME ZONE 'UTC';
+    st.issued_at AT TIME ZONE 'UTC', st.expires_at AT TIME ZONE 'UTC',
+    least(st.expires_at, ss.absolute_expires_at, ss.last_seen_at + interval '30 minutes',
+          to_timestamp(v_auth + 600) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
 END;
 $$;
 

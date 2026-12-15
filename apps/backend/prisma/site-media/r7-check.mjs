@@ -108,6 +108,8 @@ await expectFail("IC-20 無合法簽發紀錄的 jti → P0403 not_issued", "yy_
 await expectFail("IC-22 環境不符 → P0403", "yy_media_entry_publish", pub, [claims.replace('"env":"ci"', '"env":"prod"')], /environment|P0403/);
 await expectFail("IC-23 takedown 理由超過 250 字 → P0422（H02 params 1000 位元組上限）", "yy_media_entry_takedown",
   `SELECT * FROM site_media_entry_v7_takedown('k', 'x', $1::jsonb, 'home.hero', 0, repeat('理', 251))`, [claims], /250|P0422/);
+await expectFail("IC-24 業務參數 NULL（lock）→ P0422：不得因 jsonb_strip_nulls 從 req 消失而繞過樂觀鎖（Codex 審查疑點 1）", "yy_media_entry_publish",
+  `SELECT * FROM site_media_entry_v7_publish('k', 'x', $1::jsonb, 'home.hero', 'v1', NULL, 0, '{}'::jsonb, 'apr1')`, [claims], /must all be present/);
 {
   const r = await as("yy_media_entry_publish", `SELECT * FROM site_media_entry_status($1)`, ["0123456789abcdef0123456789abcdef"]);
   if (r.rows.length === 1 && r.rows[0].state === "not_consumed") ok("IC-30 回應遺失查詢：失敗交易未消耗 jti（not_consumed）");
