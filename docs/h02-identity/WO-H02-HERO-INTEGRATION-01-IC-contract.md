@@ -14,7 +14,7 @@
 | `site_media_entry_executions` | 同上 | — | jti ↔ 業務稽核一對一（jti PK、auditId UNIQUE）。 |
 | `site_media_entry_status(jti)` | 同上 | `yy_media_publisher` | 回應遺失時查詢狀態，不重送另一次發布。 |
 
-安裝順序：H02 鏈 b→…→i→**j**，Hero 鏈 r4→r5→r6，最後 **r7**（r7 依賴 j）。j／r7 一旦核定即加入凍結雜湊。
+安裝順序：H02 鏈 b→…→i，Hero 鏈 r4→r5→r6，再 **j**（要授權給 Hero 的 `yy_media_publisher`，角色須已存在），最後 **r7**（依賴 j）。j／r7 一旦核定即加入凍結雜湊。
 
 ## 1. 全域鎖序（跨 schema，所有寫入者共同遵守）
 
@@ -24,10 +24,12 @@
 |---|---|---|---|---|
 | L1 | `identity.token_signing_key`（kid 列） | FOR SHARE | 撤銷／退役：該列 UPDATE（排他） | H02 簽發鑰匙的**共享／排他撤銷鎖**；沿用 h02-g 既有順序「key（葉）→ staff → …」。 |
 | L2 | `identity.staff`（sub 對應列） | FOR SHARE | 停權、角色撤銷、passkey 撤銷：員工列排他（h02-d 全域序「員工列→名下列」） | 讓「撤銷先」或「入口先」二擇一序列化。 |
-| L3 | `identity.staff_session`（session_hash 列） | FOR SHARE | 登出／停權串聯撤銷：UPDATE | |
-| L4 | `identity.staff_role`（該員工有效列） | FOR SHARE | `staff_role_revoke`：FOR UPDATE（先持員工排他） | 與 h02-e authorize 核心一致。 |
-| L5 | `identity.staff_credential`（session 綁定的那把） | FOR SHARE | 撤銷 passkey：UPDATE（先持員工排他） | 名下列，位於員工鎖之後。 |
-| L6 | `identity.service_token`（jti 列） | FOR SHARE | 無（append-only） | 只讀，確保列存在且不可變。 |
+| L3 | `identity.staff_credential`（session 綁定的那把＋授權單確認用的那把） | FOR SHARE | 撤銷 passkey：UPDATE（先持員工排他） | h02-c.sql:112–115 名下列順序「enrollment → **credential → session → staff_role** → step_up_grant」。 |
+| L4 | `identity.staff_session`（session_hash 列） | FOR SHARE | 登出／停權串聯撤銷：UPDATE | |
+| L5 | `identity.staff_role`（該員工有效列） | FOR SHARE | `staff_role_revoke`：FOR UPDATE（先持員工排他） | 與 h02-e authorize 核心一致。 |
+| L6 | `identity.step_up_grant` → `identity.service_token`（jti 列） | FOR SHARE | 無（grant 已消耗不可變；token append-only） | 只讀，確保列存在且不可變。 |
+
+（修訂：初稿把 session 排在 credential 之前，與 h02-c 定義的名下列順序相反；已改正為上表。service_token 本身 append-only，可在取鎖前先讀以得知 staff／session，不構成舊快照風險。）
 | L7 | `site_media_entry_token_uses`（jti） | INSERT（PK 唯一索引等待） | 同 jti 的並行重放 | 重放者在此等前者提交，之後拿到 unique_violation → P0403。 |
 | L8 | `site_media_slots`（slotKey） | FOR UPDATE | 其他發布／回退／撤下 | 沿用 r4。 |
 | L9 | `site_media_versions` → `media_assets` | FOR UPDATE → FOR SHARE | 同上 | 沿用 r4。 |
