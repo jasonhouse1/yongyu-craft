@@ -352,7 +352,7 @@ for (const id of [A, A2, A3, ED, PU, TK, AD, T1, T2, T3]) br[id] = await new Bro
   const tables = (await admin.query(`SELECT relname FROM pg_class WHERE relnamespace='identity'::regnamespace AND relkind='r' ORDER BY 1`)).rows.map((r: { relname: string }) => r.relname);
   const tr: [string, string][] = [];
   for (const t of tables) tr.push([t, codeOf(await errOf(owner.query(`TRUNCATE identity.${t} CASCADE`)))]);
-  check(tables.length === 17 && tr.every(([, c]) => c.startsWith("42501")), "H02-E-10 全部 17 張身分表擁有者也不能 TRUNCATE（B-F06）", JSON.stringify(tr));
+  check(tables.length === 20 && tr.every(([, c]) => c.startsWith("42501")), "H02-E-10 全部 20 張身分表（含 h02-k 安全世代 3 張）擁有者也不能 TRUNCATE（B-F06）", JSON.stringify(tr));
   const e1 = await errOf(owner.query(`INSERT INTO identity.role_permission(role_key, permission_key) VALUES ('admin','content.hero.publish')`));
   const e2 = await errOf(owner.query(`UPDATE identity.permission SET sensitive=false WHERE key='identity.staff.manage'`));
   const e3 = await errOf(svcRaw.query(`TRUNCATE identity.role_permission`));

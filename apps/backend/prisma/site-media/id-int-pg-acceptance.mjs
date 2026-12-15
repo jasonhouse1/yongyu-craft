@@ -149,6 +149,8 @@ async function issue(op, params, sess = SESS, csrf = CSRF) {
 }
 const slot = async () => (await root.query(`SELECT "lockVersion" l, "publishGeneration" g FROM "site_media_slots" WHERE "slotKey"='home.hero'`)).rows[0];
 async function mkVersion() {
+  // 每個槽位同時只能有一個送審版本：先把前一個未發布的送審版本標為 superseded（等同編輯者改送新版本）
+  await app.query(`UPDATE "site_media_versions" SET status='superseded' WHERE "slotKey"='home.hero' AND status='submitted'`);
   const n = ++nVer;
   const hash = (n.toString(16).padStart(4, "0") + "e".repeat(60)).slice(0, 64);
   await app.query(`INSERT INTO "media_assets"(id,"storageKey","fileHash","mimeType","byteSize",width,height,"hasAlpha","createdBy")
@@ -207,7 +209,6 @@ try {
   {
     // 入口先：入口交易持有簽發鑰匙列的共享鎖 → 撤銷要等；入口提交後撤銷才生效
     const p = await preparePublish();
-    const q = await preparePublish();
     const e = await pubConn();
     await e.query("BEGIN");
     await e.query(V7PUB(p.kid), p.args());
@@ -215,6 +216,7 @@ try {
     await rv.query(`SET ROLE yy_identity_owner; SET lock_timeout = '800ms'`);
     const blocked = await errOf(rv.query(`UPDATE identity.token_signing_key SET revoked_at = now() AT TIME ZONE 'UTC' WHERE kid=$1`, [p.kid]));
     await e.query("COMMIT");
+    const q = await preparePublish(); // 同一把鑰匙（尚未撤銷）簽出另一張未用權杖（每個槽位同時只能有一個送審版本，故在 p 提交後才建）
     const done = await errOf(rv.query(`UPDATE identity.token_signing_key SET revoked_at = now() AT TIME ZONE 'UTC' WHERE kid=$1`, [p.kid]));
     const ex = (await root.query(`SELECT count(*)::int n FROM site_media_entry_executions WHERE jti=$1`, [p.t.jti])).rows[0].n;
     check(blocked?.code === "55P03" && done === null && ex === 1,
