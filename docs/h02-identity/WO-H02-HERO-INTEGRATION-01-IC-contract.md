@@ -110,3 +110,16 @@
 1. `p_audit_id`：r4 `site_media_audit.id` 為 TEXT PK、無格式 CHECK，衍生值 `ent_` ‖ jti 即可唯一（已核對 r4.sql:169–185）。
 2. **takedown `reason` 長度衝突（已核對）**：r4 允許 reason ≤500 字元，但 H02 `op_intent.params` 限 `octet_length ≤ 1000` 位元組（h02-f.sql:93），中文 500 字 ≈1500 位元組會被拒。建議：入口把 takedown 理由上限定為 **250 字元**（中文 ≤750 位元組＋其他參數仍 <1000），讓本人在 H02 確認頁看得到理由原文；不採用只放雜湊（本人無法核對）。需 GPT 確認。
 3. `site_media_read_*` 唯讀函式保留給入口程式（驗核定章用），不收回。
+
+## 8. 實作狀態（本機，未推送）
+
+| 項目 | 檔案 | 狀態 |
+|---|---|---|
+| H02 側核對函式 | `apps/backend/prisma/staff-identity/h02-j.sql` | 候選；安裝時自我檢查（SECURITY DEFINER／擁有者／直接授權 yy_media_publisher／入口角色與 yy_app 無權） |
+| Hero 側 v7 入口 | `apps/backend/prisma/site-media/r7-h02.sql` | 候選；收回舊入口 EXECUTE；安裝時以實際 NOINHERIT 入口角色斷言權限 |
+| 預檢 | `apps/backend/prisma/site-media/r7-check.mjs` | PGlite 單連線 **36/36**（安裝、權限矩陣、早期拒絕、真簽發→發布、重放、req／公鑰／sub 竄改、撤鑰、回退＋歷史證據、撤下分權、停權失效） |
+| CI | `.github/workflows/h02-hero-int-db.yml` | 接入 r7 預檢（精確 36/36）；ubuntu-24.04；Hero install frozen；r5/r6 精確 74/85 |
+
+**預檢不是驗收**：PGlite 單連線無法做跨程序鎖競態、真 HTTP、WebAuthn、Prisma、PG18／16 矩陣、TTL 跨越鎖等待；這些屬 I-D。
+安裝陷阱（已處理）：同一連線先裝 H02 鏈會殘留 `search_path = identity, pg_catalog`，之後 Hero 物件會被建到 pg_catalog（權限錯誤）；r7 自行 `SET search_path = public, pg_catalog`，I-D 的同庫安裝器需在換鏈前 `RESET search_path` 或用不同連線。
+尚未做的 CI 補強：r4 65/48、vitest 192 的精確計數；同一拋棄式 DB 裝兩鏈的 PG18／16 矩陣；全後端 typecheck；j／r7 核定後的雜湊釘選。

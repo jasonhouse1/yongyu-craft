@@ -3,7 +3,7 @@
 # - 兩個 job 原封不動取自 h02-identity-db.yml 與 hero-r4-db.yml，只改觸發分支（各自的拋棄式 service container，互不共用）。
 # - 只用 GitHub Actions 的拋棄式 PostgreSQL；不連 Railway、不連任何正式／共用資料庫；不使用任何 repository secret。
 # - 只在整合分支 push 時觸發；不部署、不呼叫 AI、只用 GitHub-hosted runner。與 ci.yml 分開。
-# - I-C／I-D 的接合驗收（同一叢集裝兩條鏈、跨角色、NOINHERIT 有效權限等）之後加在這裡。
+# - I-C：h02-j＋r7 PGlite 預檢已接入（Hero job 最後一步）。I-D 真 PG 多程序驗收（同一叢集裝兩條鏈、跨角色、NOINHERIT 有效權限、競態）之後加在這裡。
 name: h02-hero-int-db
 
 on:
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   identity-real-postgres:
     name: identity on PostgreSQL ${{ matrix.pg }}${{ matrix.acceptance && ' (acceptance)' || ' (compat)' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # GPT 7736078982：統一固定 runner 映像
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -176,7 +176,7 @@ jobs:
 
   r4-real-postgres:
     name: r4 on PostgreSQL ${{ matrix.pg }}${{ matrix.acceptance && ' (acceptance)' || ' (compat)' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # GPT 7736078982：統一固定 runner 映像
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -215,8 +215,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - name: Install dependencies
-        run: cd apps/backend && pnpm install
+      - name: Install dependencies (frozen lockfile)
+        run: cd apps/backend && pnpm install --frozen-lockfile
 
       - name: SQL r4 on real PostgreSQL (DB-01..10, as non-owner yy_app)
         env:
@@ -263,7 +263,7 @@ jobs:
           set -euo pipefail
           node apps/backend/prisma/site-media/r5-pg-acceptance.mjs | tee r5.log
           if grep -q "^FAIL" r5.log; then echo "r5 acceptance has failures"; exit 1; fi
-          grep -E "^r5 驗收：[0-9]+/[0-9]+ 通過$" r5.log   # 摘要行必須存在（上方已確保沒有 FAIL）
+          grep -E "^r5 驗收：74/74 通過$" r5.log   # 精確計數（GPT 7736078982：不得只查任意 N/N）
 
       - name: r5.sql candidate is unchanged (r6 builds on it)
         run: echo "d6bb4ac3177be131e8cb12bd097e51ef14330bec753f5252cdecb6d79097b624  apps/backend/prisma/site-media/r5.sql" | sha256sum -c -
@@ -276,7 +276,14 @@ jobs:
           set -euo pipefail
           node apps/backend/prisma/site-media/r6-pg-acceptance.mjs | tee r6.log
           if grep -q "^FAIL" r6.log; then echo "r6 acceptance has failures"; exit 1; fi
-          grep -E "^r6 驗收：[0-9]+/[0-9]+ 通過$" r6.log
+          grep -E "^r6 驗收：85/85 通過$" r6.log   # 精確計數
 
       - name: r6.sql is frozen (R6 limited PASS; integration changes go into new files)
         run: echo "9f6954f1df47840033bec6520d3f51a1fc5faa772686e63916a211a6051eed5e  apps/backend/prisma/site-media/r6.sql" | sha256sum -c -
+
+      - name: I-C h02-j + r7 install and behaviour precheck (PGlite single connection; NOT the I-D acceptance)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/site-media/r7-check.mjs | tee r7.log
+          grep -E "^r7 預檢（PGlite）：36/36 PASS$" r7.log   # 精確計數
