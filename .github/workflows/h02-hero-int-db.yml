@@ -221,12 +221,20 @@ jobs:
       - name: SQL r4 on real PostgreSQL (DB-01..10, as non-owner yy_app)
         env:
           R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
-        run: node apps/backend/prisma/site-media/r4-check.mjs
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/site-media/r4-check.mjs | tee r4.log
+          grep -E "^合計 65 項：65 PASS／0 FAIL$" r4.log   # 精確計數（GPT 7736078982）
 
       - name: Multi-connection acceptance PG-01/02/03/05/06/07 (as yy_app logins)
         env:
           R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
-        run: node apps/backend/prisma/site-media/r4-pg-acceptance.mjs
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/site-media/r4-pg-acceptance.mjs | tee r4pg.log
+          grep -E "^合計 48 項：48 PASS／0 FAIL$" r4pg.log   # 精確計數
 
       - name: Generate Prisma client
         env:
@@ -237,7 +245,12 @@ jobs:
         env:
           R4_APP_DATABASE_URL: postgresql://yy_app:r4ci-app-throwaway@localhost:5432/yy_r4ci
           R4_ADMIN_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
-        run: cd apps/backend && pnpm exec vitest run src/modules/site-media
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/modules/site-media 2>&1 | tee vitest-sm.log
+          grep -qE "Tests +192 passed \(192\)" vitest-sm.log || { echo "expected exactly 192 passed site-media tests"; exit 1; }
 
       - name: Guard — real-DB Prisma tests must not be skipped
         env:
