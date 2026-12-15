@@ -57,6 +57,9 @@ export default function AdminLayout({
         <Link href="/admin/campaigns" style={navLinkStyle}>
           活動
         </Link>
+        <Link href="/admin/hero" style={navLinkStyle}>
+          主視覺
+        </Link>
         <button
           onClick={() => {
             document.cookie = "admin_key=; path=/; max-age=0";

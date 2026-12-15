@@ -1,0 +1,233 @@
+{
+  "viewport": "1440x900@1x",
+  "browser": "chromium 158.0.8127.108",
+  "measures": [
+    {
+      "name": "ring-solitaire",
+      "dx": 0.0078,
+      "dy": 0.0049,
+      "dist": 0.0092,
+      "ringWidthInFramePx": 359.99,
+      "notice": "草稿已存（第 1 版）。"
+    },
+    {
+      "name": "ring-wide-band",
+      "dx": 0,
+      "dy": 0.0156,
+      "dist": 0.0156,
+      "ringWidthInFramePx": 360,
+      "notice": "草稿已存（第 2 版）。"
+    },
+    {
+      "name": "ring-offcenter",
+      "dx": -0.0017,
+      "dy": 0.009,
+      "dist": 0.0091,
+      "ringWidthInFramePx": 360,
+      "notice": "草稿已存（第 3 版）。"
+    }
+  ],
+  "checks": [
+    {
+      "id": "visual.ring-solitaire.center<=1px",
+      "pass": true,
+      "detail": "dist=0.0092px"
+    },
+    {
+      "id": "visual.ring-solitaire.saved",
+      "pass": true,
+      "detail": "草稿已存（第 1 版）。"
+    },
+    {
+      "id": "visual.ring-wide-band.center<=1px",
+      "pass": true,
+      "detail": "dist=0.0156px"
+    },
+    {
+      "id": "visual.ring-wide-band.saved",
+      "pass": true,
+      "detail": "草稿已存（第 2 版）。"
+    },
+    {
+      "id": "visual.ring-offcenter.center<=1px",
+      "pass": true,
+      "detail": "dist=0.0091px"
+    },
+    {
+      "id": "visual.ring-offcenter.saved",
+      "pass": true,
+      "detail": "草稿已存（第 3 版）。"
+    },
+    {
+      "id": "C-F05.glint-off-when-no-stone",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F05.blank-not-zero",
+      "pass": true,
+      "detail": "before=700 after=700"
+    },
+    {
+      "id": "C-F06.field-creates-stone",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F01.submit-enabled-when-clean",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F01.submit-disabled-when-dirty",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F01.dirty-hint",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F01.submit-enabled-after-save",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F02.conflict-panel",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F02.save-blocked-during-conflict",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F02.reload-takes-server",
+      "pass": true,
+      "detail": "另一位操作者的版本"
+    },
+    {
+      "id": "C-F02.reloaded-clean",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F02.confirmed-overwrite",
+      "pass": true,
+      "detail": "我確認要保留的畫面內容"
+    },
+    {
+      "id": "R6-C2.conflict-kept-on-read-failure",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "R6-C2.save-submit-blocked",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "R6-C2.reload-failure-keeps-conflict",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "R6-C2.retry-resolves",
+      "pass": true,
+      "detail": "第三次並行修改"
+    },
+    {
+      "id": "C-F03.network-error-shown",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F03.busy-released",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F04.no-stale-image",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "R6-C3.submit-blocked-without-preview",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F04.retry-loads",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F01.restore-snapshot-clean",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "R6-C1.upload-blocked-while-loading",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "R6-C1.editable-after-load",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "R6-C1.restored-clean",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "flow.submitted",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "C-F06.keyboard-marks",
+      "pass": true,
+      "detail": "got=600,450,1200,950,903,750 want=600,450,1200,950,903,750"
+    },
+    {
+      "id": "C-F06.tool-advanced",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "hint.safe-area-local",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "server.safe-area-rejected",
+      "pass": true,
+      "detail": "草稿未通過（400）：版位內容未通過契約驗證 HERO_SLOT_BBOX_OUT_OF_SAFE_AREA metadata.bbox 戒指外框超出版位安全區（換算後 x -0.253–0.747、y 0.430–0.847），請重新對位或換圖"
+    },
+    {
+      "id": "upload.duplicate-friendly",
+      "pass": true,
+      "detail": "這張圖之前已上傳過（內容相同），未重複建立。請換一張，或回到既有草稿。"
+    },
+    {
+      "id": "http.no-unexpected-errors",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "httpErrors": [
+    "404 GET /api/campaigns/active",
+    "409 PUT /api/admin/site-media/slots/hero.ring/draft",
+    "409 PUT /api/admin/site-media/slots/hero.ring/draft",
+    "409 PUT /api/admin/site-media/slots/hero.ring/draft",
+    "404 GET /api/campaigns/active",
+    "404 GET /api/campaigns/active",
+    "400 PUT /api/admin/site-media/slots/hero.ring/draft",
+    "409 POST /api/admin/site-media/uploads"
+  ],
+  "passed": true
+}

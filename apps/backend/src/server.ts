@@ -11,6 +11,7 @@ import { campaignRouter } from "./modules/campaign/campaign.controller";
 import { adminCampaignRouter } from "./modules/campaign/admin-campaign.controller";
 import { memberAuthRouter } from "./modules/member/member-auth.controller";
 import { memberProfileRouter } from "./modules/member/member-profile.controller";
+import { createDefaultSiteMediaRouters } from "./modules/site-media/site-media.controller";
 import { outboxProcessor } from "./shared/outbox/outbox-processor";
 import { registerInquirySubscribers } from "./modules/inquiry/inquiry.subscribers";
 import { prisma } from "./shared/db/prisma";
@@ -83,6 +84,10 @@ app.use("/api/admin/inquiries", adminInquiriesRouter);
 app.use("/api/admin/campaigns", adminCampaignRouter);
 app.use("/api/member", memberAuthRouter);
 app.use("/api/member", memberProfileRouter);
+// WO-HERO-SLOT-01：寫入預設關閉（SITE_MEDIA_WRITES_ENABLED）、發布需可信身分（目前不可用）
+const siteMedia = createDefaultSiteMediaRouters();
+app.use("/api/admin/site-media", siteMedia.admin);
+app.use("/api/site-media", siteMedia.pub);
 
 const server = app.listen(PORT, () => {
   console.log(`Backend running at http://localhost:${PORT}`);
