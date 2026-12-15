@@ -141,7 +141,7 @@ async function grant(action, target, params, sess) {
 }
 async function issue(op, params, sess = SESS, csrf = CSRF) {
   const gid = await grant(`content.hero.${op}`, "home.hero", params, sess);
-  const r = (await svc.query(`SELECT * FROM identity.service_token_issue($1,$2,$3,$4,'home.hero',$5::jsonb,$7,$6)`,
+  const r = (await svc.query(`SELECT * FROM identity.service_token_issue($1,$2,$3,$4,'home.hero',$5::jsonb,$6,$7)`,
     [sess, csrf, gid, op, JSON.stringify(params), KID, keys[KID]])).rows[0];
   if (!r.ok) throw new Error(`issue refused: ${r.reason}`);
   return { iss: r.iss, aud: r.aud, env: r.env, op: r.op, req: r.req, sid: r.sid, sub: r.sub, amr: ["webauthn", "uv"],
@@ -324,7 +324,7 @@ try {
     // 離線擁有者撤掉 P 的另一個角色，但把撤銷時間寫成一天前：時間戳安全世代（greatest(...) > created_at）看不出變動
     await idOwner.query(`UPDATE identity.staff_role SET revoked_at = (now() AT TIME ZONE 'UTC') - interval '1 day', revoked_by = 'bootstrap:offline' WHERE id='grt_idPeditorXXXXXX'`);
     const epochOk = (await idOwner.query(`SELECT identity.staff_security_epoch($1) <= g.created_at ok FROM identity.step_up_grant g WHERE g.id=$2`, [P, gid])).rows[0].ok;
-    const r = (await svc.query(`SELECT * FROM identity.service_token_issue($1,$2,$3,'publish','home.hero',$4::jsonb,$6,$5)`,
+    const r = (await svc.query(`SELECT * FROM identity.service_token_issue($1,$2,$3,'publish','home.hero',$4::jsonb,$5,$6)`,
       [SESS_, CSRF_, gid, JSON.stringify({ version: v.id, lock: String(s.l), generation: String(s.g), approval: "apr_idK" }), KID, keys[KID]])).rows[0];
     const reason = (await idOwner.query(`SELECT detail->>'reason' r FROM identity.audit WHERE action='content.hero.publish' ORDER BY id DESC LIMIT 1`)).rows[0]?.r;
     check(epochOk === true && r.ok === false && reason === "step_up_stale",
@@ -339,7 +339,7 @@ try {
     await idOwner.query(`INSERT INTO identity.staff(id,display_name,created_by) VALUES ($1,'ID 合成 A2','bootstrap:offline'),($2,'ID 合成 V2','bootstrap:offline')`, [A2, V2]);
     await idOwner.query(`INSERT INTO identity.staff_credential(id,staff_id,credential_id,public_key,algorithm) VALUES
       ('crd_AAAAAAAAAAAAAAAA',$1,'idCredAAAAAAAAAAAAAA',decode(repeat('03',64),'hex'),-8),('crd_BBBBBBBBBBBBBBBB',$2,'idCredBBBBBBBBBBBBBB',decode(repeat('04',64),'hex'),-8)`, [A, A2]);
-    await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ('grt_idBBBBBBBBBBBBBB',$1,'identity_admin','bootstrap:offline',NULL),('grt_idWWWWWWWWWWWWWW',$2,'identity_approver','bootstrap:offline',NULL)`, [A2, V2]);
+    await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ('grt_idBBBBBBBBBBBBBB',$1,'identity_admin',$3,$4),('grt_idWWWWWWWWWWWWWW',$2,'identity_approver',$3,$4)`, [A2, V2, `user:${A}`, `user:${V}`]);
     await idOwner.query(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES
       ($1,$2,'crd_AAAAAAAAAAAAAAAA',(now() AT TIME ZONE 'UTC') + interval '1 hour',$3),($4,$5,'crd_BBBBBBBBBBBBBBBB',(now() AT TIME ZONE 'UTC') + interval '1 hour',$6)`, [SA, A, CA, SA2, A2, CA2]);
     const g1 = await grant("identity.role.revoke", V, { role_key: "identity_approver" }, SA);
