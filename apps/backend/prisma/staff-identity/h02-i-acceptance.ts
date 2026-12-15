@@ -296,7 +296,7 @@ const au2: Record<string, SoftAuthenticator> = {};
   check(r1.status === 200 && rv.status === 200 && regrant.status === 200 && stale.status === 409 && reason1 === "requester_ineligible",
     "H02-I-12 申請人角色被撤銷後再授與 → 撤銷前提出的申請不能被核准執行（requester_ineligible）", `${r1.status} ${rv.status} ${regrant.status} ${stale.status} ${reason1}`);
   const bA_ = await new Browser().login(au[A]);
-  const r2 = await request(bA_, au[A], "role_grant", E, "content_publisher", "新申請：重新授與之後提出");
+  const r2 = await request(bA_, au[A], "role_grant", X, "content_publisher", "新申請：重新授與之後提出");
   const ok = await approve(bV, au[V], r2.id);
   check(r2.status === 200 && ok.status === 200, "H02-I-12 重新授與之後提出的新申請可正常核准執行");
 
@@ -375,7 +375,8 @@ const au2: Record<string, SoftAuthenticator> = {};
   const t1 = await tryTx(serviceRequestDigest("publish", "home", { ...PUB, version: "9" }), "60 seconds");
   const t2 = await tryTx(req, "120 seconds");
   const t3 = await tryTx(req, "30 seconds");
-  check(codeOf(f1) === "23514" && [t1, t2, t3].every((e) => codeOf(e) === "23514") && (await grantRow(g3)).consumed_at === null,
+  const code = (e: unknown) => (e as { code?: string } | null)?.code;
+  check(code(f1) === "23514" && [t1, t2, t3].every((e) => code(e) === "23514") && (await grantRow(g3)).consumed_at === null,
     "H02-I-17 權杖寫入守門 v2：授權單須在同一交易內消耗、req 由確認過的意圖參數重算、效期恰為 60 秒；不符者連擁有者都寫不進（但不宣稱擁有者無法停用觸發器）",
     [f1, t1, t2, t3].map(codeOf).join(","));
 }
