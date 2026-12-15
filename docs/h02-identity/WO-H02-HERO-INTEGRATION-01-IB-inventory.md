@@ -33,20 +33,22 @@
 
 ## 4. 候選 SQL 分層與凍結雜湊（sha256）
 
+雜湊以 git 內容（LF 換行）計算，與 `h02-sql-baseline.json` 和 CI 的雜湊釘選相同。Windows 工作目錄的 CRLF 檔案會算出不同的值，不能拿來比對。
+
 兩組 SQL 分別放在不同 schema：H02 在 `identity`，Hero 在 `public`、表名前綴 `site_media_`，**沒有同名物件**。安裝順序維持兩條獨立鏈，I-C 新增的接合層放在最後：
 
 | 層 | 檔案 | 狀態 | sha256 |
 |---|---|---|---|
-| H02 | h02-b.sql | 凍結（A–E 核定） | `88227e95b2ac394316cfd75d974aeccf742ba44ed38621f43104e6b30ca649b0` |
-| H02 | h02-c.sql | 凍結 | `92f7437a2b9bab8c3e09f616a717279853406911db8690cdec8e8a654dea6dcb` |
-| H02 | h02-d.sql | 凍結 | `82c31dd98880d83ef9cd2eba6b218fba9ee0769b9a19f4099985dd2cd2b73a29` |
-| H02 | h02-e.sql | 凍結 | `52cd018e4c88140d415c049b95f0a3a5afb276b18c6864efd763389054d96ee4` |
-| H02 | **h02-f.sql** | 凍結（F 條件 PASS） | `3baaee81d1cb027c4d31a5b1998334c82be1dd19b5c753833a23496f4d2c0741` |
-| H02 | **h02-g.sql** | 凍結（G 條件 PASS） | `559a643b7de8f166378d784c463ebd6444fdc0fe10ba8441ad013832943b419d` |
-| H02 | h02-i.sql | 候選（I-A，CI 全綠，待 GPT 審） | `21d3abccb19d0290448178f2f034643146e1bc22ebb551315e14ff58db32c20c` |
-| Hero | r4.sql | 凍結（Hero 分支既有） | `e639574ef6c7abeb842a9d47a52baf8e4117de98a581bd2ba9c3198892162a7f` |
-| Hero | r5.sql | 凍結 | `9ed45018fe4857cad07bcb1cb621ad48e423d1009be272ccecdbf880088ae2e6` |
-| Hero | **r6.sql** | 凍結（R6 限定 PASS） | `15252a9e6cb49760e76f1b606c2acd78848e541820404cbe4d5209872b7d5298` |
+| H02 | h02-b.sql | 凍結（A–E 核定） | `0f8e00334295b38bbc3631049ff9e81f567f472a58ce9c3ea984541dc6a33027` |
+| H02 | h02-c.sql | 凍結 | `a27a21337a9842669668552bfcded7baaa6b60f6906988cf5592ade6ee044d76` |
+| H02 | h02-d.sql | 凍結 | `c3590f2964e91679184a503476a105f26c28e6bfb1315f84d08da7c885a18a35` |
+| H02 | h02-e.sql | 凍結 | `a528065e3564daea726d9c9780942a35aa9631f4b8e7758ce480e7d45be3737b` |
+| H02 | **h02-f.sql** | 凍結（F 條件 PASS） | `4821ab7bb9ee1a715b086b0ffbc7ea12badf162d4a2c86bbd48654e483dc839d` |
+| H02 | **h02-g.sql** | 凍結（G 條件 PASS） | `59b8e31cf98de38d15f744be94c4e0059e28e62e28b809d113f54e43c8a17e20` |
+| H02 | h02-i.sql | 候選（I-A，CI 全綠，待 GPT 審） | `6bca0df9ef47d4afec9a6099a9154141f915551efbd1466d33bf9d133d84a2ae` |
+| Hero | r4.sql | 凍結（Hero 分支既有） | `0659c3851c1a085a9c1dbb2d710eebe7d4c4333fedc89986c659216d935cb5f7` |
+| Hero | r5.sql | 凍結 | `d6bb4ac3177be131e8cb12bd097e51ef14330bec753f5252cdecb6d79097b624` |
+| Hero | **r6.sql** | 凍結（R6 限定 PASS） | `9f6954f1df47840033bec6520d3f51a1fc5faa772686e63916a211a6051eed5e` |
 | 接合 | （I-C 新檔，例如 `site-media/r7-h02.sql`） | 待寫 | — |
 
 規則照舊：上表已凍結的檔案不再修改，I-C 的變更一律寫在新檔。

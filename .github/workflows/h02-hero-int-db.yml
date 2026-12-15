@@ -1,0 +1,282 @@
+# WO-H02-HERO-INTEGRATION-01 · I-B：整合分支（H02 8e54187 ＋ Hero 5fc7403）在合併後的程式上重跑兩邊全部真 PostgreSQL 驗收
+#
+# - 兩個 job 原封不動取自 h02-identity-db.yml 與 hero-r4-db.yml，只改觸發分支（各自的拋棄式 service container，互不共用）。
+# - 只用 GitHub Actions 的拋棄式 PostgreSQL；不連 Railway、不連任何正式／共用資料庫；不使用任何 repository secret。
+# - 只在整合分支 push 時觸發；不部署、不呼叫 AI、只用 GitHub-hosted runner。與 ci.yml 分開。
+# - I-C／I-D 的接合驗收（同一叢集裝兩條鏈、跨角色、NOINHERIT 有效權限等）之後加在這裡。
+name: h02-hero-int-db
+
+on:
+  push:
+    branches: [feat/wo-h02-hero-integration-01]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: h02-hero-int-db-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  identity-real-postgres:
+    name: identity on PostgreSQL ${{ matrix.pg }}${{ matrix.acceptance && ' (acceptance)' || ' (compat)' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pg: "18"
+            acceptance: true
+          - pg: "16"
+            acceptance: false
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_USER: h02ci_admin
+          POSTGRES_PASSWORD: h02ci-throwaway
+          POSTGRES_DB: yy_h02ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U h02ci_admin -d yy_h02ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    # Exact test counts: a silently skipped or deleted check fails the run (D-F04 / CI gate)
+    env:
+      EXPECT_B: "97"
+      EXPECT_C: "53"
+      EXPECT_D: "41"
+      EXPECT_E: "39"
+      EXPECT_F: "46"
+      EXPECT_G: "31"
+      EXPECT_I: "30"
+      EXPECT_U: "78"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile --filter backend
+
+      - name: Import-graph guard (AST; module not mounted in production; no forbidden imports)
+        run: node apps/backend/prisma/staff-identity/h02-import-guard.mjs
+
+      - name: SQL baseline (E-F07; accepted files h02-b..e unchanged)
+        run: node apps/backend/prisma/staff-identity/h02-sql-baseline.mjs
+
+      - name: TypeScript strict check (staff-identity module + acceptance scripts)
+        shell: bash
+        run: |
+          cd apps/backend
+          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts prisma/staff-identity/h02-e-acceptance.ts prisma/staff-identity/h02-f-acceptance.ts prisma/staff-identity/h02-g-acceptance.ts prisma/staff-identity/h02-i-acceptance.ts
+
+      - name: H02-B identity data model (independent logins per role)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/staff-identity/h02-pg-acceptance.mjs | tee h02b.log
+          if grep -q "^FAIL" h02b.log; then echo "H02-B acceptance has failures"; exit 1; fi
+          grep -Fx "H02-B 驗收：${EXPECT_B}/${EXPECT_B} 通過" h02b.log
+
+      - name: H02-C passkey service unit tests (SimpleWebAuthn, soft authenticator)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          npx vitest run src/modules/staff-identity --reporter=json --outputFile=../../vitest.json
+          node -e 'const r=require("../../vitest.json"); console.log("vitest", r.numPassedTests, "/", r.numTotalTests); if (r.numTotalTests !== Number(process.env.EXPECT_U) || r.numPassedTests !== r.numTotalTests) process.exit(1)'
+
+      - name: H02-C passkey end-to-end on real PostgreSQL (svc login, SimpleWebAuthn)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-c-acceptance.ts | tee ../../h02c.log
+          cd ../..
+          if grep -q "^FAIL" h02c.log; then echo "H02-C acceptance has failures"; exit 1; fi
+          grep -Fx "H02-C 驗收：${EXPECT_C}/${EXPECT_C} 通過" h02c.log
+
+      - name: H02-D sessions, logout, suspension on real PostgreSQL (svc login)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-d-acceptance.ts | tee ../../h02d.log
+          cd ../..
+          if grep -q "^FAIL" h02d.log; then echo "H02-D acceptance has failures"; exit 1; fi
+          grep -Fx "H02-D 驗收：${EXPECT_D}/${EXPECT_D} 通過" h02d.log
+
+      - name: H02-E RBAC, CSRF, online administration on real PostgreSQL + real HTTP (svc login)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-e-acceptance.ts | tee ../../h02e.log
+          cd ../..
+          if grep -q "^FAIL" h02e.log; then echo "H02-E acceptance has failures"; exit 1; fi
+          grep -Fx "H02-E 驗收：${EXPECT_E}/${EXPECT_E} 通過" h02e.log
+
+      - name: H02-F step-up ceremony, trusted intent, dual approval on real PostgreSQL + real HTTP + real WebAuthn (svc login)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-f-acceptance.ts | tee ../../h02f.log
+          cd ../..
+          if grep -q "^FAIL" h02f.log; then echo "H02-F acceptance has failures"; exit 1; fi
+          grep -Fx "H02-F 驗收：${EXPECT_F}/${EXPECT_F} 通過" h02f.log
+
+      - name: H02-G service tokens, public-key source, audit de-sensitization on real PostgreSQL + real HTTP + real WebAuthn
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-g-acceptance.ts | tee ../../h02g.log
+          cd ../..
+          if grep -q "^FAIL" h02g.log; then echo "H02-G acceptance has failures"; exit 1; fi
+          grep -Fx "H02-G 驗收：${EXPECT_G}/${EXPECT_G} 通過" h02g.log
+
+      - name: H02-I (I-A) trusted confirmation page, own passkey, role revocation, security generation, token guard v2 on real PostgreSQL + real HTTP + real WebAuthn
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          node --import tsx prisma/staff-identity/h02-i-acceptance.ts | tee ../../h02i.log
+          cd ../..
+          if grep -q "^FAIL" h02i.log; then echo "H02-I acceptance has failures"; exit 1; fi
+          grep -Fx "H02-I 驗收：${EXPECT_I}/${EXPECT_I} 通過" h02i.log
+
+  r4-real-postgres:
+    name: r4 on PostgreSQL ${{ matrix.pg }}${{ matrix.acceptance && ' (acceptance)' || ' (compat)' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pg: "18"
+            acceptance: true
+          - pg: "16"
+            acceptance: false
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_USER: r4ci_admin
+          POSTGRES_PASSWORD: r4ci-throwaway
+          POSTGRES_DB: yy_r4ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U r4ci_admin -d yy_r4ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: cd apps/backend && pnpm install
+
+      - name: SQL r4 on real PostgreSQL (DB-01..10, as non-owner yy_app)
+        env:
+          R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        run: node apps/backend/prisma/site-media/r4-check.mjs
+
+      - name: Multi-connection acceptance PG-01/02/03/05/06/07 (as yy_app logins)
+        env:
+          R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        run: node apps/backend/prisma/site-media/r4-pg-acceptance.mjs
+
+      - name: Generate Prisma client
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+        run: cd apps/backend && pnpm db:generate
+
+      - name: site-media tests incl. real Prisma path PG-04/PG-08 (runtime role yy_app)
+        env:
+          R4_APP_DATABASE_URL: postgresql://yy_app:r4ci-app-throwaway@localhost:5432/yy_r4ci
+          R4_ADMIN_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        run: cd apps/backend && pnpm exec vitest run src/modules/site-media
+
+      - name: Guard — real-DB Prisma tests must not be skipped
+        env:
+          R4_APP_DATABASE_URL: postgresql://yy_app:r4ci-app-throwaway@localhost:5432/yy_r4ci
+          R4_ADMIN_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        shell: bash
+        run: |
+          set -euo pipefail   # 測試程序失敗不得被 tee 掩蓋（G2-R3 QA）
+          cd apps/backend
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/modules/site-media/prisma-store.pg.test.ts --reporter=verbose 2>&1 | tee pg04.log
+          plain=$(cat pg04.log)
+          if grep -q "skipped" <<<"$plain"; then echo "PG-04 tests were skipped"; exit 1; fi
+          if ! grep -qE "Tests +3 passed \(3\)" <<<"$plain"; then echo "expected exactly 3 passed PG-04/08 tests"; exit 1; fi
+
+      - name: r4.sql baseline is unchanged (historical acceptance reference)
+        run: echo "0659c3851c1a085a9c1dbb2d710eebe7d4c4333fedc89986c659216d935cb5f7  apps/backend/prisma/site-media/r4.sql" | sha256sum -c -
+
+      - name: SQL r5 candidate — role separation + isolation guard (independent logins per role)
+        env:
+          R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/site-media/r5-pg-acceptance.mjs | tee r5.log
+          if grep -q "^FAIL" r5.log; then echo "r5 acceptance has failures"; exit 1; fi
+          grep -E "^r5 驗收：[0-9]+/[0-9]+ 通過$" r5.log   # 摘要行必須存在（上方已確保沒有 FAIL）
+
+      - name: r5.sql candidate is unchanged (r6 builds on it)
+        run: echo "d6bb4ac3177be131e8cb12bd097e51ef14330bec753f5252cdecb6d79097b624  apps/backend/prisma/site-media/r5.sql" | sha256sum -c -
+
+      - name: SQL r6 candidate — publish-service read contract + one-time service tokens (independent logins)
+        env:
+          R4_DATABASE_URL: postgresql://r4ci_admin:r4ci-throwaway@localhost:5432/yy_r4ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/site-media/r6-pg-acceptance.mjs | tee r6.log
+          if grep -q "^FAIL" r6.log; then echo "r6 acceptance has failures"; exit 1; fi
+          grep -E "^r6 驗收：[0-9]+/[0-9]+ 通過$" r6.log
+
+      - name: r6.sql is frozen (R6 limited PASS; integration changes go into new files)
+        run: echo "9f6954f1df47840033bec6520d3f51a1fc5faa772686e63916a211a6051eed5e  apps/backend/prisma/site-media/r6.sql" | sha256sum -c -
