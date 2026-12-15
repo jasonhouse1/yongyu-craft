@@ -117,9 +117,10 @@
 |---|---|---|
 | H02 側核對函式 | `apps/backend/prisma/staff-identity/h02-j.sql` | 候選；安裝時自我檢查（SECURITY DEFINER／擁有者／直接授權 yy_media_publisher／入口角色與 yy_app 無權） |
 | Hero 側 v7 入口 | `apps/backend/prisma/site-media/r7-h02.sql` | 候選；收回舊入口 EXECUTE；安裝時以實際 NOINHERIT 入口角色斷言權限 |
-| 預檢 | `apps/backend/prisma/site-media/r7-check.mjs` | PGlite 單連線 **36/36**（安裝、權限矩陣、早期拒絕、真簽發→發布、重放、req／公鑰／sub 竄改、撤鑰、回退＋歷史證據、撤下分權、停權失效） |
-| CI | `.github/workflows/h02-hero-int-db.yml` | 接入 r7 預檢（精確 36/36）；ubuntu-24.04；Hero install frozen；r5/r6 精確 74/85 |
+| 預檢 | `apps/backend/prisma/site-media/r7-check.mjs` | PGlite 單連線 **37/37**（安裝、權限矩陣、早期拒絕、NULL 業務參數、真簽發→發布、重放、req／公鑰／sub 竄改、撤鑰、回退＋歷史證據、撤下分權、停權失效） |
+| CI | `.github/workflows/h02-hero-int-db.yml` | 接入 r7 預檢（精確 37/37）；ubuntu-24.04；Hero install frozen；r4 65／r4-pg 48／vitest 192／r5 74／r6 85 精確計數 |
 
 **預檢不是驗收**：PGlite 單連線無法做跨程序鎖競態、真 HTTP、WebAuthn、Prisma、PG18／16 矩陣、TTL 跨越鎖等待；這些屬 I-D。
 安裝陷阱（已處理）：同一連線先裝 H02 鏈會殘留 `search_path = identity, pg_catalog`，之後 Hero 物件會被建到 pg_catalog（權限錯誤）；r7 自行 `SET search_path = public, pg_catalog`，I-D 的同庫安裝器需在換鏈前 `RESET search_path` 或用不同連線。
-尚未做的 CI 補強：r4 65/48、vitest 192 的精確計數；同一拋棄式 DB 裝兩鏈的 PG18／16 矩陣；全後端 typecheck；j／r7 核定後的雜湊釘選。
+審查修正（a6e85bc）：①v7 業務參數一律必填（NULL 會被 jsonb_strip_nulls 從 req 拿掉、且 r4 的 lockVersion <> NULL 不攔）；②h02-j 回傳 valid_until＝least(權杖 exp, session 絕對期限, 閒置期限, authAt+600)，Hero 鎖後以實際時間重判。
+尚未做的 CI 補強：同一拋棄式 DB 裝兩鏈的 PG18／16 矩陣；全後端 typecheck；j／r7 核定後的雜湊釘選。
