@@ -60,7 +60,7 @@ await step("IC-00 角色（H02＋Hero，入口角色 LOGIN NOINHERIT）", () => 
 `));
 await step("IC-01 H02 鏈 h02-b..i（凍結，未修改）以 yy_identity_owner 安裝", async () => {
   await db.exec(`SET ROLE yy_identity_owner; SELECT set_config('identity.deployment_env', 'ci', false);`);
-  for (const f of ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql", "h02-k.sql"]) await db.exec(sql(idDir, f));
+  for (const f of ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql", "h02-k.sql", "h02-l.sql"]) await db.exec(sql(idDir, f));
   await db.exec("RESET ROLE;");
 });
 await step("IC-02 Hero 鏈 r4→r5→r6（凍結，未修改）以 yy_owner 安裝", async () => {

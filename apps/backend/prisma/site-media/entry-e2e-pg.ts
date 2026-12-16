@@ -67,7 +67,7 @@ try {
   const a = await connect(at(null));
   await a.query(`SET TimeZone = 'UTC'; SET ROLE yy_identity_owner`);
   await a.query(`SELECT set_config('identity.deployment_env', 'ci', false)`);
-  for (const f of ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql", "h02-k.sql"]) await a.query(sql(idDir, f));
+  for (const f of ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql", "h02-k.sql", "h02-l.sql"]) await a.query(sql(idDir, f));
   const b = await connect(at(null));
   await b.query(`SET TimeZone = 'UTC'; SET ROLE yy_owner`);
   for (const f of ["r4.sql", "r5.sql", "r6.sql"]) await b.query(sql(here, f));

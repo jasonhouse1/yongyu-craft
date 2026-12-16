@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { b64url, json64, serviceRequestDigest, type PublicKeyRecord, type ServiceTokenClaims } from "../../modules/staff-identity/token-verify";
 import { approvalMessage, type Approval } from "../../modules/site-media/hero-approval";
 import { heroContentHash } from "../../modules/site-media/hero-slot.contract";
-import { fsEntryMediaReader, type EntryMediaReader } from "./media-reader";
+import { fsEntryMediaReader, type EntryMediaFs, type EntryMediaReader } from "./media-reader";
+import { constants as fsConstants } from "node:fs/promises";
 import {
   assertEntryLogin, assertKeyreadLogin, checkTakedownReason, codePointLength, ENTRY_MATRIX, ENTRY_ROLE, isUncertain, jsonbTextBytes,
   runEntryTransaction, takedownParams, type EntryConnection, type EntryPool,
@@ -321,7 +322,8 @@ describe("撤下入口（獨立憑證、理由守門）", () => {
   });
 });
 
-describe("A/B 唯讀素材讀取器（fsEntryMediaReader）", () => {
+const NOFOLLOW = typeof fsConstants.O_NOFOLLOW === "number";
+describe.runIf(NOFOLLOW)("A/B 唯讀素材讀取器（fsEntryMediaReader，真檔案系統；需 O_NOFOLLOW 平台）", () => {
   const mk = async () => {
     const { mkdtemp, writeFile } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
@@ -364,6 +366,57 @@ describe("A/B 唯讀素材讀取器（fsEntryMediaReader）", () => {
     let linked = true;
     try { await symlink(join(dir, key), join(dir, link)); } catch { linked = false; } // Windows without symlink privilege
     if (linked) await expect(r.get(link)).rejects.toThrow(/media_not_regular_file/);
+  });
+});
+
+describe("I-Z-R2 素材讀取 O_NOFOLLOW 加固與資源生命週期（注入檔案系統，所有平台）", () => {
+  const good = Buffer.from("RIFF-izr2-ok");
+  const key = `${createHash("sha256").update(good).digest("hex")}.webp`;
+  type H = { closed: number };
+  const fakeFs = (o: { lstatFile?: boolean; openErr?: string; isFile?: boolean; size?: number; bytes?: Uint8Array; readErr?: Error; noFollow?: number | undefined } = {}) => {
+    const h: H = { closed: 0 };
+    let flags = -1;
+    const fs: EntryMediaFs = {
+      lstat: async () => ({ isFile: () => o.lstatFile ?? true }),
+      open: async (_p, f) => {
+        flags = f;
+        if (o.openErr) throw Object.assign(new Error("x"), { code: o.openErr });
+        return {
+          stat: async () => ({ isFile: () => o.isFile ?? true, size: o.size ?? (o.bytes ?? good).length }),
+          readFile: async () => { if (o.readErr) throw o.readErr; return o.bytes ?? good; },
+          close: async () => { h.closed++; },
+        };
+      },
+      noFollow: "noFollow" in o ? o.noFollow : 0x20000,
+    };
+    return { fs, h, flags: () => flags };
+  };
+  it("平台無 O_NOFOLLOW → 拒絕（media_platform_unsupported），不開檔、不以雜湊代替隔離", async () => {
+    const f = fakeFs({ noFollow: undefined });
+    await expect(fsEntryMediaReader("/m", { fs: f.fs }).get(key)).rejects.toThrow(/^media_platform_unsupported$/);
+    expect(f.flags()).toBe(-1);
+  });
+  it("open 一律帶 O_NOFOLLOW；lstat 之後被換成符號連結（open 回 ELOOP）→ media_not_regular_file", async () => {
+    const f = fakeFs();
+    expect(Buffer.from((await fsEntryMediaReader("/m", { fs: f.fs }).get(key))!)).toEqual(good);
+    expect(f.flags() & 0x20000).toBe(0x20000);
+    expect(f.h.closed).toBe(1);
+    await expect(fsEntryMediaReader("/m", { fs: fakeFs({ openErr: "ELOOP" }).fs }).get(key)).rejects.toThrow(/^media_not_regular_file$/);
+    expect(await fsEntryMediaReader("/m", { fs: fakeFs({ openErr: "ENOENT" }).fs }).get(key)).toBeNull();
+  });
+  it("資源生命週期：開檔後任何失敗（非一般檔、過大、讀取逾時、讀取中變動、雜湊不符）都恰好關檔一次", async () => {
+    const cases: Array<[Parameters<typeof fakeFs>[0], RegExp]> = [
+      [{ isFile: false }, /^media_not_regular_file$/],
+      [{ size: 21 * 1024 * 1024 }, /^media_too_large$/],
+      [{ readErr: Object.assign(new Error("aborted"), { name: "AbortError" }) }, /aborted/],
+      [{ size: good.length + 1 }, /^media_changed_while_reading$/],
+      [{ bytes: Buffer.from("RIFF-izr2-xx") }, /^media_integrity_failed$/],
+    ];
+    for (const [o, re] of cases) {
+      const f = fakeFs(o);
+      await expect(fsEntryMediaReader("/m", { fs: f.fs }).get(key)).rejects.toThrow(re);
+      expect(f.h.closed).toBe(1);
+    }
   });
 });
 

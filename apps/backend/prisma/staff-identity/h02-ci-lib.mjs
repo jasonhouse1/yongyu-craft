@@ -11,7 +11,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../package.json"));
 const DB = "yy_h02ci";
 const PW = { yy_identity_svc: "h02ci-svc-throwaway", yy_app: "h02ci-app-throwaway", yy_h02ci_verifier: "h02ci-verifier-throwaway" }; // exists only in the throwaway container
-export const INSTALL = ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql", "h02-k.sql"];
+/** 凍結鏈（不含 I-Z-R2 候選覆寫層），供新舊對照 */
+export const INSTALL_FROZEN = ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql", "h02-k.sql"];
+/** I-Z-R2：h02-l.sql（WebAuthn 挑戰單一時間來源，候選）接在 h02-k 之後 */
+export const INSTALL = [...INSTALL_FROZEN, "h02-l.sql"];
 
 let nSimIntent = 0;
 /**
@@ -83,7 +86,7 @@ export function harness(label) {
       for (const c of clients.reverse()) await c.end().catch(() => undefined);
     },
     /** Create the roles, rebuild the identity schema, and install INSTALL as yy_identity_owner. Returns the admin and owner connections */
-    async setup() {
+    async setup(list = INSTALL) {
       const { default: pg } = await import(require.resolve("pg"));
       h.pg = pg;
       const admin = await h.connect(adminUrl);
@@ -110,8 +113,8 @@ export function harness(label) {
         await admin.query("SET ROLE yy_identity_owner");
         // H02-F: the deployment environment is part of every operation digest (no cross-environment grants)
         await admin.query(`SELECT set_config('identity.deployment_env', 'ci', false)`);
-        for (const f of INSTALL) await admin.query(readFileSync(join(here, f), "utf8"));
-        h.check(true, `${label}00 ${INSTALL.join(" + ")} 以 yy_identity_owner 安裝，安裝時自我檢查通過`);
+        for (const f of list) await admin.query(readFileSync(join(here, f), "utf8"));
+        h.check(true, `${label}00 ${list.join(" + ")} 以 yy_identity_owner 安裝，安裝時自我檢查通過`);
       } catch (e) {
         h.check(false, `${label}00 安裝`, e.message);
         h.print();

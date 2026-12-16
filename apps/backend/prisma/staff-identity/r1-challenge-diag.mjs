@@ -9,11 +9,12 @@
 //
 // 本檔只「觀察」：D1 決定性邊界、D2 同一運算式的統計重現（隔離暫存表，複製凍結 CHECK 原文）、D3 直接呼叫凍結函式計數、
 // D4 從資料庫讀凍結函式原文確認寫法。不修補；修補需改凍結契約，依裁定另行提報。
-import { harness } from "./h02-ci-lib.mjs";
+import { harness, INSTALL_FROZEN } from "./h02-ci-lib.mjs";
 
 const h = harness("R1-診斷");
 const { check } = h;
-const { admin } = await h.setup();
+// 診斷對象是凍結鏈本身（不含 I-Z-R2 h02-l 修補層）
+const { admin } = await h.setup(INSTALL_FROZEN);
 const N2 = Number(process.env.R1_N2 ?? 200000);
 const N3 = Number(process.env.R1_N3 ?? 9000);
 
@@ -44,7 +45,8 @@ try {
       RETURN QUERY SELECT a, b; END $f$`);
   const d2 = (await admin.query(`SELECT * FROM pg_temp.r1_probe($1)`, [N2])).rows[0];
   console.log(`R1-D2 觀測：兩次取時 ${d2.two_bad}/${N2} 違規（${(100 * d2.two_bad / N2).toFixed(4)}%）；單一變數 ${d2.one_bad}/${N2}`);
-  check(d2.two_bad > 0 && d2.one_bad === 0, `R1-D2 統計重現：兩次取時寫法 ${d2.two_bad}/${N2} 次 23514、單一變數 0 次`, JSON.stringify(d2));
+  // I-Z-R2：偶發次數只作觀測紀錄，不作通過條件（不以「必然出現偶發錯誤」當 gate）；只要求單一變數寫法 0 次
+  check(d2.one_bad === 0, `R1-D2 統計觀測：兩次取時寫法 ${d2.two_bad}/${N2} 次 23514（觀測值，非 gate）；單一變數 0 次`, JSON.stringify(d2));
 
   // D3 直接呼叫凍結函式 identity.passkey_login_begin（yy_identity_svc 登入、合成挑戰；容量上限 10000 內）
   const svc = await h.connect(h.urlAs("yy_identity_svc"));
@@ -60,8 +62,8 @@ try {
     }
   }
   console.log(`R1-D3 觀測：凍結 passkey_login_begin ${N3} 次 → 成功 ${ok}、webauthn_challenge_check 違規 ${viol}、其他 ${other}`);
-  check(ok + viol === N3 && other === 0,
-    `R1-D3 凍結函式直呼 ${N3} 次：成功 ${ok}、23514 webauthn_challenge_check ${viol}（${(100 * viol / N3).toFixed(3)}%），無其他錯誤`, JSON.stringify([...otherCodes]));
+  check(ok + viol === N3 && other === 0,  // viol 為觀測值，非 gate
+    `R1-D3 凍結函式直呼（觀測）${N3} 次：成功 ${ok}、23514 webauthn_challenge_check ${viol}（${(100 * viol / N3).toFixed(3)}%），無其他錯誤`, JSON.stringify([...otherCodes]));
 
   // D4 凍結函式原文：login／register begin 為兩次取時；step_up／add_own begin 先取進變數
   const src = async (sig) => (await admin.query(`SELECT pg_get_functiondef($1::regprocedure) d`, [sig])).rows[0].d;

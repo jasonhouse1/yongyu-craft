@@ -205,6 +205,17 @@ jobs:
           if grep -q "^FAIL" r1diag.log; then echo "R1 diagnosis has failures"; exit 1; fi
           grep -Fx "R1-診斷 驗收：5/5 通過" r1diag.log
 
+      # I-Z-R2（裁定 7779647565）：h02-l 單一時間來源修補——新舊對照（凍結 b..k vs b..k＋l）、安全屬性不變、確定性邊界
+      - name: I-Z-R2 h02-l old/new comparison (single time source for WebAuthn challenges)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/staff-identity/h02-l-acceptance.mjs | tee h02l.log
+          if grep -q "^FAIL" h02l.log; then echo "H02-L acceptance has failures"; exit 1; fi
+          grep -Fx "H02-L 驗收：8/8 通過" h02l.log
+
       - name: E upload IA-R01 browser evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -214,6 +225,7 @@ jobs:
             artifacts/ia-r01
             iar01.log
             r1diag.log
+            h02l.log
           if-no-files-found: warn
 
   r4-real-postgres:
@@ -300,7 +312,7 @@ jobs:
           set -euo pipefail
           cd apps/backend
           NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/entry-programs 2>&1 | tee vitest-entry.log
-          grep -qE "Tests +36 passed \(36\)" vitest-entry.log || { echo "expected exactly 36 passed entry-program tests"; exit 1; }
+          grep -qE "Tests +39 passed \(39\)" vitest-entry.log || { echo "expected exactly 39 passed entry-program tests"; exit 1; }
 
       - name: Guard — real-DB Prisma tests must not be skipped
         env:
