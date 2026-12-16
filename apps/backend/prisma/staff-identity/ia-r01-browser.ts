@@ -151,19 +151,22 @@ try {
   check(!!fr && !framed, "R01-03 後台以 iframe 嵌入 H02 確認頁 → 瀏覽器阻擋（框內沒有確認頁內容）", JSON.stringify({ frameUrl: fr?.url(), framed }));
   await page.screenshot({ path: join(EVID, "03-admin-iframe-blocked.png") });
 
-  // R01-04 跨 host 寫入：後台頁面以 credentials:'include' 直接 POST 到 H02 → 伺服器以 Origin 拒絕，沒有建立任何確認單
+  // R01-04 跨 host 寫入：後台頁表單 POST 到 H02（瀏覽器自動帶 cookie）→ 伺服器以 Origin 拒絕，沒有建立任何確認單
   const intents0 = await count("op_intent");
-  const xr: string = await page.evaluate(async (id: string) => {
-    try {
-      const r = await fetch(`${id}/staff-auth/step-up/intents`, { method: "POST", credentials: "include", mode: "no-cors",
-        headers: { "content-type": "text/plain" }, body: JSON.stringify({ action: "content.hero.publish", target: "home.hero", params: {} }) });
-      return r.type;
-    } catch (e) { return `error:${(e as Error).name}`; }
+  // 真 CSRF 向量：後台頁上的表單直接 POST 到 H02（text/plain，免預檢；瀏覽器會帶同 site 的 cookie 與 Origin: admin）
+  const nav = page.waitForURL(/id\.yongyu\.test/, { timeout: 10_000 }).then(() => "navigated", () => "no-nav");
+  await page.evaluate((id: string) => {
+    const f = document.createElement("form");
+    f.method = "POST"; f.enctype = "text/plain"; f.action = `${id}/staff-auth/step-up/intents`;
+    const i = document.createElement("input");
+    i.name = '{"action":"content.hero.publish","target":"home.hero","params":{},"x":"'; i.value = '"}';
+    f.appendChild(i); document.body.appendChild(f); f.submit();
   }, ID);
+  const xr: string = await nav;
   await page.waitForTimeout(300);
   const xlog = idLog.filter((l) => l.path === "/staff-auth/step-up/intents" && l.origin === ADMIN);
   check(xlog.length >= 1 && xlog.every((l) => l.status === 403) && (await count("op_intent")) === intents0,
-    "R01-04 後台頁跨 host 帶 cookie POST（同 site，SameSite 擋不住）→ H02 依 Origin 403，確認單數不變", JSON.stringify({ xr, xlog }));
+    "R01-04 後台頁跨 host 表單 POST（text/plain、同 site 帶 cookie，SameSite 擋不住）→ H02 依 Origin 403，確認單數不變", JSON.stringify({ xr, xlog }));
 
   // R01-05 CSRF：H02 同源但不帶／帶錯 X-YY-Staff-CSRF → 403；確認單數不變
   await page.goto(`${ID}/blank`);
@@ -176,9 +179,11 @@ try {
 
   // R01-06 可信確認頁：後台只能「連結」；在 H02 確認頁按「建立確認單」→ 顯示的是資料庫回讀的內容 → passkey 確認 → 授權單
   await page.goto(`${ADMIN}/admin`);
+  const confirmResp = page.waitForResponse((r: { url(): string }) => /id\.yongyu\.test.*\/staff-auth\/confirm\?/.test(r.url()));
   await page.click("#go");
   await page.waitForURL(/id\.yongyu\.test.*\/confirm\?/);
-  const hdr: Record<string, string> = (await page.request.get(confirmUrl)).headers();
+  // 瀏覽器實際收到的確認頁回應標頭（不是 Node 端另發的請求）
+  const hdr: Record<string, string> = await (await confirmResp).allHeaders();
   await page.click("#propose");
   await page.waitForSelector("#intent:not([hidden])");
   const shown: (string | null)[] = await page.$$eval("#intent-list dd", (d: Element[]) => d.map((x) => x.textContent));
