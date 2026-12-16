@@ -7,6 +7,11 @@ import { InquiryRepository } from "./inquiry.repository";
 export const inquiryRouter: ExpressRouter = Router();
 const inquiryService = new InquiryService(new InquiryRepository());
 
+inquiryRouter.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
 const CreateInquirySchema = z.object({
   honeypot: z.string().max(0).optional(),
   name: z.string().min(1, "name is required"),
@@ -54,26 +59,11 @@ inquiryRouter.post("/", async (req: Request, res: Response) => {
   res.status(201).json(result);
 });
 
-inquiryRouter.get("/:id", async (req: Request, res: Response) => {
-  const id = Array.isArray(req.params.id)
-    ? req.params.id[0]
-    : req.params.id;
-
-  if (!id) {
-    return res.status(400).json({
-      code: "INVALID_ID",
-      message: "Invalid inquiry id",
-    });
-  }
-
-  const inquiry = await inquiryService.getInquiry(id);
-
-  if (!inquiry) {
-    return res.status(404).json({
-      code: "INQUIRY_NOT_FOUND",
-      message: "Inquiry not found",
-    });
-  }
-
-  res.json(inquiry);
+// Public submissions have no public detail reader. Do not inspect credentials or
+// query a record here: existence and personal data must not affect the response.
+inquiryRouter.get(["/", "/:id"], (_req: Request, res: Response) => {
+  res.status(404).json({
+    code: "INQUIRY_NOT_FOUND",
+    message: "Inquiry not found",
+  });
 });
