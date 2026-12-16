@@ -154,3 +154,15 @@ Codex 獨立審查六項（WEB-GPT 12/16 裁定後）：#2／#3／#5 PASS（ID-2
 | `apps/backend/prisma/staff-identity/h02-j.sql` | `77505540e7a9c1b8893f8e357d1a4ca31096becad03ed6d0478b3e073a87adf0` | 候選 |
 | `apps/backend/prisma/staff-identity/h02-k.sql` | `51add243d34fcb7ac47db31f0468ee058858711ae9345ac9530aa23fd80f5da0` | 候選 |
 | `apps/backend/prisma/site-media/r7-h02.sql` | `db6d2e307d6b91ed200749da56b9abd86e6bfa4dd749369dbd70753e4279f0f7` | 候選 |
+
+## 10. I-C3 獨立入口程式（`apps/backend/src/entry-programs/hero/`）
+
+| 程式 | 登入（獨立憑證） | 可執行 | 流程（交易外先驗 → 交易內只有一句 v7） |
+|---|---|---|---|
+| `publish-entry.ts` `HeroPublishEntry` | 只用 `yy_media_entry_publish`（啟動時 `assertEntryLogin`：session_user＝current_user＝該角色、NOINHERIT、READ COMMITTED，否則拒絕啟動） | publish、rollback | 讀候選／歷史證據 → 以實際參數重算 req 驗 H02 權杖（公鑰：`identity.token_public_keys()`，keyread 登入注入）→ 素材完整性（私有庫 SHA-256＝fileHash＝assetHash、storageKey、位元組數、provenance verified；發布另重算內容雜湊）→ 核定章（新核定現在有效；回退歷史證據**每一筆**以簽發當時有效且未撤銷的鑰匙驗章）→ 單一交易 |
+| `takedown-entry.ts` `HeroTakedownEntry` | 只用 `yy_media_entry_takedown` | takedown | 理由守門（§7-2，同算法）→ 以實際參數（lock＋理由原文）重算 req 驗權杖 → 單一交易 |
+
+- 共用 `entry-common.ts`：`runEntryTransaction`（BEGIN READ COMMITTED → `SET LOCAL statement_timeout = 5000` → v7 → COMMIT；確定性拒絕 P0403／P0409／P0422 不重試；55P03／57014／40001／40P01／連線中斷先查 `site_media_entry_status`：executed 回結果、in_progress 退避再查（≤10 次）、not_consumed 同一權杖重試（≤2 次、隨機退避）、expired／unknown 停止）。
+- 匯入守門（h02-import-guard.mjs 規則 5）：入口程式只可匯入 `modules/staff-identity/service-token`；`src/entry-programs` 以外任何檔案不可匯入入口程式 → 正式 app 組裝仍接觸不到 H02 模組；入口程式不得匯入 routes／auth／Prisma／express。
+- 單元測試 `entry.test.ts` 20 項（CI 精確計數）；真 PostgreSQL 跨程序端對端（以這兩支程式對同庫 PG18／16）屬 I-D 下一步。
+- 未部署、未掛路由；正式啟動設定（各自連線字串、keyread 登入、私有素材庫路徑）屬部署需求，I-Z 列出。

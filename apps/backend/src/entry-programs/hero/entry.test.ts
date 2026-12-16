@@ -1,0 +1,243 @@
+// I-C3 入口程式單元測試（假資料庫；真 PostgreSQL 跨程序驗收在 prisma/site-media/id-int-pg-acceptance.mjs）。
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { rawPublicKey, serviceRequestDigest, signServiceToken, type PublicKeyRecord, type ServiceTokenClaims } from "../../modules/staff-identity/service-token";
+import { approvalMessage, type Approval } from "../../modules/site-media/hero-approval";
+import { heroContentHash } from "../../modules/site-media/hero-slot.contract";
+import type { PrivateMediaStore } from "../../modules/site-media/private-media";
+import {
+  checkTakedownReason, codePointLength, jsonbTextBytes, runEntryTransaction, takedownParams,
+  type EntryConnection, type EntryPool,
+} from "./entry-common";
+import { HeroPublishEntry } from "./publish-entry";
+import { HeroTakedownEntry } from "./takedown-entry";
+
+const NOW = Date.UTC(2026, 11, 16, 12, 0, 0);
+const ENV = "ci";
+const h02 = generateKeyPairSync("ed25519");
+const KEYS: PublicKeyRecord[] = [{ kid: "h02-test-key", alg: "EdDSA", publicKey: rawPublicKey(h02.privateKey), activatedAt: new Date(NOW - 3600e3), retiredAt: null, revokedAt: null }];
+const SUB = "user:stf_PPPPPPPPPPPPPPPP";
+function token(op: "publish" | "rollback" | "takedown", target: string, params: Record<string, string>, over: Partial<ServiceTokenClaims> = {}) {
+  const iat = Math.floor(NOW / 1000) - 5;
+  const claims: ServiceTokenClaims = {
+    iss: "h02-identity", aud: op === "takedown" ? "media-takedown-service" : "media-publish-service", env: ENV, op,
+    req: serviceRequestDigest(op, target, params), sid: "a".repeat(64), sub: SUB, amr: ["webauthn", "uv"],
+    authAt: iat - 30, iat, exp: iat + 60, jti: "0123456789abcdef0123456789abcdef", ...over,
+  };
+  return signServiceToken(claims, "h02-test-key", h02.privateKey);
+}
+
+type Call = { sql: string; params?: unknown[] };
+/** 假連線池：依 SQL 片段回應；交易內的 v7 呼叫可依序拋出錯誤。 */
+function fakePool(o: {
+  login?: { s: string; c: string; inh: boolean; iso: string };
+  candidate?: Record<string, unknown> | null;
+  evidence?: Record<string, unknown>[];
+  approvalKeys?: Record<string, unknown>[];
+  entryErrors?: Array<{ code?: string; message: string } | null>;
+  statuses?: Array<Record<string, unknown>>;
+}) {
+  const calls: Call[] = [];
+  const errs = [...(o.entryErrors ?? [])];
+  const sts = [...(o.statuses ?? [])];
+  const q = async (sql: string, params?: unknown[]) => {
+    calls.push({ sql, params });
+    if (sql.includes("session_user::text AS s")) return { rows: [o.login ?? { s: "yy_media_entry_publish", c: "yy_media_entry_publish", inh: false, iso: "read committed" }] };
+    if (sql.includes("site_media_read_publish_candidate")) return { rows: o.candidate ? [o.candidate] : [] };
+    if (sql.includes("site_media_read_rollback_evidence")) return { rows: o.evidence ?? [] };
+    if (sql.includes("site_media_read_approval_keys")) return { rows: o.approvalKeys ?? [] };
+    if (sql.includes("site_media_entry_status")) return { rows: [sts.shift() ?? { state: "not_consumed" }] };
+    if (sql.includes("site_media_entry_v7_")) {
+      const e = errs.shift();
+      if (e) throw Object.assign(new Error(e.message), e.code ? { code: e.code } : {});
+      return { rows: [{ lockVersion: 9, publishGeneration: 4, auditId: "ent_x" }] };
+    }
+    return { rows: [] };
+  };
+  const pool: EntryPool & { calls: Call[] } = {
+    calls,
+    query: q as never,
+    async connect() {
+      return { query: q as never, release() {} } as EntryConnection;
+    },
+  };
+  return pool;
+}
+const noSleep = { sleep: async () => undefined, random: () => 0 };
+
+describe("撤下理由守門（§7-2，與 PG length()／jsonb::text 同算法）", () => {
+  it("code point 計數，不是 UTF-16 長度", () => {
+    expect(codePointLength("💍".repeat(3))).toBe(3);
+    expect("💍".repeat(3).length).toBe(6);
+  });
+  it("jsonb::text 位元組數與 PostgreSQL 輸出格式一致", () => {
+    // PG：SELECT octet_length(jsonb_build_object('lock','3','reason','a"\n')::text) = 31 → {"lock": "3", "reason": "a\"\n"}
+    expect(jsonbTextBytes(takedownParams(3, 'a"\n'))).toBe(Buffer.byteLength('{"lock": "3", "reason": "a\\"\\n"}'));
+  });
+  it("邊界：空白拒、250 中文過、251 拒、250 Emoji 超 1000 bytes 拒、換行允許", () => {
+    expect(checkTakedownReason(" \n\t", 1)).toEqual({ ok: false, reason: "reason_empty" });
+    expect(checkTakedownReason("", 1)).toEqual({ ok: false, reason: "reason_empty" });
+    expect(checkTakedownReason("理".repeat(250), 1)).toEqual({ ok: true });
+    expect(checkTakedownReason("理".repeat(251), 1)).toEqual({ ok: false, reason: "reason_too_long" });
+    expect(checkTakedownReason("💍".repeat(250), 1)).toEqual({ ok: false, reason: "params_too_large" });
+    expect(checkTakedownReason("理".repeat(249) + "\n", 1)).toEqual({ ok: true });
+  });
+});
+
+describe("單一交易＋有界重試（契約 §1）", () => {
+  const SQL = "SELECT * FROM site_media_entry_v7_publish()";
+  it("成功：一次交易、交易內只有 BEGIN／SET LOCAL／入口／COMMIT", async () => {
+    const p = fakePool({});
+    const r = await runEntryTransaction(p, "j", SQL, [], noSleep);
+    expect(r).toMatchObject({ ok: true, attempts: 1, recoveredFromStatus: false });
+    expect(p.calls.map((c) => c.sql.split(" ")[0])).toEqual(["BEGIN", "SET", "SELECT", "COMMIT"]);
+  });
+  it("確定性拒絕（P0403／P0409／P0422）不重試", async () => {
+    for (const code of ["P0403", "P0409", "P0422"]) {
+      const p = fakePool({ entryErrors: [{ code, message: "x" }] });
+      const r = await runEntryTransaction(p, "j", SQL, [], noSleep);
+      expect(r).toMatchObject({ ok: false, reason: `entry_rejected_${code}`, attempts: 1 });
+      expect(p.calls.some((c) => c.sql.includes("entry_status"))).toBe(false);
+    }
+  });
+  it("死結／鎖逾時 → 先查狀態；not_consumed 才用同一權杖重試，最多 2 次", async () => {
+    const p = fakePool({ entryErrors: [{ code: "40P01", message: "deadlock" }, { code: "55P03", message: "lock" }, { code: "57014", message: "timeout" }] });
+    const r = await runEntryTransaction(p, "j", SQL, [], noSleep);
+    expect(r).toMatchObject({ ok: false, reason: "entry_retry_exhausted", attempts: 3 });
+    expect(p.calls.filter((c) => c.sql.includes("entry_status")).length).toBe(3);
+  });
+  it("連線中斷（不確定是否提交）→ 狀態 executed 直接回結果，不重送", async () => {
+    const p = fakePool({ entryErrors: [{ message: "Connection terminated unexpectedly" }],
+      statuses: [{ state: "executed", auditId: "ent_j", lockVersion: 5, publishGeneration: 2 }] });
+    const r = await runEntryTransaction(p, "j", SQL, [], noSleep);
+    expect(r).toEqual({ ok: true, outcome: { auditId: "ent_j", lockVersion: 5, publishGeneration: 2 }, attempts: 1, recoveredFromStatus: true });
+    expect(p.calls.filter((c) => c.sql.includes("site_media_entry_v7_")).length).toBe(1);
+  });
+  it("in_progress → 等待再查；expired／unknown → 停止", async () => {
+    const p1 = fakePool({ entryErrors: [{ code: "57014", message: "t" }], statuses: [{ state: "in_progress" }, { state: "in_progress" }, { state: "expired" }] });
+    expect(await runEntryTransaction(p1, "j", SQL, [], noSleep)).toMatchObject({ ok: false, reason: "entry_status_expired" });
+    const p2 = fakePool({ entryErrors: [{ code: "57014", message: "t" }], statuses: [{ state: "unknown" }] });
+    expect(await runEntryTransaction(p2, "j", SQL, [], noSleep)).toMatchObject({ ok: false, reason: "entry_status_unknown" });
+  });
+});
+
+// ── 發布入口 ──
+const ap = generateKeyPairSync("ed25519");
+const apDer = ap.publicKey.export({ format: "der", type: "spki" }).toString("base64");
+const bytes = Buffer.from("RIFF....WEBPVP8 synthetic");
+const fileHash = createHash("sha256").update(bytes).digest("hex");
+const media = (b: Buffer | null = bytes): PrivateMediaStore => ({ put: async () => "", get: async () => b });
+const meta = { cx: 0.5 } as never;
+const base = { slotKey: "home.hero", kind: "image" as const, assetId: "a1", assetHash: fileHash, contractVersion: "hero-slot/v1", alt: "鑽戒", metadata: meta };
+const contentHash = heroContentHash(base);
+const candidate = { versionId: "v1", slotKey: "home.hero", contractVersion: "hero-slot/v1", alt: "鑽戒", metadata: meta, contentHash, assetId: "a1",
+  assetHash: fileHash, storageKey: `${fileHash}.webp`, fileHash, byteSize: bytes.length, provenance: "verified", lockVersion: 7, publishGeneration: 3 };
+function approval(over: Partial<Approval> = {}): Approval {
+  const u = { action: "publish" as const, slotKey: "home.hero", generation: 3, environment: ENV, keyId: "key-1", targetVersionId: "v1", contentHash,
+    nonce: "nonce-aaaaaaaaaaaaaaaa", issuedAt: new Date(NOW - 60e3).toISOString(), expiresAt: new Date(NOW + 3600e3).toISOString(),
+    decisionRef: "WO-TEST", approver: "gpt-director", ...over };
+  const { signature: _s, ...unsigned } = { ...u, signature: "" };
+  return { ...unsigned, signature: sign(null, Buffer.from(approvalMessage(unsigned)), ap.privateKey).toString("base64") };
+}
+const apKeys = [{ keyId: "key-1", publicKey: apDer, activatedAt: new Date(NOW - 86400e3), retiredAt: null, revokedAt: null }];
+const pubParams = { version: "v1", lock: "7", generation: "3", approval: "apr1" };
+async function publishEntry(pool: EntryPool, m = media()) {
+  const e = new HeroPublishEntry({ entry: pool, readTokenKeys: async () => KEYS, media: m, environment: ENV, now: () => new Date(NOW), run: noSleep });
+  await e.init();
+  return e;
+}
+
+describe("發布入口（獨立憑證、公鑰來源、驗章、素材完整性）", () => {
+  it("登入身分不是 NOINHERIT yy_media_entry_publish → 啟動失敗", async () => {
+    const p = fakePool({ login: { s: "yy_media_entry_takedown", c: "yy_media_entry_takedown", inh: false, iso: "read committed" } });
+    await expect(new HeroPublishEntry({ entry: p, readTokenKeys: async () => KEYS, media: media(), environment: ENV }).init()).rejects.toThrow(/NOINHERIT yy_media_entry_publish/);
+    const p2 = fakePool({ login: { s: "yy_media_entry_publish", c: "yy_media_entry_publish", inh: true, iso: "read committed" } });
+    await expect(new HeroPublishEntry({ entry: p2, readTokenKeys: async () => KEYS, media: media(), environment: ENV }).init()).rejects.toThrow();
+  });
+  it("全部通過 → 單一交易呼叫 v7 publish，參數取自候選（lock／generation）", async () => {
+    const p = fakePool({ candidate, approvalKeys: apKeys });
+    const r = await (await publishEntry(p)).publish({ token: token("publish", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: approval(), approvalId: "apr1" });
+    expect(r).toMatchObject({ ok: true, attempts: 1 });
+    const call = p.calls.find((c) => c.sql.includes("site_media_entry_v7_publish"))!;
+    expect(call.params?.slice(0, 2)).toEqual(["h02-test-key", KEYS[0].publicKey]);
+    expect(call.params?.slice(3, 7)).toEqual(["home.hero", "v1", 7, 3]);
+  });
+  it("權杖確認的參數與目前候選不同（槽位已變）→ token_request_mismatch，不進交易", async () => {
+    const p = fakePool({ candidate: { ...candidate, lockVersion: 8 }, approvalKeys: apKeys });
+    const r = await (await publishEntry(p)).publish({ token: token("publish", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: approval(), approvalId: "apr1" });
+    expect(r).toMatchObject({ ok: false, reason: "token_request_mismatch" });
+    expect(p.calls.some((c) => c.sql.includes("BEGIN"))).toBe(false);
+  });
+  it("撤下權杖拿來發布 → token_bad_audience", async () => {
+    const p = fakePool({ candidate, approvalKeys: apKeys });
+    const r = await (await publishEntry(p)).publish({ token: token("takedown", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: approval(), approvalId: "apr1" });
+    expect(r).toMatchObject({ ok: false, reason: "token_bad_audience" });
+  });
+  it("素材被換（私有庫位元組雜湊不符）→ asset_hash_mismatch", async () => {
+    const p = fakePool({ candidate, approvalKeys: apKeys });
+    const r = await (await publishEntry(p, media(Buffer.from("tampered")))).publish({ token: token("publish", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: approval(), approvalId: "apr1" });
+    expect(r).toMatchObject({ ok: false, reason: "asset_hash_mismatch" });
+  });
+  it("素材未驗證來源 → asset_not_verified；版本內容雜湊不符 → content_hash_mismatch", async () => {
+    const p1 = fakePool({ candidate: { ...candidate, provenance: "unverified" }, approvalKeys: apKeys });
+    expect(await (await publishEntry(p1)).publish({ token: token("publish", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: approval(), approvalId: "apr1" }))
+      .toMatchObject({ reason: "asset_not_verified" });
+    const p2 = fakePool({ candidate: { ...candidate, alt: "被改過" }, approvalKeys: apKeys });
+    expect(await (await publishEntry(p2)).publish({ token: token("publish", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: approval(), approvalId: "apr1" }))
+      .toMatchObject({ reason: "content_hash_mismatch" });
+  });
+  it("核定章被改、核定鑰匙已撤銷 → 拒絕", async () => {
+    const p = fakePool({ candidate, approvalKeys: apKeys });
+    const bad = { ...approval(), decisionRef: "WO-OTHER" };
+    expect(await (await publishEntry(p)).publish({ token: token("publish", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: bad, approvalId: "apr1" }))
+      .toMatchObject({ reason: "approval_HERO_APPROVAL_BAD_SIGNATURE" });
+    const p2 = fakePool({ candidate, approvalKeys: [{ ...apKeys[0], revokedAt: new Date(NOW - 1000) }] });
+    expect(await (await publishEntry(p2)).publish({ token: token("publish", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: approval(), approvalId: "apr1" }))
+      .toMatchObject({ reason: "approval_HERO_APPROVAL_KEY_UNKNOWN" });
+  });
+  it("回退：歷史證據任一筆簽章無效 → rollback_evidence_invalid", async () => {
+    const hist = approval({ targetVersionId: "v0", generation: 1 });
+    const row = { contentHash, assetHash: fileHash, storageKey: `${fileHash}.webp`, fileHash, provenance: "verified",
+      approval: { ...hist, signature: hist.signature }, keyId: "key-1", publicKey: apDer, keyActivatedAt: new Date(NOW - 86400e3),
+      keyRetiredAt: null, keyRevokedAt: null, lockVersion: 7, publishGeneration: 3 };
+    const tampered = { ...row, approval: { ...row.approval, decisionRef: "WO-FORGED" } };
+    const p = fakePool({ evidence: [row, tampered], approvalKeys: apKeys });
+    const rbParams = { source: "v0", lock: "7", generation: "3", approval: "apr2" };
+    const r = await (await publishEntry(p)).rollback({ token: token("rollback", "home.hero", rbParams), slotKey: "home.hero", sourceVersionId: "v0",
+      approval: approval({ action: "rollback", targetVersionId: "v0" }), approvalId: "apr2", evidenceApprovalId: "apr0" });
+    expect(r).toMatchObject({ ok: false, reason: "rollback_evidence_invalid" });
+  });
+});
+
+describe("撤下入口（獨立憑證、理由守門）", () => {
+  const login = { s: "yy_media_entry_takedown", c: "yy_media_entry_takedown", inh: false, iso: "read committed" };
+  const mk = async (p: EntryPool) => {
+    const e = new HeroTakedownEntry({ entry: p, readTokenKeys: async () => KEYS, environment: ENV, now: () => new Date(NOW), run: noSleep });
+    await e.init();
+    return e;
+  };
+  it("發布入口登入不能啟動撤下程式", async () => {
+    await expect(new HeroTakedownEntry({ entry: fakePool({}), readTokenKeys: async () => KEYS, environment: ENV }).init()).rejects.toThrow(/yy_media_entry_takedown/);
+  });
+  it("理由原文進 req：與確認時相同才通過；改一個字 → token_request_mismatch", async () => {
+    const reason = "緊急撤下：素材授權爭議\n請法務確認";
+    const p = fakePool({ login });
+    const e = await mk(p);
+    const tk = token("takedown", "home.hero", takedownParams(4, reason));
+    expect(await e.takedown({ token: tk, slotKey: "home.hero", expectedLock: 4, reason })).toMatchObject({ ok: true });
+    expect(await e.takedown({ token: tk, slotKey: "home.hero", expectedLock: 4, reason: reason + "。" })).toMatchObject({ ok: false, reason: "token_request_mismatch" });
+  });
+  it("理由超長／全空白／Emoji 超位元組 → 不驗權杖、不進交易", async () => {
+    const p = fakePool({ login });
+    const e = await mk(p);
+    for (const [reason, why] of [["理".repeat(251), "reason_too_long"], ["   ", "reason_empty"], ["💍".repeat(250), "params_too_large"]]) {
+      expect(await e.takedown({ token: "x", slotKey: "home.hero", expectedLock: 1, reason })).toMatchObject({ ok: false, reason: why });
+    }
+    expect(p.calls.some((c) => c.sql.includes("BEGIN"))).toBe(false);
+  });
+  it("發布權杖拿來撤下 → token_bad_audience", async () => {
+    const e = await mk(fakePool({ login }));
+    const tk = token("publish", "home.hero", takedownParams(1, "r"));
+    expect(await e.takedown({ token: tk, slotKey: "home.hero", expectedLock: 1, reason: "r" })).toMatchObject({ ok: false, reason: "token_bad_audience" });
+  });
+});

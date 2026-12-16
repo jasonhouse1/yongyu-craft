@@ -4,6 +4,10 @@
 // 2. The module does not import customer member auth, admin-auth, existing routes, Prisma or the app's DB layer.
 // 3. Production files of the module do not import the testing helpers.
 // 4. @simplewebauthn is only used inside the module.
+// 5. WO-H02-HERO-INTEGRATION-01 I-C3: the standalone hero entry programs (src/entry-programs/hero, separate processes with
+//    their own NOINHERIT logins, not mounted in the app) may import exactly modules/staff-identity/service-token (token
+//    verification) and nothing else of the module; no file outside src/entry-programs may import the entry programs, so
+//    the production assembly still cannot reach the module. Entry programs never import routes, auth or Prisma.
 // E-F06: imports are read from the TypeScript AST (not a regular expression): static, side-effect (`import "x"`),
 // re-exports, `import x = require()`, dynamic `import()` and `require()`. A dynamic import/require whose argument is
 // not a string literal cannot be checked and is itself a violation. A built-in self-test runs first.
@@ -16,6 +20,8 @@ const backend = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const ts = createRequire(join(backend, "package.json"))("typescript");
 const src = join(backend, "src");
 const mod = join(src, "modules", "staff-identity");
+const entryDir = join(src, "entry-programs");
+const ENTRY_ALLOWED = join(mod, "service-token");
 const files = [];
 const walk = (d) => {
   for (const n of readdirSync(d)) {
@@ -56,6 +62,7 @@ const problems = [];
 let checked = 0;
 for (const f of files) {
   const inMod = f.startsWith(mod + sep);
+  const inEntry = f.startsWith(entryDir + sep);
   const isTest = /\.test\.ts$/.test(f) || f.includes(`${sep}testing${sep}`);
   for (const spec of importsOf(f)) {
     checked++;
@@ -65,7 +72,12 @@ for (const f of files) {
     }
     const target = spec.startsWith(".") ? join(dirname(f), spec) : spec;
     const targetInMod = typeof target === "string" && target.startsWith(mod);
-    if (!inMod && (targetInMod || /staff-identity/.test(spec))) problems.push(`${rel(f)} imports the isolated staff-identity module (${spec})`);
+    const entryAllowed = inEntry && target === ENTRY_ALLOWED;
+    if (!inMod && !entryAllowed && (targetInMod || /staff-identity/.test(spec))) problems.push(`${rel(f)} imports the isolated staff-identity module (${spec})`);
+    if (!inEntry && typeof target === "string" && (target.startsWith(entryDir) || /entry-programs/.test(spec))) {
+      problems.push(`${rel(f)} imports a standalone entry program (${spec})`);
+    }
+    if (inEntry && /@prisma\/client|admin-auth|member|routes?\/|express/i.test(spec)) problems.push(`${rel(f)} (entry program) imports a forbidden dependency (${spec})`);
     if (!inMod && spec.startsWith("@simplewebauthn/")) problems.push(`${rel(f)} imports ${spec} outside the module`);
     if (inMod) {
       if (spec.startsWith(".") && !target.startsWith(mod)) problems.push(`${rel(f)} reaches outside the module (${spec})`);
@@ -77,5 +89,6 @@ for (const f of files) {
 const modFiles = files.filter((f) => f.startsWith(mod + sep)).length;
 if (modFiles === 0) problems.push("staff-identity module not found");
 for (const p of problems) console.log(`FAIL ${p}`);
-console.log(`H02 匯入圖守門（AST，自我測試 9/9）：${files.length} 檔、${checked} 個匯入、模組 ${modFiles} 檔、違規 ${problems.length}`);
+const entryFiles = files.filter((f) => f.startsWith(entryDir + sep)).length;
+console.log(`H02 匯入圖守門（AST，自我測試 9/9）：${files.length} 檔、${checked} 個匯入、模組 ${modFiles} 檔、入口程式 ${entryFiles} 檔、違規 ${problems.length}`);
 process.exit(problems.length ? 1 : 0);
