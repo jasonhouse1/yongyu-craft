@@ -366,3 +366,14 @@ jobs:
           node apps/backend/prisma/site-media/id-int-pg-acceptance.mjs | tee id.log
           if grep -q "^FAIL" id.log; then echo "I-D acceptance has failures"; exit 1; fi
           grep -Fx "I-D 同庫驗收：${EXPECT_ID}/${EXPECT_ID} 通過" id.log
+
+      - name: I-D cross-process entry programs (separate publish / takedown OS processes, real H02 JWS, approval signatures, private media)
+        env:
+          ICI_DATABASE_URL: postgresql://icci_admin:icci-throwaway@localhost:5432/yy_icci
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          pnpm exec tsx prisma/site-media/entry-e2e-pg.ts | tee e2e.log
+          if grep -q "^FAIL" e2e.log; then echo "entry e2e has failures"; exit 1; fi
+          grep -Fx "I-D 入口程式跨行程驗收：10/10 通過" e2e.log

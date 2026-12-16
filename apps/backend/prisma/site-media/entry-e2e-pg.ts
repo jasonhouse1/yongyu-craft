@@ -1,0 +1,271 @@
+// WO-H02-HERO-INTEGRATION-01 · I-D：入口程式跨行程端對端驗收（真 PostgreSQL，同叢集拋棄式資料庫 yy_e2e）。
+// 用法（CI，在 id-int-pg-acceptance.mjs 之後，角色與密碼已由它建立）：
+//   ICI_DATABASE_URL=postgresql://icci_admin:…@localhost:5432/yy_icci npx tsx prisma/site-media/entry-e2e-pg.ts
+// 真實成分：H02 StaffServiceTokenService 以 Ed25519 私鑰簽出 JWS（簽發走 yy_identity_svc 登入、消耗授權單）；
+// 核定章以另一把 Ed25519 簽；素材是私有庫目錄裡的真檔案；發布行程與撤下行程是兩個獨立 OS 行程，各用自己的 NOINHERIT 登入；
+// 權杖公鑰由 keyread 登入（yy_identity_keyread 成員）讀。不含：HTTP、WebAuthn 瀏覽器、Prisma（I-D 後續）。
+import { spawn } from "node:child_process";
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+import { PgIdentityServiceTokenStore, rawPublicKey, StaffServiceTokenService } from "../../src/modules/staff-identity/service-token";
+import { approvalMessage } from "../../src/modules/site-media/hero-approval";
+import { heroContentHash } from "../../src/modules/site-media/hero-slot.contract";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const backend = join(here, "../..");
+const idDir = join(here, "../staff-identity");
+const BASE = process.env.ICI_DATABASE_URL ?? "";
+{
+  let u: URL;
+  try { u = new URL(BASE); } catch { console.error("ICI_DATABASE_URL 未設定"); process.exit(2); }
+  if (!["localhost", "127.0.0.1"].includes(u.hostname) || u.pathname !== "/yy_icci") { console.error("安全閥：只接受 localhost 的 yy_icci"); process.exit(2); }
+}
+const DB = "yy_e2e";
+const at = (role: string | null, pw?: string) => {
+  const u = new URL(BASE);
+  u.pathname = `/${DB}`;
+  if (role) { u.username = role; u.password = pw ?? ""; }
+  return u.toString();
+};
+const PW: Record<string, string> = { yy_identity_svc: "icci-svc-throwaway", yy_app: "icci-app-throwaway",
+  yy_media_entry_publish: "icci-pub-throwaway", yy_media_entry_takedown: "icci-td-throwaway", yy_e2e_keyread: "e2e-keyread-throwaway" };
+const urlAs = (r: string) => at(r, PW[r]);
+const results: [string, string][] = [];
+const check = (ok: boolean, name: string, detail?: unknown) => results.push([ok ? "PASS" : "FAIL", name + (!ok && detail !== undefined ? `：${JSON.stringify(detail)}` : "")]);
+const sql = (dir: string, f: string) => readFileSync(join(dir, f), "utf8");
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const clients: pg.Client[] = [];
+const connect = async (url: string) => { const c = new pg.Client({ connectionString: url }); await c.connect(); clients.push(c); return c; };
+
+// ── 0. 拋棄式資料庫＋兩條鏈＋j＋r7 ─────────────────────────────────────────
+const maint = await connect(BASE);
+await maint.query(`DROP DATABASE IF EXISTS ${DB}`);
+await maint.query(`CREATE DATABASE ${DB}`);
+if (!(await maint.query(`SELECT 1 FROM pg_roles WHERE rolname='yy_e2e_keyread'`)).rowCount) {
+  await maint.query(`CREATE ROLE yy_e2e_keyread LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '${PW.yy_e2e_keyread}'`);
+}
+const root = await connect(at(null));
+await root.query(`SET TimeZone = 'UTC'`);
+try {
+  await root.query(`CREATE SCHEMA identity AUTHORIZATION yy_identity_owner; REVOKE ALL ON SCHEMA identity FROM PUBLIC;
+    GRANT USAGE ON SCHEMA public TO yy_app; GRANT CREATE, USAGE ON SCHEMA public TO yy_owner; GRANT CREATE ON SCHEMA public TO yy_media_publisher;`);
+  const a = await connect(at(null));
+  await a.query(`SET TimeZone = 'UTC'; SET ROLE yy_identity_owner`);
+  await a.query(`SELECT set_config('identity.deployment_env', 'ci', false)`);
+  for (const f of ["h02-b.sql", "h02-c.sql", "h02-d.sql", "h02-e.sql", "h02-f.sql", "h02-g.sql", "h02-i.sql", "h02-k.sql"]) await a.query(sql(idDir, f));
+  const b = await connect(at(null));
+  await b.query(`SET TimeZone = 'UTC'; SET ROLE yy_owner`);
+  for (const f of ["r4.sql", "r5.sql", "r6.sql"]) await b.query(sql(here, f));
+  await a.query(sql(idDir, "h02-j.sql"));
+  await b.query(sql(here, "r7-h02.sql"));
+  await root.query(`REVOKE CREATE ON SCHEMA public FROM yy_media_publisher`);
+  await root.query(`GRANT yy_identity_keyread TO yy_e2e_keyread`);
+  await root.query(`ALTER DATABASE ${DB} SET identity.deployment_env = 'ci'`);
+  await root.query(`INSERT INTO "site_media_settings" (id, environment) VALUES (true, 'ci') ON CONFLICT DO NOTHING`);
+  check(true, "E2E-00 拋棄式 yy_e2e：H02 鏈＋Hero 鏈＋h02-j＋r7 安裝；keyread 登入 yy_e2e_keyread（NOINHERIT，yy_identity_keyread 成員）");
+} catch (e) {
+  check(false, "E2E-00 安裝", (e as Error).message);
+  for (const [s, n] of results) console.log(`${s} ${n}`);
+  process.exit(1);
+}
+
+// ── 合成資料 ───────────────────────────────────────────────────────────
+const idOwner = await connect(at(null));
+await idOwner.query(`SET TimeZone = 'UTC'; SET ROLE yy_identity_owner`);
+const heroOwner = await connect(at(null));
+await heroOwner.query(`SET TimeZone = 'UTC'; SET ROLE yy_owner`);
+const svc = await connect(urlAs("yy_identity_svc"));
+const app = await connect(urlAs("yy_app"));
+const A = "stf_AAAAAAAAAAAAAAAA", V = "stf_VVVVVVVVVVVVVVVV", P = "stf_PPPPPPPPPPPPPPPP", D = "stf_DDDDDDDDDDDDDDDD";
+const rawTok = () => randomBytes(32).toString("base64url");
+const h = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+const sessP = { s: rawTok(), c: rawTok() }, sessD = { s: rawTok(), c: rawTok() };
+await idOwner.query(`INSERT INTO identity.staff(id,display_name,created_by) VALUES ($1,'E2E A','bootstrap:offline'),($2,'E2E V','bootstrap:offline'),($3,'E2E P','bootstrap:offline'),($4,'E2E D','bootstrap:offline')`, [A, V, P, D]);
+await idOwner.query(`INSERT INTO identity.staff_credential(id,staff_id,credential_id,public_key,algorithm) VALUES ('crd_PPPPPPPPPPPPPPPP',$1,'e2eCredPPPPPPPPPPPPP',decode(repeat('01',64),'hex'),-8),('crd_DDDDDDDDDDDDDDDD',$2,'e2eCredDDDDDDDDDDDDD',decode(repeat('02',64),'hex'),-8)`, [P, D]);
+for (const [id, s, r, by, ap] of [["grt_e2AAAAAAAAAAAAAA", A, "identity_admin", "bootstrap:offline", null], ["grt_e2VVVVVVVVVVVVVV", V, "identity_approver", "bootstrap:offline", null],
+  ["grt_e2PPPPPPPPPPPPPP", P, "content_publisher", `user:${A}`, `user:${V}`], ["grt_e2DDDDDDDDDDDDDD", D, "content_takedown", `user:${A}`, `user:${V}`]]) {
+  await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ($1,$2,$3,$4,$5)`, [id, s, r, by, ap]);
+}
+await idOwner.query(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES
+  ($1,$2,'crd_PPPPPPPPPPPPPPPP',(now() AT TIME ZONE 'UTC') + interval '1 hour',$3),($4,$5,'crd_DDDDDDDDDDDDDDDD',(now() AT TIME ZONE 'UTC') + interval '1 hour',$6)`,
+  [h(sessP.s), P, h(sessP.c), h(sessD.s), D, h(sessD.c)]);
+const h02Key = generateKeyPairSync("ed25519");
+const KID = "h02-e2e-key1";
+await idOwner.query(`INSERT INTO identity.token_signing_key(kid, public_key, activated_at) VALUES ($1, $2, (now() AT TIME ZONE 'UTC') - interval '1 minute')`, [KID, rawPublicKey(h02Key.privateKey)]);
+const h02 = new StaffServiceTokenService(new PgIdentityServiceTokenStore(svc), { kid: KID, privateKey: h02Key.privateKey });
+const apKey = generateKeyPairSync("ed25519");
+await heroOwner.query(`INSERT INTO "site_media_approval_keys"("keyId","publicKey","activatedAt") VALUES ('key-e2e',$1,(now() AT TIME ZONE 'UTC') - interval '1 hour')`,
+  [apKey.publicKey.export({ format: "der", type: "spki" }).toString("base64")]);
+await app.query(`SELECT site_media_ensure_slot('home.hero')`);
+const mediaDir = mkdtempSync(join(tmpdir(), "yy-e2e-media-"));
+mkdirSync(mediaDir, { recursive: true });
+
+let nIntent = 0, nVer = 0, nApr = 0;
+async function grant(action: string, target: string, params: Record<string, string>, sessHash: string) {
+  const id = `int_e2${String(++nIntent).padStart(14, "0")}`;
+  await idOwner.query(
+    `WITH t AS (SELECT clock_timestamp() AT TIME ZONE 'UTC' AS at)
+     INSERT INTO identity.op_intent(id, session_hash, actor, env, action, target, params, digest, created_at, expires_at, confirmed_at)
+     SELECT $1, s.id_hash, s.staff_id, identity.deployment_env(), $3, $4, jsonb_strip_nulls($5::jsonb),
+            identity.op_digest_v1($1, identity.deployment_env(), s.id_hash, s.staff_id, $3, $4, $5::jsonb, NULL, 1), t.at, t.at + interval '5 minutes', t.at
+       FROM identity.staff_session s, t WHERE s.id_hash = $2`, [id, sessHash, action, target, JSON.stringify(params)]);
+  const r = await idOwner.query(
+    `INSERT INTO identity.step_up_grant(session_hash, op_digest, created_at, expires_at, intent_id, credential_id, challenge_hash)
+     SELECT s.id_hash, i.digest, i.created_at, i.expires_at, i.id, s.credential_id, encode(sha256(convert_to(i.id, 'UTF8')), 'hex')
+       FROM identity.op_intent i JOIN identity.staff_session s ON s.id_hash = i.session_hash WHERE i.id = $1 RETURNING id`, [id]);
+  return String(r.rows[0].id);
+}
+/** H02 正式簽發路徑：授權單 → service_token_issue（svc 登入）→ Ed25519 簽 JWS */
+async function issue(op: "publish" | "rollback" | "takedown", params: Record<string, string>, sess = sessP) {
+  const gid = await grant(`content.hero.${op}`, "home.hero", params, h(sess.s));
+  const r = await h02.issue(sess.s, sess.c, gid, op, "home.hero", params);
+  if (!r.ok) throw new Error(`issue refused: ${r.reason}`);
+  return r.token;
+}
+const slot = async () => (await root.query(`SELECT "lockVersion" l, "publishGeneration" g FROM "site_media_slots" WHERE "slotKey"='home.hero'`)).rows[0] as { l: number; g: number };
+async function mkVersion() {
+  await app.query(`UPDATE "site_media_versions" SET status='superseded' WHERE "slotKey"='home.hero' AND status='submitted'`);
+  const n = ++nVer;
+  const bytes = Buffer.concat([Buffer.from("RIFF\0\0\0\0WEBPVP8 "), randomBytes(64)]);
+  const fh = createHash("sha256").update(bytes).digest("hex");
+  writeFileSync(join(mediaDir, `${fh}.webp`), bytes);
+  await app.query(`INSERT INTO "media_assets"(id,"storageKey","fileHash","mimeType","byteSize",width,height,"hasAlpha","createdBy")
+                   VALUES ($1,$2,$3,'image/webp',$4,1600,1000,true,'admin-key:request:e2e')`, [`ea${n}`, `${fh}.webp`, fh, bytes.length]);
+  await app.query(`UPDATE "media_assets" SET provenance='verified',"provenanceRef"='WO-E2E',"verifiedBy"='user:qa',"verifiedAt"=now() WHERE id=$1`, [`ea${n}`]);
+  const content = { slotKey: "home.hero", kind: "image" as const, assetId: `ea${n}`, assetHash: fh, contractVersion: "hero-slot/v1", alt: "鑽戒", metadata: { cx: 0.5 } as never };
+  const ch = heroContentHash(content);
+  await app.query(`INSERT INTO "site_media_versions"(id,"slotKey",revision,"assetId","assetHash","contractVersion",alt,metadata,"contentHash",status,"createdBy")
+                   VALUES ($1,'home.hero',$2,$3,$4,'hero-slot/v1','鑽戒','{"cx":0.5}',$5,'submitted','admin-key:request:e2e')`, [`ev${n}`, n * 10, `ea${n}`, fh, ch]);
+  return { id: `ev${n}`, contentHash: ch, file: join(mediaDir, `${fh}.webp`) };
+}
+function approval(action: "publish" | "rollback", target: string, contentHash: string, generation: number) {
+  const u = { action, slotKey: "home.hero", generation, environment: "ci", keyId: "key-e2e", targetVersionId: target, contentHash,
+    nonce: "e2e-" + randomBytes(12).toString("hex"), issuedAt: new Date(Date.now() - 60e3).toISOString(),
+    expiresAt: new Date(Date.now() + 86400e3).toISOString(), decisionRef: "WO-E2E", approver: "gpt-director" };
+  return { ...u, signature: sign(null, Buffer.from(approvalMessage(u)), apKey.privateKey).toString("base64") };
+}
+
+// ── 獨立行程 ───────────────────────────────────────────────────────────
+type Out = { ok: boolean; reason?: string; detail?: string; attempts?: number; outcome?: { auditId: string; lockVersion: number; publishGeneration: number } };
+function runProc(kind: "publish" | "takedown", login: string, req: unknown): Promise<Out> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ["--import", "tsx", join("src/entry-programs/hero", `${kind}-main.ts`)], {
+      cwd: backend,
+      env: { PATH: process.env.PATH ?? "", HERO_ENTRY_DATABASE_URL: urlAs(login), HERO_KEYREAD_DATABASE_URL: urlAs("yy_e2e_keyread"),
+             HERO_ENVIRONMENT: "ci", HERO_MEDIA_DIR: mediaDir, PGTZ: "UTC" },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let out = "", err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("close", () => {
+      try { resolve(JSON.parse(out.trim().split("\n").pop() ?? "")); } catch { resolve({ ok: false, reason: "bad_output", detail: (out + err).slice(0, 300) }); }
+    });
+    child.stdin.end(JSON.stringify(req));
+  });
+}
+const audit = async (id?: string) => (await root.query(`SELECT actor, action FROM site_media_audit WHERE id=$1`, [id ?? ""])).rows[0];
+const counts = async () => (await root.query(`SELECT (SELECT count(*) FROM site_media_entry_token_uses)::int u, (SELECT count(*) FROM site_media_entry_executions)::int x`)).rows[0];
+
+try {
+  // E2E-01 發布：真簽發權杖＋真核定章＋私有庫真檔案，經獨立發布行程
+  const v1 = await mkVersion();
+  let s = await slot();
+  const aid1 = `aprE${++nApr}`;
+  const t1 = await issue("publish", { version: v1.id, lock: String(s.l), generation: String(s.g), approval: aid1 });
+  const req1 = { op: "publish", token: t1, slotKey: "home.hero", versionId: v1.id, approval: approval("publish", v1.id, v1.contentHash, s.g), approvalId: aid1 };
+  const r1 = await runProc("publish", "yy_media_entry_publish", req1);
+  const au1 = await audit(r1.outcome?.auditId);
+  check(r1.ok === true && r1.attempts === 1 && au1?.actor === `user:${P}` && au1?.action === "published",
+    "E2E-01 獨立發布行程（yy_media_entry_publish）：H02 真簽發 JWS＋核定章＋私有庫素材驗證 → 單一交易發布成功，稽核 actor＝本人", { r1, au1 });
+
+  // E2E-02 重放同一請求（另一個行程）→ DB 拒絕（replay），不重複執行
+  const c0 = await counts();
+  const r2 = await runProc("publish", "yy_media_entry_publish", req1);
+  const c1 = await counts();
+  check(r2.ok === false && c1.x === c0.x, "E2E-02 同一權杖由另一個發布行程重送 → 拒絕（候選已非 submitted 或 replay），執行紀錄不增加", { r2, c0, c1 });
+
+  // E2E-03 憑證分離：撤下執行檔用發布登入啟動 → 拒絕啟動；發布執行檔收到 takedown → 不處理
+  const r3a = await runProc("takedown", "yy_media_entry_publish", { op: "takedown", token: "x", slotKey: "home.hero", expectedLock: 0, reason: "r" });
+  const r3b = await runProc("publish", "yy_media_entry_publish", { op: "takedown" });
+  check(r3a.ok === false && /NOINHERIT yy_media_entry_takedown/.test(r3a.detail ?? "") && r3b.reason === "op_not_allowed_in_publish_process",
+    "E2E-03 憑證分離：撤下執行檔以發布登入啟動 → 啟動檢查拒絕；發布執行檔不受理撤下", { r3a, r3b });
+
+  // E2E-04 並行：4 個獨立發布行程同時送同一張權杖 → 恰 1 次成功
+  const v2 = await mkVersion();
+  s = await slot();
+  const aid2 = `aprE${++nApr}`;
+  const t2 = await issue("publish", { version: v2.id, lock: String(s.l), generation: String(s.g), approval: aid2 });
+  const req2 = { op: "publish", token: t2, slotKey: "home.hero", versionId: v2.id, approval: approval("publish", v2.id, v2.contentHash, s.g), approvalId: aid2 };
+  const before4 = await counts();
+  const outs = await Promise.all(Array.from({ length: 4 }, () => runProc("publish", "yy_media_entry_publish", req2)));
+  const after4 = await counts();
+  check(outs.filter((o) => o.ok).length === 1 && after4.x - before4.x === 1,
+    "E2E-04 並行：4 個獨立發布行程同時送同一張權杖 → 恰 1 次成功、執行紀錄 +1", { oks: outs.map((o) => o.ok ? "ok" : o.reason), before4, after4 });
+
+  // E2E-05 素材被換：私有庫檔案位元組遭竄改 → 發布行程拒絕，權杖未消耗
+  const v3 = await mkVersion();
+  s = await slot();
+  const aid3 = `aprE${++nApr}`;
+  const t3 = await issue("publish", { version: v3.id, lock: String(s.l), generation: String(s.g), approval: aid3 });
+  writeFileSync(v3.file, Buffer.from("tampered bytes"));
+  const c5 = await counts();
+  const r5 = await runProc("publish", "yy_media_entry_publish", { op: "publish", token: t3, slotKey: "home.hero", versionId: v3.id,
+    approval: approval("publish", v3.id, v3.contentHash, s.g), approvalId: aid3 });
+  const c5b = await counts();
+  check(r5.ok === false && /asset_/.test(r5.reason ?? "") && c5.u === c5b.u, "E2E-05 私有庫素材遭竄改 → 發布行程在交易前拒絕（asset_*），權杖未消耗", { r5 });
+
+  // E2E-06 回退到 v1（v2 已發布、v1 superseded）：歷史證據逐筆驗章後單一交易回退
+  s = await slot();
+  const aid6 = `aprE${++nApr}`;
+  const t6 = await issue("rollback", { source: v1.id, lock: String(s.l), generation: String(s.g), approval: aid6 });
+  const r6 = await runProc("publish", "yy_media_entry_publish", { op: "rollback", token: t6, slotKey: "home.hero", sourceVersionId: v1.id,
+    approval: approval("rollback", v1.id, v1.contentHash, s.g), approvalId: aid6, evidenceApprovalId: aid1 });
+  const au6 = await audit(r6.outcome?.auditId);
+  check(r6.ok === true && au6?.action === "rolled_back" && au6?.actor === `user:${P}`, "E2E-06 回退：歷史證據（v1 發布核定）逐筆驗章 → 單一交易回退成功，稽核 actor＝本人", { r6, au6 });
+
+  // E2E-07 撤下：獨立撤下行程（yy_media_entry_takedown），理由原文（中文＋換行）進 req
+  s = await slot();
+  const reason = "緊急撤下：E2E 驗收\n第二行說明";
+  const t7 = await issue("takedown", { lock: String(s.l), reason }, sessD);
+  const r7 = await runProc("takedown", "yy_media_entry_takedown", { op: "takedown", token: t7, slotKey: "home.hero", expectedLock: s.l, reason });
+  const au7 = await audit(r7.outcome?.auditId);
+  check(r7.ok === true && au7?.action === "taken_down" && au7?.actor === `user:${D}`, "E2E-07 獨立撤下行程：理由原文進 req、撤下成功，actor＝撤下者本人", { r7, au7 });
+
+  // E2E-08 鎖逾時有界重試：別的交易持有槽位鎖 3.5 秒 → 第一次 55P03 → 查狀態 not_consumed → 同一權杖重試成功
+  const v4 = await mkVersion();
+  s = await slot();
+  const aid8 = `aprE${++nApr}`;
+  const t8 = await issue("publish", { version: v4.id, lock: String(s.l), generation: String(s.g), approval: aid8 });
+  const holder = await connect(at(null));
+  await holder.query(`SET ROLE yy_owner`);
+  await holder.query("BEGIN");
+  await holder.query(`SELECT 1 FROM "site_media_slots" WHERE "slotKey"='home.hero' FOR UPDATE`);
+  const p8 = runProc("publish", "yy_media_entry_publish", { op: "publish", token: t8, slotKey: "home.hero", versionId: v4.id,
+    approval: approval("publish", v4.id, v4.contentHash, s.g), approvalId: aid8 });
+  // 等到發布行程的第一次嘗試真的在等這把鎖，再多持 3.3 秒（> lock_timeout 3s）才放
+  let waiting = false;
+  for (let i = 0; i < 100 && !waiting; i++) {
+    waiting = Boolean((await root.query(`SELECT 1 FROM pg_stat_activity WHERE usename='yy_media_entry_publish' AND datname=$1 AND wait_event_type='Lock'`, [DB])).rowCount);
+    if (!waiting) await sleep(200);
+  }
+  await sleep(3300);
+  await holder.query("COMMIT");
+  const r8 = await p8;
+  check(r8.ok === true && (r8.attempts ?? 0) >= 2, "E2E-08 鎖逾時（55P03）→ 先查 entry_status＝not_consumed → 同一權杖有界重試成功（attempts ≥ 2），沒有另發權杖", { r8 });
+
+  const fin = await counts();
+  check(fin.u === fin.x, "E2E-09 全程：消耗列數＝執行紀錄列數（失敗零副作用）", fin);
+} catch (e) {
+  check(false, "E2E-99 未預期例外", (e as Error).stack);
+}
+
+for (const [s, n] of results) console.log(`${s} ${n}`);
+const failN = results.filter(([s]) => s === "FAIL").length;
+console.log(`\nI-D 入口程式跨行程驗收：${results.length - failN}/${results.length} 通過`);
+for (const c of clients.reverse()) await c.end().catch(() => undefined);
+process.exit(failN ? 1 : 0);
