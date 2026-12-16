@@ -57,7 +57,7 @@ const CFG = { rpId: "id.yongyu.test", rpName: "永裕工藝 H02（IA-R01）", or
 /** 伺服器端紀錄：每個打到 H02 的請求的 Origin 與結果（跨 host 請求即使瀏覽器擋下回應，也看得到伺服器怎麼判） */
 const idLog: { method: string; path: string; origin: string; status: number }[] = [];
 idApp.use((req, res, next) => {
-  res.on("finish", () => idLog.push({ method: req.method, path: req.path, origin: String(req.get("origin") ?? ""), status: res.statusCode }));
+  res.on("finish", () => idLog.push({ method: req.method, path: req.originalUrl.split("?")[0], origin: String(req.get("origin") ?? ""), status: res.statusCode }));
   next();
 });
 idApp.use("/staff-auth", createStaffIdentityRouter({
