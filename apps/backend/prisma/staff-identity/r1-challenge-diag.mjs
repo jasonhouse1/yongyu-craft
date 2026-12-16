@@ -68,9 +68,9 @@ try {
   const twoCalls = /clock_timestamp\(\) AT TIME ZONE 'UTC',\s*\(clock_timestamp\(\) AT TIME ZONE 'UTC'\) \+ interval '5 minutes'/;
   const login = await src("identity.passkey_login_begin(text,text)");
   const regs = (await admin.query(`SELECT p.oid::regprocedure::text s FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'identity' AND p.proname = 'passkey_register_begin'`)).rows.map((r) => r.s);
+      WHERE n.nspname = 'identity' AND p.proname = 'passkey_registration_begin'`)).rows.map((r) => r.s);
   const reg = regs.length ? await src(regs[0]) : "";
-  check(twoCalls.test(login) && twoCalls.test(reg), "R1-D4 凍結原文確認：passkey_login_begin、passkey_register_begin 皆以兩次獨立 clock_timestamp() 寫入 created_at／expires_at（根因所在）",
+  check(twoCalls.test(login) && twoCalls.test(reg), "R1-D4 凍結原文確認：passkey_login_begin、passkey_registration_begin 皆以兩次獨立 clock_timestamp() 寫入 created_at／expires_at（根因所在）",
     JSON.stringify({ regs }));
 } catch (e) {
   check(false, "R1-D99 未預期例外", e.stack);
