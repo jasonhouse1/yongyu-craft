@@ -307,6 +307,59 @@ try {
       "ID-15 等鎖跨過到期：入口在到期前 1.5 秒開始、被槽位鎖擋到到期之後 → 取得鎖後以實際時間判定為過期並拒絕（沒有 30 秒寬限），jti 未消耗",
       `${msg(late)} ${JSON.stringify(st)} ${JSON.stringify(after)}`);
 
+    // ── 6b. Codex 審查 #5：回應遺失查詢帶權杖 exp → 未消耗且已過期回 expired ──────────────
+    const stExp = (await pub.query(`SELECT * FROM site_media_entry_status($1, to_timestamp($2))`, [q.t.jti, q.t.exp])).rows[0];
+    const stNoExp = (await pub.query(`SELECT * FROM site_media_entry_status($1)`, [q.t.jti])).rows[0];
+    check(stExp.state === "expired" && stNoExp.state === "not_consumed",
+      "ID-25 契約狀態 expired：未消耗且權杖已過期 → expired；不帶 exp 的舊呼叫仍回 not_consumed（相容）", JSON.stringify({ stExp, stNoExp }));
+
+    // ── 6c. Codex 審查 #1：目前已發布版本的列鎖也在期限判斷之前取得 ────────────────────────
+    const q2 = await prep();
+    const waitMs2 = q2.t.exp * 1000 - Date.now() - 1500;
+    console.log(`（ID-24 等待權杖接近到期 ${Math.max(0, Math.round(waitMs2 / 1000))} 秒）`);
+    if (waitMs2 > 0) await sleep(waitMs2);
+    const holder2 = await connect(ADMIN);
+    await holder2.query(`SET ROLE yy_owner`);
+    await holder2.query("BEGIN");
+    const pubVer = (await holder2.query(`SELECT v.id FROM "site_media_versions" v JOIN "site_media_slots" s ON s."publishedVersionId" = v.id
+      WHERE s."slotKey"='home.hero' FOR UPDATE OF v`)).rows[0]?.id;
+    const pending2 = errOf(pub.query(V7PUB(KID), q2.args()));
+    await sleep(2500);
+    await holder2.query("COMMIT");
+    const late2 = await pending2;
+    const st24 = (await pub.query(`SELECT * FROM site_media_entry_status($1)`, [q2.t.jti])).rows[0];
+    check(Boolean(pubVer) && /expired|valid/.test(late2?.message ?? "") && st24.state !== "executed",
+      "ID-24 等「目前已發布版本」列鎖跨過到期 → 入口先鎖齊（含將被改 superseded 的版本）才判斷期限，判定過期並拒絕，jti 未消耗",
+      `${pubVer} ${msg(late2)} ${JSON.stringify(st24)}`);
+
+    // ── 6d. Codex 審查 #6：入口 statement_timeout 必須 ≤ 5s ─────────────────────────────
+    const q3 = await prep();
+    const slow = await pubConn();
+    await slow.query(`SET statement_timeout = '6s'`);
+    const u3 = await used();
+    const e6 = await errOf(slow.query(V7PUB(KID), q3.args()));
+    const u3b = await used();
+    check(/statement_timeout/.test(e6?.message ?? "") && u3.u === u3b.u,
+      "ID-26 契約 statement_timeout ≤ 5s：呼叫端設 6s → 入口拒絕（P0403），權杖未消耗", `${msg(e6)} ${JSON.stringify({ u3, u3b })}`);
+
+    // ── 6e. Codex 審查 #2：核定鑰匙在入口交易開始後才退役 → L10 後以實際時間重驗擋下 ────────
+    await heroOwner.query(`INSERT INTO "site_media_approval_keys"("keyId","publicKey","activatedAt") VALUES ('key-id2','MCowBQYDK2VwAyEB',(now() AT TIME ZONE 'UTC') - interval '1 hour')`);
+    const v4 = await mkVersion();
+    const s4 = await slot();
+    const aid4 = `apr_id${++nApr}`;
+    const t4 = await issueN("publish", { version: v4.id, lock: String(s4.l), generation: String(s4.g), approval: aid4 });
+    const appr4 = JSON.stringify({ ...JSON.parse(approval(v4, s4.g)), keyId: "key-id2" });
+    const e4c = await pubConn();
+    await e4c.query("BEGIN");
+    await e4c.query("SELECT 1");                       // 交易起點（now() 固定於此）
+    await heroOwner.query(`SELECT site_media_set_key_status('key-id2', 'retire')`);
+    const e4 = await errOf(e4c.query(V7PUB(KID), [keys[KID], JSON.stringify(t4), v4.id, s4.l, s4.g, appr4, aid4]));
+    await e4c.query("ROLLBACK");
+    const st27 = (await pub.query(`SELECT * FROM site_media_entry_status($1)`, [t4.jti])).rows[0];
+    check(/approval key revoked or retired/.test(e4?.message ?? "") && st27.state === "not_consumed",
+      "ID-27 核定鑰匙在入口交易開始後才退役（r5 以交易起點 now() 判斷會放行）→ L10 後以實際時間重驗拒絕，jti 未消耗",
+      `${msg(e4)} ${JSON.stringify(st27)}`);
+
     // ── 7. 撤下：角色分權＋actor＝本人 ────────────────────────────────────────────
     const s = await slot();
     const reason = "緊急撤下：ID 驗收";

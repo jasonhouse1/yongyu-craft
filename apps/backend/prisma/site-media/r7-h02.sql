@@ -48,6 +48,10 @@ BEGIN
     RAISE EXCEPTION 'entry requires READ COMMITTED' USING ERRCODE = 'P0403';
   END IF;
   PERFORM set_config('lock_timeout', '3s', true);
+  -- 契約：入口 statement_timeout ≤ 5s（Codex 審查 #6；H02 txn_guard 只限 15s）
+  IF (SELECT setting::bigint FROM pg_catalog.pg_settings WHERE name = 'statement_timeout') NOT BETWEEN 1 AND 5000 THEN
+    RAISE EXCEPTION 'entry requires statement_timeout between 1ms and 5s' USING ERRCODE = 'P0403';
+  END IF;
   IF NOT ((caller = 'yy_media_entry_publish' AND p_op IN ('publish', 'rollback'))
        OR (caller = 'yy_media_entry_takedown' AND p_op = 'takedown')) THEN
     RAISE EXCEPTION 'operation % not allowed for %', p_op, caller USING ERRCODE = 'P0403';
@@ -100,6 +104,20 @@ BEGIN
 END;
 $$;
 
+-- Codex 審查 #2：r5 site_media_check_approval 以 now()（交易起點）判斷鑰匙有效期；入口在 L10 之後
+-- 以 clock_timestamp() 重驗一次（退役／撤銷若在交易開始後才提交，這裡擋下）。
+CREATE FUNCTION site_media_entry_v7_key_live(p_key_id text) RETURNS void
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  now_utc timestamp(3) := clock_timestamp() AT TIME ZONE 'UTC';
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "site_media_approval_keys" k WHERE k."keyId" = p_key_id AND k."revokedAt" IS NULL
+                   AND k."activatedAt" <= now_utc AND (k."retiredAt" IS NULL OR k."retiredAt" > now_utc)) THEN
+    RAISE EXCEPTION 'approval key revoked or retired' USING ERRCODE = 'P0403';
+  END IF;
+END;
+$$;
+
 -- ═══════════════════════════ 3. 三個入口（只有這三個與 status 授權給入口角色）════════════════════
 CREATE FUNCTION site_media_entry_v7_publish(p_kid text, p_public_key text, p_claims jsonb,
   p_slot text, p_version text, p_expected_lock int, p_expected_generation int, p_approval jsonb, p_approval_id text)
@@ -115,9 +133,13 @@ BEGIN
                        'approval', p_approval_id));
   -- L8–L9（r4 publish 內會再取同樣的鎖，可重入不等待）
   PERFORM 1 FROM "site_media_slots" WHERE "slotKey" = p_slot FOR UPDATE;
-  PERFORM 1 FROM "site_media_versions" WHERE id = p_version AND "slotKey" = p_slot FOR UPDATE;
+  -- L9：目標版本與目前已發布版本（業務函式會把它改 superseded）一起依 id 排序上鎖（Codex 審查 #1）
+  PERFORM 1 FROM "site_media_versions" v WHERE v."slotKey" = p_slot
+     AND (v.id = p_version OR v.id = (SELECT s."publishedVersionId" FROM "site_media_slots" s WHERE s."slotKey" = p_slot))
+   ORDER BY v.id FOR UPDATE;
   PERFORM 1 FROM "media_assets" a JOIN "site_media_versions" v ON v."assetId" = a.id WHERE v.id = p_version FOR SHARE OF a;
   PERFORM site_media_entry_v7_lock_keys(ARRAY[p_approval->>'keyId']);                       -- L10
+  PERFORM site_media_entry_v7_key_live(p_approval->>'keyId');                               -- 鎖後實際時間重驗
   PERFORM site_media_entry_v7_deadline(b.expires_at);                                       -- T
   IF clock_timestamp() >= (p_approval->>'expiresAt')::timestamptz THEN
     RAISE EXCEPTION 'approval expired' USING ERRCODE = 'P0403';
@@ -146,6 +168,8 @@ BEGIN
     jsonb_build_object('source', p_source, 'lock', p_expected_lock::text, 'generation', p_expected_generation::text,
                        'approval', p_approval_id));
   PERFORM 1 FROM "site_media_slots" WHERE "slotKey" = p_slot FOR UPDATE;
+  PERFORM 1 FROM "site_media_versions" v                                                   -- L9（Codex 審查 #1）
+   WHERE v.id = (SELECT s."publishedVersionId" FROM "site_media_slots" s WHERE s."slotKey" = p_slot) FOR UPDATE;
   PERFORM 1 FROM "media_assets" a JOIN "site_media_versions" v ON v."assetId" = a.id WHERE v.id = p_source FOR SHARE OF a;
   -- 入口程式驗過章的那一筆歷史證據：必須確實連到來源版本的合法發布事件
   SELECT ap."keyId", ap."issuedAt" INTO ev
@@ -160,6 +184,7 @@ BEGIN
     RAISE EXCEPTION 'rollback evidence does not belong to the source version' USING ERRCODE = 'P0422';
   END IF;
   PERFORM site_media_entry_v7_lock_keys(ARRAY[p_approval->>'keyId', ev."keyId"]);           -- L10（新＋歷史，排序）
+  PERFORM site_media_entry_v7_key_live(p_approval->>'keyId');                               -- 鎖後實際時間重驗
   -- 鎖後重讀歷史證據鑰匙：從未撤銷、核定簽發時在有效期內
   IF NOT EXISTS (SELECT 1 FROM "site_media_approval_keys" k WHERE k."keyId" = ev."keyId" AND k."revokedAt" IS NULL
                    AND k."activatedAt" <= ev."issuedAt" AND (k."retiredAt" IS NULL OR k."retiredAt" > ev."issuedAt")) THEN
@@ -192,6 +217,8 @@ BEGIN
   SELECT * INTO b FROM site_media_entry_v7_begin('takedown', p_kid, p_public_key, p_claims, p_slot,
     jsonb_build_object('lock', p_expected_lock::text, 'reason', p_reason));
   PERFORM 1 FROM "site_media_slots" WHERE "slotKey" = p_slot FOR UPDATE;
+  PERFORM 1 FROM "site_media_versions" v                                                   -- L9（Codex 審查 #1）
+   WHERE v.id = (SELECT s."publishedVersionId" FROM "site_media_slots" s WHERE s."slotKey" = p_slot) FOR UPDATE;
   PERFORM site_media_entry_v7_deadline(b.expires_at);                                       -- T
   SELECT * INTO r FROM site_media_takedown(p_slot, p_expected_lock, v_audit, b.subject, p_reason);
   INSERT INTO "site_media_entry_executions" ("jti", "auditId", "operation", "slotKey", "consumedBy", "lockVersion", "publishGeneration")
@@ -201,10 +228,12 @@ END;
 $$;
 
 -- 回應遺失時查詢：只回呼叫角色自己消耗的 jti；不重送另一次發布。
-CREATE FUNCTION site_media_entry_status(p_jti text)
+CREATE FUNCTION site_media_entry_status(p_jti text, p_exp timestamptz DEFAULT NULL)
   RETURNS TABLE (state text, "operation" text, "slotKey" text, "auditId" text, "lockVersion" int, "publishGeneration" int)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT CASE WHEN e."jti" IS NOT NULL THEN 'executed' ELSE 'not_consumed' END,
+  SELECT CASE WHEN e."jti" IS NOT NULL THEN 'executed'
+              WHEN p_exp IS NOT NULL AND clock_timestamp() >= p_exp THEN 'expired'   -- 契約 §回應遺失（Codex 審查 #5）
+              ELSE 'not_consumed' END,
          e."operation", e."slotKey", e."auditId", e."lockVersion", e."publishGeneration"
     FROM (SELECT 1) one
     LEFT JOIN "site_media_entry_executions" e ON e."jti" = p_jti AND e."consumedBy" = session_user::text
@@ -216,13 +245,14 @@ ALTER FUNCTION site_media_entry_v7_begin(text, text, text, jsonb, text, jsonb) O
 ALTER FUNCTION site_media_entry_v7_publish(text, text, jsonb, text, text, int, int, jsonb, text) OWNER TO yy_media_publisher;
 ALTER FUNCTION site_media_entry_v7_rollback(text, text, jsonb, text, text, int, int, jsonb, text, text) OWNER TO yy_media_publisher;
 ALTER FUNCTION site_media_entry_v7_takedown(text, text, jsonb, text, int, text) OWNER TO yy_media_publisher;
-ALTER FUNCTION site_media_entry_status(text) OWNER TO yy_media_publisher;
+ALTER FUNCTION site_media_entry_status(text, timestamptz) OWNER TO yy_media_publisher;
 REVOKE ALL ON FUNCTION site_media_entry_v7_begin(text, text, text, jsonb, text, jsonb),
-  site_media_entry_v7_deadline(timestamptz), site_media_entry_v7_lock_keys(text[]),
+  site_media_entry_v7_deadline(timestamptz), site_media_entry_v7_lock_keys(text[]), site_media_entry_v7_key_live(text),
   site_media_entry_v7_publish(text, text, jsonb, text, text, int, int, jsonb, text),
   site_media_entry_v7_rollback(text, text, jsonb, text, text, int, int, jsonb, text, text),
-  site_media_entry_v7_takedown(text, text, jsonb, text, int, text), site_media_entry_status(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION site_media_entry_v7_deadline(timestamptz), site_media_entry_v7_lock_keys(text[]) TO yy_media_publisher;
+  site_media_entry_v7_takedown(text, text, jsonb, text, int, text), site_media_entry_status(text, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION site_media_entry_v7_deadline(timestamptz), site_media_entry_v7_lock_keys(text[]),
+  site_media_entry_v7_key_live(text) TO yy_media_publisher;
 
 REVOKE ALL ON "site_media_entry_executions" FROM PUBLIC;
 GRANT SELECT, INSERT ON "site_media_entry_executions" TO yy_media_publisher;
@@ -230,7 +260,7 @@ GRANT SELECT, INSERT ON "site_media_entry_executions" TO yy_media_publisher;
 GRANT EXECUTE ON FUNCTION site_media_entry_v7_publish(text, text, jsonb, text, text, int, int, jsonb, text),
   site_media_entry_v7_rollback(text, text, jsonb, text, text, int, int, jsonb, text, text) TO yy_media_entry_publish;
 GRANT EXECUTE ON FUNCTION site_media_entry_v7_takedown(text, text, jsonb, text, int, text) TO yy_media_entry_takedown;
-GRANT EXECUTE ON FUNCTION site_media_entry_status(text) TO yy_media_entry_publish, yy_media_entry_takedown;
+GRANT EXECUTE ON FUNCTION site_media_entry_status(text, timestamptz) TO yy_media_entry_publish, yy_media_entry_takedown;
 
 -- S3：收回舊入口（獨立 consume 與 r4 業務函式不可再被入口角色單獨呼叫）
 REVOKE EXECUTE ON FUNCTION site_media_consume_entry_token(jsonb) FROM yy_media_entry_publish, yy_media_entry_takedown;
@@ -245,7 +275,8 @@ DECLARE
                                      'site_media_entry_v7_rollback(text,text,jsonb,text,text,integer,integer,jsonb,text,text)'];
   entry_td constant text := 'site_media_entry_v7_takedown(text,text,jsonb,text,integer,text)';
   internal constant text[] := ARRAY['site_media_entry_v7_begin(text,text,text,jsonb,text,jsonb)',
-                                    'site_media_entry_v7_deadline(timestamptz)', 'site_media_entry_v7_lock_keys(text[])'];
+                                    'site_media_entry_v7_deadline(timestamptz)', 'site_media_entry_v7_lock_keys(text[])',
+                                    'site_media_entry_v7_key_live(text)'];
   legacy constant text[] := ARRAY['site_media_consume_entry_token(jsonb)',
                                   'site_media_publish(text,text,integer,integer,jsonb,text,text,text)',
                                   'site_media_rollback(text,text,integer,integer,jsonb,text,text,text,text)',
@@ -260,7 +291,7 @@ BEGIN
       RAISE EXCEPTION 'r7 self-check: % must be LOGIN NOINHERIT', r;
     END IF;
   END LOOP;
-  FOREACH f IN ARRAY entry_pub || entry_td || ARRAY['site_media_entry_status(text)'] || internal[1:1] LOOP
+  FOREACH f IN ARRAY entry_pub || entry_td || ARRAY['site_media_entry_status(text, timestamptz)'] || internal[1:1] LOOP
     SELECT pr.prosecdef, pg_get_userbyid(pr.proowner) AS owner, pr.proconfig INTO p FROM pg_proc pr WHERE pr.oid = f::regprocedure;
     IF NOT p.prosecdef OR p.owner <> 'yy_media_publisher'
        OR NOT ('search_path=pg_catalog, public, pg_temp' = ANY (p.proconfig)) THEN
@@ -275,7 +306,7 @@ BEGIN
   IF NOT has_function_privilege('yy_media_entry_takedown', entry_td, 'EXECUTE') OR has_function_privilege('yy_media_entry_publish', entry_td, 'EXECUTE') THEN
     RAISE EXCEPTION 'r7 self-check: privilege on % wrong', entry_td;
   END IF;
-  FOREACH f IN ARRAY entry_pub || entry_td || internal || legacy || ARRAY['site_media_entry_status(text)'] LOOP
+  FOREACH f IN ARRAY entry_pub || entry_td || internal || legacy || ARRAY['site_media_entry_status(text, timestamptz)'] LOOP
     IF has_function_privilege('yy_app', f, 'EXECUTE') THEN
       RAISE EXCEPTION 'r7 self-check: yy_app must not execute %', f;
     END IF;

@@ -290,6 +290,27 @@ CREATE FUNCTION identity.critical_role_holders(p_role text) RETURNS bigint
    WHERE o.role_key = p_role AND o.revoked_at IS NULL
 $$;
 
+-- Codex review #3: authorize() validated the session and the step-up grant BEFORE the staff_role row lock and the
+-- global advisory lock; a wait on either could cross an expiry. Contract rule "time is judged after all locks":
+-- re-read both with clock_timestamp() once every lock is held; expiry raises (whole transaction, including the grant
+-- consumption, rolls back — nothing is half-done).
+CREATE FUNCTION identity.recheck_after_locks(p_session_hash text, p_grant_id bigint) RETURNS void
+  LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  now_utc timestamp(3) := clock_timestamp() AT TIME ZONE 'UTC';
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM identity.staff_session s
+                  WHERE s.id_hash = p_session_hash AND s.revoked_at IS NULL
+                    AND now_utc < s.absolute_expires_at AND now_utc < s.last_seen_at + interval '30 minutes') THEN
+    RAISE EXCEPTION 'session expired while waiting for locks' USING ERRCODE = 'P0401';
+  END IF;
+  IF p_grant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM identity.step_up_grant g
+                  WHERE g.id = p_grant_id AND now_utc < g.expires_at) THEN
+    RAISE EXCEPTION 'step-up grant expired while waiting for locks' USING ERRCODE = 'P0401';
+  END IF;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION identity.staff_role_revoke(p_session_hash text, p_csrf_hash text, p_target_staff text, p_role_key text, p_grant_id bigint)
   RETURNS TABLE (ok boolean, reason text)
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '3s' AS $$
@@ -306,6 +327,7 @@ BEGIN
   IF p_role_key IN ('identity_admin', 'identity_approver') THEN
     PERFORM identity.critical_role_lock();   -- IA-R02: the count below sees every earlier removal (new statement snapshot)
   END IF;
+  PERFORM identity.recheck_after_locks(p_session_hash, p_grant_id);   -- T: after every lock (Codex review #3)
   IF p_target_staff = ss.staff_id THEN why := 'self_target';
   ELSIF rid IS NULL THEN why := 'not_granted';
   ELSIF p_role_key IN ('identity_admin', 'identity_approver') AND NOT EXISTS (

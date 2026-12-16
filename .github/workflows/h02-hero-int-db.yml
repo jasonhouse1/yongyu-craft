@@ -316,7 +316,7 @@ jobs:
           - pg: "16"
             acceptance: false
     env:
-      EXPECT_ID: "16"
+      EXPECT_ID: "20"
     services:
       postgres:
         image: postgres:${{ matrix.pg }}
