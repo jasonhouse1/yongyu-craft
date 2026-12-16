@@ -8,7 +8,7 @@
  * 連線字串不印出；錯誤只輸出原因碼。
  */
 import pg from "pg";
-import { readTokenPublicKeys } from "../../modules/staff-identity/service-token";
+import { readTokenPublicKeys } from "../../modules/staff-identity/token-verify";
 import type { EntryPool } from "./entry-common";
 
 export function env(name: string): string {

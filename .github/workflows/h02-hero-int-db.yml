@@ -53,7 +53,7 @@ jobs:
       EXPECT_F: "46"
       EXPECT_G: "31"
       EXPECT_I: "30"
-      EXPECT_U: "78"
+      EXPECT_U: "80"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,11 +78,11 @@ jobs:
       - name: SQL baseline (E-F07; accepted files h02-b..e unchanged)
         run: node apps/backend/prisma/staff-identity/h02-sql-baseline.mjs
 
-      - name: TypeScript strict check (staff-identity module + acceptance scripts)
+      - name: TypeScript strict check (staff-identity module + entry programs + acceptance scripts)
         shell: bash
         run: |
           cd apps/backend
-          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts prisma/staff-identity/h02-e-acceptance.ts prisma/staff-identity/h02-f-acceptance.ts prisma/staff-identity/h02-g-acceptance.ts prisma/staff-identity/h02-i-acceptance.ts
+          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node             src/modules/staff-identity/*.ts src/modules/staff-identity/testing/*.ts src/entry-programs/hero/*.ts             prisma/staff-identity/h02-c-acceptance.ts prisma/staff-identity/h02-d-acceptance.ts prisma/staff-identity/h02-e-acceptance.ts prisma/staff-identity/h02-f-acceptance.ts prisma/staff-identity/h02-g-acceptance.ts prisma/staff-identity/h02-i-acceptance.ts
 
       - name: H02-B identity data model (independent logins per role)
         env:
@@ -258,7 +258,7 @@ jobs:
           set -euo pipefail
           cd apps/backend
           NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/entry-programs 2>&1 | tee vitest-entry.log
-          grep -qE "Tests +20 passed \(20\)" vitest-entry.log || { echo "expected exactly 20 passed entry-program tests"; exit 1; }
+          grep -qE "Tests +23 passed \(23\)" vitest-entry.log || { echo "expected exactly 23 passed entry-program tests"; exit 1; }
 
       - name: Guard — real-DB Prisma tests must not be skipped
         env:

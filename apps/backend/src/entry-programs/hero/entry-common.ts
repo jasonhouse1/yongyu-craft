@@ -10,7 +10,7 @@
  * 本模組不持有任何私鑰；H02 權杖公鑰來自 identity.token_public_keys()（keyread 登入），核定公鑰來自 DB 公鑰表。
  */
 import type pg from "pg";
-import { verifyServiceToken, type PublicKeyRecord, type ServiceTokenClaims, type TokenAudience, type TokenOp } from "../../modules/staff-identity/service-token";
+import { verifyServiceToken, type PublicKeyRecord, type ServiceTokenClaims, type TokenAudience, type TokenOp } from "../../modules/staff-identity/token-verify";
 
 export type Queryable = Pick<pg.Pool, "query">;
 /** 單一連線（交易用）。 */

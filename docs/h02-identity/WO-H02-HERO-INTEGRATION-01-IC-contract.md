@@ -163,6 +163,13 @@ Codex 獨立審查六項（WEB-GPT 12/16 裁定後）：#2／#3／#5 PASS（ID-2
 | `takedown-entry.ts` `HeroTakedownEntry` | 只用 `yy_media_entry_takedown` | takedown | 理由守門（§7-2，同算法）→ 以實際參數（lock＋理由原文）重算 req 驗權杖 → 單一交易 |
 
 - 共用 `entry-common.ts`：`runEntryTransaction`（BEGIN READ COMMITTED → `SET LOCAL statement_timeout = 5000` → v7 → COMMIT；確定性拒絕 P0403／P0409／P0422 不重試；55P03／57014／40001／40P01／連線中斷先查 `site_media_entry_status`：executed 回結果、in_progress 退避再查（≤10 次）、not_consumed 同一權杖重試（≤2 次、隨機退避）、expired／unknown 停止）。
-- 匯入守門（h02-import-guard.mjs 規則 5）：入口程式只可匯入 `modules/staff-identity/service-token`；`src/entry-programs` 以外任何檔案不可匯入入口程式 → 正式 app 組裝仍接觸不到 H02 模組；入口程式不得匯入 routes／auth／Prisma／express。
+- 匯入守門（h02-import-guard.mjs 規則 5，A 段依 7773703488 補強）：
+  - **實際解析**：以 TypeScript 自身模組解析（backend tsconfig）取得目標檔，`.ts` 後綴、`../x/../` 等寫法無法繞過字串比對。
+  - **傳遞閉包允許清單**：從每個入口檔走完整匯入閉包；本地檔只允許 `src/entry-programs/**`、`modules/staff-identity/token-verify.ts`、`modules/site-media/hero-approval.ts`、`hero-slot.contract.ts`；套件只允許 `node:crypto`、`node:fs/promises`、`node:path`、`pg`、`zod`（測試檔另加 `vitest`、`node:os`）。
+  - **token-verify 純度**：只可匯入 `node:crypto`。
+  - **政策負例自我測試 13 項**（入口→service-token、經入口輔助檔→step-up、經允許的 site-media 檔→passkey、express、@prisma/client、@simplewebauthn、正式入口→vitest、token-verify→pg、無法解析路徑、非字面動態匯入、app→入口、token-verify 遺失、無 node: 前綴的 crypto）＋正例 1＋解析變體 4，任何一項不如預期即整體失敗。
+  - `src/entry-programs` 以外任何檔案不可匯入入口程式 → 正式 app 組裝仍接觸不到 H02 模組。
+- 驗章拆分：`service-token.ts` 的驗章／摘要原封移至 `token-verify.ts`（無簽發、無 step-up／passkey、無資料庫驅動），`service-token.ts` 轉出同一批函式（單元測試以 `toBe` 確認是同一個函式物件，不是第二份實作）；入口程式（含其測試）不再接觸簽發端。
+- 素材讀取：入口改用自有唯讀 `media-reader.ts`（只有 get；鍵格式、lstat 拒符號連結／目錄、讀前檢查大小 ≤20 MiB、讀取 10 秒逾時、雜湊回驗），不再匯入會寫入且帶 sharp 的 site-media 私有庫。
 - 單元測試 `entry.test.ts` 20 項（CI 精確計數）；真 PostgreSQL 跨程序端對端（以這兩支程式對同庫 PG18／16）屬 I-D 下一步。
 - 未部署、未掛路由；正式啟動設定（各自連線字串、keyread 登入、私有素材庫路徑）屬部署需求，I-Z 列出。

@@ -1,16 +1,24 @@
 // I-C3 入口程式單元測試（假資料庫；真 PostgreSQL 跨程序驗收在 prisma/site-media/id-int-pg-acceptance.mjs）。
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { rawPublicKey, serviceRequestDigest, signServiceToken, type PublicKeyRecord, type ServiceTokenClaims } from "../../modules/staff-identity/service-token";
+import { b64url, json64, serviceRequestDigest, type PublicKeyRecord, type ServiceTokenClaims } from "../../modules/staff-identity/token-verify";
 import { approvalMessage, type Approval } from "../../modules/site-media/hero-approval";
 import { heroContentHash } from "../../modules/site-media/hero-slot.contract";
-import type { PrivateMediaStore } from "../../modules/site-media/private-media";
+import { fsEntryMediaReader, type EntryMediaReader } from "./media-reader";
 import {
   checkTakedownReason, codePointLength, jsonbTextBytes, runEntryTransaction, takedownParams,
   type EntryConnection, type EntryPool,
 } from "./entry-common";
 import { HeroPublishEntry } from "./publish-entry";
 import { HeroTakedownEntry } from "./takedown-entry";
+
+// A (7773703488): entry code, tests included, may not reach the H02 issuer, so fixtures sign with a local copy of the
+// issuer's canonical JWS (the cross-process E2E signs with the real StaffServiceTokenService).
+const rawPublicKey = (k: KeyObject) => (createPublicKey(k).export({ format: "jwk" }) as { x: string }).x;
+function signServiceToken(claims: ServiceTokenClaims, kid: string, privateKey: KeyObject): string {
+  const input = `${json64({ alg: "EdDSA", typ: "JWT", kid })}.${json64(claims)}`;
+  return `${input}.${b64url(sign(null, Buffer.from(input, "ascii"), privateKey))}`;
+}
 
 const NOW = Date.UTC(2026, 11, 16, 12, 0, 0);
 const ENV = "ci";
@@ -126,7 +134,7 @@ const ap = generateKeyPairSync("ed25519");
 const apDer = ap.publicKey.export({ format: "der", type: "spki" }).toString("base64");
 const bytes = Buffer.from("RIFF....WEBPVP8 synthetic");
 const fileHash = createHash("sha256").update(bytes).digest("hex");
-const media = (b: Buffer | null = bytes): PrivateMediaStore => ({ put: async () => "", get: async () => b });
+const media = (b: Buffer | null = bytes): EntryMediaReader => ({ get: async () => b });
 const meta = { cx: 0.5 } as never;
 const base = { slotKey: "home.hero", kind: "image" as const, assetId: "a1", assetHash: fileHash, contractVersion: "hero-slot/v1", alt: "鑽戒", metadata: meta };
 const contentHash = heroContentHash(base);
@@ -239,5 +247,51 @@ describe("撤下入口（獨立憑證、理由守門）", () => {
     const e = await mk(fakePool({ login }));
     const tk = token("publish", "home.hero", takedownParams(1, "r"));
     expect(await e.takedown({ token: tk, slotKey: "home.hero", expectedLock: 1, reason: "r" })).toMatchObject({ ok: false, reason: "token_bad_audience" });
+  });
+});
+
+describe("A/B 唯讀素材讀取器（fsEntryMediaReader）", () => {
+  const mk = async () => {
+    const { mkdtemp, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = await mkdtemp(join(tmpdir(), "yy-entry-media-"));
+    const ok = Buffer.from("RIFF-entry-media-ok");
+    const key = `${createHash("sha256").update(ok).digest("hex")}.webp`;
+    await writeFile(join(dir, key), ok);
+    return { dir, key, ok, join, writeFile };
+  };
+
+  it("讀到並驗雜湊；不存在回 null；只有 get、沒有寫入能力", async () => {
+    const { dir, key, ok } = await mk();
+    const r = fsEntryMediaReader(dir);
+    expect(Buffer.from((await r.get(key))!)).toEqual(ok);
+    expect(await r.get(`${"0".repeat(64)}.webp`)).toBeNull();
+    expect(Object.keys(r)).toEqual(["get"]);
+  });
+
+  it("鍵格式／路徑穿越拒絕；內容被換（雜湊不符）拒絕；超過大小上限在讀取前拒絕", async () => {
+    const { dir, key, join, writeFile } = await mk();
+    const r = fsEntryMediaReader(dir);
+    for (const bad of ["../x.webp", `${"a".repeat(64)}.png`, `sub/${"a".repeat(64)}.webp`, "", `${"A".repeat(64)}.webp`]) {
+      await expect(r.get(bad)).rejects.toThrow(/media_key_invalid/);
+    }
+    const other = `${"b".repeat(64)}.webp`;
+    await writeFile(join(dir, other), Buffer.from("not-matching"));
+    await expect(r.get(other)).rejects.toThrow(/media_integrity_failed/);
+    await expect(fsEntryMediaReader(dir, { maxBytes: 4 }).get(key)).rejects.toThrow(/media_too_large/);
+  });
+
+  it("符號連結與目錄不是一般檔案 → 拒絕（不跟隨）", async () => {
+    const { dir, key, join } = await mk();
+    const { mkdir, symlink } = await import("node:fs/promises");
+    const r = fsEntryMediaReader(dir);
+    const asDir = `${"c".repeat(64)}.webp`;
+    await mkdir(join(dir, asDir));
+    await expect(r.get(asDir)).rejects.toThrow(/media_not_regular_file/);
+    const link = `${"d".repeat(64)}.webp`;
+    let linked = true;
+    try { await symlink(join(dir, key), join(dir, link)); } catch { linked = false; } // Windows without symlink privilege
+    if (linked) await expect(r.get(link)).rejects.toThrow(/media_not_regular_file/);
   });
 });

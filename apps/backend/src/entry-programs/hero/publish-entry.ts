@@ -14,10 +14,10 @@
  * DB 仍會在鎖後完整重驗（權杖紀錄、身分狀態、核定鑰匙、期限、世代、nonce）；本程式的檢查是「先擋」，不是取代。
  */
 import { createHash } from "node:crypto";
-import { serviceRequestDigest, type PublicKeyRecord } from "../../modules/staff-identity/service-token";
+import { serviceRequestDigest, type PublicKeyRecord } from "../../modules/staff-identity/token-verify";
 import { buildKeyring, verifyApproval, verifyStoredApprovalSignature, type ApprovalKeyRow } from "../../modules/site-media/hero-approval";
 import { heroContentHash, type HeroMetadata } from "../../modules/site-media/hero-slot.contract";
-import type { PrivateMediaStore } from "../../modules/site-media/private-media";
+import type { EntryMediaReader } from "./media-reader";
 import {
   assertEntryLogin, ENTRY_ROLE, runEntryTransaction, verifyEntryToken,
   type EntryPool, type EntryResult, type Queryable, type RunDeps,
@@ -30,7 +30,7 @@ export type PublishEntryDeps = {
   entry: EntryPool;
   /** 讀 H02 權杖公鑰（keyread 登入；不得與入口登入共用權限）。 */
   readTokenKeys: () => Promise<PublicKeyRecord[]>;
-  media: PrivateMediaStore;
+  media: EntryMediaReader;
   environment: string;
   now?: () => Date;
   run?: RunDeps;
@@ -49,7 +49,7 @@ async function approvalKeyring(db: Queryable, keyIds: string[]) {
   return buildKeyring(rows.map((r): ApprovalKeyRow => ({ keyId: r.keyId, publicKey: r.publicKey, activatedAt: r.activatedAt, retiredAt: r.retiredAt, revokedAt: r.revokedAt })));
 }
 
-async function assetIntact(media: PrivateMediaStore, a: { storageKey: string; fileHash: string; assetHash: string; byteSize?: number; provenance: string }): Promise<string | null> {
+async function assetIntact(media: EntryMediaReader, a: { storageKey: string; fileHash: string; assetHash: string; byteSize?: number; provenance: string }): Promise<string | null> {
   if (a.provenance !== "verified") return "asset_not_verified";
   if (a.storageKey !== `${a.fileHash}.webp` || a.fileHash !== a.assetHash) return "asset_hash_mismatch";
   let bytes: Uint8Array | null;

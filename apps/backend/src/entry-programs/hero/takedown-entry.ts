@@ -5,7 +5,7 @@
  * 撤下不需核定章（R6：撤下是止血動作，由 H02 個人 passkey 確認＋權杖負責）；理由原文進 req，H02 確認頁顯示同一原文。
  * 流程：理由守門（§7-2）→ 以實際參數重算 req 驗權杖 → 單一交易呼叫 site_media_entry_v7_takedown → 有界重試。
  */
-import { serviceRequestDigest, type PublicKeyRecord } from "../../modules/staff-identity/service-token";
+import { serviceRequestDigest, type PublicKeyRecord } from "../../modules/staff-identity/token-verify";
 import {
   assertEntryLogin, checkTakedownReason, ENTRY_ROLE, runEntryTransaction, takedownParams, verifyEntryToken,
   type EntryPool, type EntryResult, type RunDeps,
