@@ -169,13 +169,14 @@ mkdirSync(mediaDir, { recursive: true });
 
 let nVer = 0, nApr = 0;
 /** 完整 HTTP 儀式：提出 → 確認頁（伺服器端呈現的動作／目標／參數）→ passkey 斷言 → 授權單 → 服務權杖 */
+const canon = (o: Record<string, unknown> | undefined) => JSON.stringify(Object.entries(o ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
 async function issue(op: "publish" | "rollback" | "takedown", params: Record<string, string>, b = sessP) {
   const action = `content.hero.${op}`;
   const p = await b.req("POST", "/step-up/intents", { action, target: "home.hero", params });
   if (p.status !== 201) throw new Error(`propose ${p.status}`);
   const id = (await p.json()).intentId as string;
   const view = await (await b.req("GET", `/step-up/intents/${id}`)).json();
-  const viewOk = view.action === action && view.target === "home.hero" && JSON.stringify(view.params) === JSON.stringify(params);
+  const viewOk = view.action === action && view.target === "home.hero" && canon(view.params) === canon(params);
   const begin = await b.req("POST", `/step-up/intents/${id}/begin`);
   const actor = b === sessD ? D : P;
   const fin = await b.req("POST", `/step-up/intents/${id}/finish`, { response: au[actor].login(await begin.json()) });
