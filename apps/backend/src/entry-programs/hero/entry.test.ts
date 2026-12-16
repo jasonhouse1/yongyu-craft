@@ -6,9 +6,11 @@ import { approvalMessage, type Approval } from "../../modules/site-media/hero-ap
 import { heroContentHash } from "../../modules/site-media/hero-slot.contract";
 import { fsEntryMediaReader, type EntryMediaReader } from "./media-reader";
 import {
-  checkTakedownReason, codePointLength, jsonbTextBytes, runEntryTransaction, takedownParams,
-  type EntryConnection, type EntryPool,
+  assertEntryLogin, assertKeyreadLogin, checkTakedownReason, codePointLength, ENTRY_MATRIX, ENTRY_ROLE, isUncertain, jsonbTextBytes,
+  runEntryTransaction, takedownParams, type EntryConnection, type EntryPool,
 } from "./entry-common";
+import { environmentViolations, readStdinJson, REQUEST_MAX_BYTES } from "./run-process";
+import type { TokenAudience } from "../../modules/staff-identity/token-verify";
 import { HeroPublishEntry } from "./publish-entry";
 import { HeroTakedownEntry } from "./takedown-entry";
 
@@ -36,9 +38,16 @@ function token(op: "publish" | "rollback" | "takedown", target: string, params: 
 }
 
 type Call = { sql: string; params?: unknown[] };
+/** B：啟動權限矩陣的假資料（預設＝完全符合 ENTRY_MATRIX 的乾淨入口登入）。 */
+function loginFacts(aud: TokenAudience, over: Record<string, unknown> = {}): Record<string, unknown> {
+  const role = ENTRY_ROLE[aud];
+  const fns = Object.fromEntries(Object.entries(ENTRY_MATRIX[aud]).map(([k, v]) => [`fn_${k}`, v]));
+  return { s: role, c: role, inh: false, iso: "read committed", elevated: false, member_of: [], ...fns, ...over };
+}
 /** 假連線池：依 SQL 片段回應；交易內的 v7 呼叫可依序拋出錯誤。 */
 function fakePool(o: {
-  login?: { s: string; c: string; inh: boolean; iso: string };
+  login?: Record<string, unknown>;
+  commitErrors?: Array<{ code?: string; message: string } | null>;
   candidate?: Record<string, unknown> | null;
   evidence?: Record<string, unknown>[];
   approvalKeys?: Record<string, unknown>[];
@@ -48,9 +57,14 @@ function fakePool(o: {
   const calls: Call[] = [];
   const errs = [...(o.entryErrors ?? [])];
   const sts = [...(o.statuses ?? [])];
+  const cerrs = [...(o.commitErrors ?? [])];
   const q = async (sql: string, params?: unknown[]) => {
     calls.push({ sql, params });
-    if (sql.includes("session_user::text AS s")) return { rows: [o.login ?? { s: "yy_media_entry_publish", c: "yy_media_entry_publish", inh: false, iso: "read committed" }] };
+    if (sql.includes("session_user::text AS s")) return { rows: [o.login ?? loginFacts("media-publish-service")] };
+    if (sql === "COMMIT") {
+      const e = cerrs.shift();
+      if (e) throw Object.assign(new Error(e.message), e.code ? { code: e.code } : {});
+    }
     if (sql.includes("site_media_read_publish_candidate")) return { rows: o.candidate ? [o.candidate] : [] };
     if (sql.includes("site_media_read_rollback_evidence")) return { rows: o.evidence ?? [] };
     if (sql.includes("site_media_read_approval_keys")) return { rows: o.approvalKeys ?? [] };
@@ -157,16 +171,16 @@ async function publishEntry(pool: EntryPool, m = media()) {
 
 describe("發布入口（獨立憑證、公鑰來源、驗章、素材完整性）", () => {
   it("登入身分不是 NOINHERIT yy_media_entry_publish → 啟動失敗", async () => {
-    const p = fakePool({ login: { s: "yy_media_entry_takedown", c: "yy_media_entry_takedown", inh: false, iso: "read committed" } });
-    await expect(new HeroPublishEntry({ entry: p, readTokenKeys: async () => KEYS, media: media(), environment: ENV }).init()).rejects.toThrow(/NOINHERIT yy_media_entry_publish/);
-    const p2 = fakePool({ login: { s: "yy_media_entry_publish", c: "yy_media_entry_publish", inh: true, iso: "read committed" } });
-    await expect(new HeroPublishEntry({ entry: p2, readTokenKeys: async () => KEYS, media: media(), environment: ENV }).init()).rejects.toThrow();
+    const p = fakePool({ login: loginFacts("media-takedown-service") });
+    await expect(new HeroPublishEntry({ entry: p, readTokenKeys: async () => KEYS, media: media(), environment: ENV }).init()).rejects.toThrow(/^entry_login_mismatch$/);
+    const p2 = fakePool({ login: loginFacts("media-publish-service", { inh: true }) });
+    await expect(new HeroPublishEntry({ entry: p2, readTokenKeys: async () => KEYS, media: media(), environment: ENV }).init()).rejects.toThrow(/^entry_login_mismatch$/);
   });
   it("全部通過 → 單一交易呼叫 v7 publish，參數取自候選（lock／generation）", async () => {
     const p = fakePool({ candidate, approvalKeys: apKeys });
     const r = await (await publishEntry(p)).publish({ token: token("publish", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: approval(), approvalId: "apr1" });
     expect(r).toMatchObject({ ok: true, attempts: 1 });
-    const call = p.calls.find((c) => c.sql.includes("site_media_entry_v7_publish"))!;
+    const call = p.calls.find((c) => c.sql.includes("site_media_entry_v7_publish") && !c.sql.includes("session_user"))!;
     expect(call.params?.slice(0, 2)).toEqual(["h02-test-key", KEYS[0].publicKey]);
     expect(call.params?.slice(3, 7)).toEqual(["home.hero", "v1", 7, 3]);
   });
@@ -218,14 +232,14 @@ describe("發布入口（獨立憑證、公鑰來源、驗章、素材完整性�
 });
 
 describe("撤下入口（獨立憑證、理由守門）", () => {
-  const login = { s: "yy_media_entry_takedown", c: "yy_media_entry_takedown", inh: false, iso: "read committed" };
+  const login = loginFacts("media-takedown-service");
   const mk = async (p: EntryPool) => {
     const e = new HeroTakedownEntry({ entry: p, readTokenKeys: async () => KEYS, environment: ENV, now: () => new Date(NOW), run: noSleep });
     await e.init();
     return e;
   };
   it("發布入口登入不能啟動撤下程式", async () => {
-    await expect(new HeroTakedownEntry({ entry: fakePool({}), readTokenKeys: async () => KEYS, environment: ENV }).init()).rejects.toThrow(/yy_media_entry_takedown/);
+    await expect(new HeroTakedownEntry({ entry: fakePool({}), readTokenKeys: async () => KEYS, environment: ENV }).init()).rejects.toThrow(/^entry_login_mismatch$/);
   });
   it("理由原文進 req：與確認時相同才通過；改一個字 → token_request_mismatch", async () => {
     const reason = "緊急撤下：素材授權爭議\n請法務確認";
@@ -293,5 +307,97 @@ describe("A/B 唯讀素材讀取器（fsEntryMediaReader）", () => {
     let linked = true;
     try { await symlink(join(dir, key), join(dir, link)); } catch { linked = false; } // Windows without symlink privilege
     if (linked) await expect(r.get(link)).rejects.toThrow(/media_not_regular_file/);
+  });
+});
+
+describe("B 入口安全加固（7773703488）", () => {
+  it("啟動權限矩陣：提升屬性、屬於他角色、能執行他方入口／舊 consume／H02 公鑰、不能查狀態、身分不一致、隔離等級 → 全部拒絕", async () => {
+    const pub = "media-publish-service" as const, td = "media-takedown-service" as const;
+    await expect(assertEntryLogin(fakePool({ login: loginFacts(pub) }), pub)).resolves.toBeUndefined();
+    await expect(assertEntryLogin(fakePool({ login: loginFacts(td) }), td)).resolves.toBeUndefined();
+    const bad: Array<[TokenAudience, Record<string, unknown>]> = [
+      [pub, { elevated: true }], [pub, { member_of: ["yy_media_entry_takedown"] }], [pub, { member_of: ["yy_identity_keyread"] }],
+      [pub, { fn_takedown: true }], [pub, { fn_consume: true }], [pub, { fn_keys: true }], [pub, { fn_status: false }], [pub, { fn_rollback: false }],
+      [td, { fn_publish: true }], [td, { fn_rollback: true }], [td, { fn_keys: true }],
+      [pub, { c: "yy_media_publisher" }], [pub, { iso: "serializable" }], [pub, { member_of: null }],
+    ];
+    for (const [aud, over] of bad) {
+      await expect(assertEntryLogin(fakePool({ login: loginFacts(aud, over) }), aud), JSON.stringify(over)).rejects.toThrow(/^entry_login_mismatch$/);
+    }
+  });
+
+  it("keyread 登入：恰只屬於 yy_identity_keyread、NOINHERIT、無入口權限，SET ROLE 後才讀公鑰；入口憑證拿來當 keyread → 拒絕", async () => {
+    const kr = (before: Record<string, unknown>, after: Record<string, unknown> = { c: "yy_identity_keyread", k: true }) => {
+      const calls: string[] = [];
+      return { calls, query: async (sql: string) => { calls.push(sql); return { rows: [sql.includes("session_user::text AS s") ? before : after] }; } };
+    };
+    const ok = { s: "yy_keyread_login", c: "yy_keyread_login", inh: false, elevated: false, member_of: ["yy_identity_keyread"],
+      fn_publish: false, fn_rollback: false, fn_takedown: false, fn_status: false, fn_consume: false, fn_keys: false };
+    const good = kr(ok);
+    await assertKeyreadLogin(good as never);
+    expect(good.calls[1]).toBe("SET ROLE yy_identity_keyread");
+    for (const over of [{ s: "yy_media_entry_publish" }, { s: "yy_identity_keyread" }, { inh: true }, { elevated: true },
+      { member_of: ["yy_identity_keyread", "yy_media_publisher"] }, { member_of: [] }, { fn_publish: true }, { fn_status: true }]) {
+      const c = kr({ ...ok, ...over });
+      await expect(assertKeyreadLogin(c as never), JSON.stringify(over)).rejects.toThrow(/^keyread_login_mismatch$/);
+      expect(c.calls.some((x) => x.startsWith("SET ROLE"))).toBe(false);
+    }
+    await expect(assertKeyreadLogin(kr(ok, { c: "yy_keyread_login", k: false }) as never)).rejects.toThrow(/^keyread_login_mismatch$/);
+  });
+
+  it("COMMIT 不確定（Node ECONNRESET）→ 先查狀態 executed → 回原結果，入口函式只送一次", async () => {
+    expect([isUncertain(Object.assign(new Error("x"), { code: "ECONNRESET" })), isUncertain(new Error("Query read timeout")),
+      isUncertain(Object.assign(new Error("x"), { code: "08006" })), isUncertain(Object.assign(new Error("x"), { code: "P0409" })),
+      isUncertain(Object.assign(new Error("x"), { code: "EPIPE" })), isUncertain(Object.assign(new Error("x"), { code: "XX000", syscall: "read" }))]).toEqual([true, true, true, false, true, true]);
+    const p = fakePool({ commitErrors: [{ code: "ECONNRESET", message: "read ECONNRESET" }],
+      statuses: [{ state: "executed", auditId: "ent_c", lockVersion: 7, publishGeneration: 3 }] });
+    const r = await runEntryTransaction(p, "j", "SELECT * FROM site_media_entry_v7_publish()", [], noSleep);
+    expect(r).toEqual({ ok: true, outcome: { auditId: "ent_c", lockVersion: 7, publishGeneration: 3 }, attempts: 1, recoveredFromStatus: true });
+    expect(p.calls.filter((c) => c.sql.includes("site_media_entry_v7_")).length).toBe(1);
+    expect(p.calls.some((c) => c.sql === "ROLLBACK")).toBe(false); // 不明連線直接丟棄
+  });
+
+  it("結果不確定且狀態查不到 → uncertain，保留狀態、不重送；不確定的網路錯誤＋not_consumed 才用同一權杖重試", async () => {
+    const SQL = "SELECT * FROM site_media_entry_v7_publish()";
+    const p = fakePool({ entryErrors: [{ code: "ETIMEDOUT", message: "connect ETIMEDOUT 10.0.0.1:5432" }] });
+    const realQuery = p.query;
+    p.query = (async (sql: string, params?: unknown[]) => {
+      if (sql.includes("site_media_entry_status")) throw new Error("status unreachable");
+      return realQuery(sql, params);
+    }) as typeof p.query;
+    const r = await runEntryTransaction(p, "j", SQL, [], noSleep);
+    expect(r).toEqual({ ok: false, reason: "entry_status_undetermined", attempts: 1, uncertain: true });
+    expect(p.calls.filter((c) => c.sql.includes("site_media_entry_v7_")).length).toBe(1);
+    const p2 = fakePool({ entryErrors: [{ code: "EPIPE", message: "write EPIPE" }], statuses: [{ state: "not_consumed" }] });
+    expect(await runEntryTransaction(p2, "j", SQL, [], noSleep)).toMatchObject({ ok: true, attempts: 2 });
+  });
+
+  it("對外只回原因碼：資料庫原文、SQLSTATE 以外的錯誤訊息不出現在結果中", async () => {
+    const SECRET = "permission denied for table secret_payroll; DETAIL: user=yy_owner host=10.0.0.9";
+    const p = fakePool({ entryErrors: [{ code: "42501", message: SECRET }] });
+    const r = await runEntryTransaction(p, "j", "SELECT * FROM site_media_entry_v7_publish()", [], noSleep);
+    expect(r).toEqual({ ok: false, reason: "entry_rejected_42501", attempts: 1 });
+    expect(JSON.stringify(r)).not.toMatch(/secret_payroll|DETAIL|10\.0\.0\.9/);
+  });
+
+  it("環境隔離：只回變數名稱；他方憑證／無關秘密／多餘 HERO_*／撤下帶素材目錄 → 拒絕", () => {
+    const base = { PATH: "/usr/bin", HERO_ENTRY_DATABASE_URL: "postgres://a:pw@h/d", HERO_KEYREAD_DATABASE_URL: "postgres://k:pw@h/d", HERO_ENVIRONMENT: "ci", PGTZ: "UTC" };
+    expect(environmentViolations({ ...base, HERO_MEDIA_DIR: "/m" }, "publish")).toEqual([]);
+    expect(environmentViolations(base, "takedown")).toEqual([]);
+    expect(environmentViolations({ ...base, HERO_MEDIA_DIR: "/m" }, "takedown")).toEqual(["HERO_MEDIA_DIR"]);
+    const leaked = { ...base, HERO_MEDIA_DIR: "/m", DATABASE_URL: "postgres://app:TOPSECRET@h/d", H02_SIGNING_KEY: "TOPSECRET",
+      PGPASSWORD: "TOPSECRET", ADMIN_KEY: "TOPSECRET", HERO_TAKEDOWN_DATABASE_URL: "postgres://t:TOPSECRET@h/d", GITHUB_TOKEN: "TOPSECRET", JWT_SECRET: "x" };
+    const v = environmentViolations(leaked, "publish");
+    expect(v).toEqual(["ADMIN_KEY", "DATABASE_URL", "GITHUB_TOKEN", "H02_SIGNING_KEY", "HERO_TAKEDOWN_DATABASE_URL", "JWT_SECRET", "PGPASSWORD"]);
+    expect(JSON.stringify(v)).not.toMatch(/TOPSECRET/);
+    expect(environmentViolations({ PATH: "/usr/bin" }, "publish")).toEqual(
+      ["HERO_ENTRY_DATABASE_URL(missing)", "HERO_ENVIRONMENT(missing)", "HERO_KEYREAD_DATABASE_URL(missing)", "HERO_MEDIA_DIR(missing)"]);
+  });
+
+  it("請求大小上限與格式：超過 64 KiB → request_too_large；不是 JSON → request_malformed", async () => {
+    async function* chunks(parts: string[]) { for (const x of parts) yield Buffer.from(x); }
+    await expect(readStdinJson(chunks(["{\"a\":\"", "x".repeat(REQUEST_MAX_BYTES), "\"}"]))).rejects.toThrow(/^request_too_large$/);
+    await expect(readStdinJson(chunks(["{not json"]))).rejects.toThrow(/^request_malformed$/);
+    await expect(readStdinJson(chunks(['{"op":"publish"}']))).resolves.toEqual({ op: "publish" });
   });
 });

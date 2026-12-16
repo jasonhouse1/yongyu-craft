@@ -151,21 +151,28 @@ function approval(action: "publish" | "rollback", target: string, contentHash: s
 
 // ── 獨立行程 ───────────────────────────────────────────────────────────
 type Out = { ok: boolean; reason?: string; detail?: string; attempts?: number; outcome?: { auditId: string; lockVersion: number; publishGeneration: number } };
-function runProc(kind: "publish" | "takedown", login: string, req: unknown): Promise<Out> {
+/** 所有行程的原始 stdout＋stderr（B：之後檢查沒有任何資料庫原文或秘密外洩） */
+const rawOutputs: string[] = [];
+function runProc(kind: "publish" | "takedown", login: string, req: unknown,
+  o: { env?: Record<string, string | undefined>; stdin?: string } = {}): Promise<Out> {
   return new Promise((resolve) => {
+    const env: Record<string, string | undefined> = { PATH: process.env.PATH ?? "", HERO_ENTRY_DATABASE_URL: urlAs(login),
+      HERO_KEYREAD_DATABASE_URL: urlAs("yy_e2e_keyread"), HERO_ENVIRONMENT: "ci", PGTZ: "UTC",
+      ...(kind === "publish" ? { HERO_MEDIA_DIR: mediaDir } : {}), ...o.env };
     const child = spawn(process.execPath, ["--import", "tsx", join("src/entry-programs/hero", `${kind}-main.ts`)], {
       cwd: backend,
-      env: { PATH: process.env.PATH ?? "", HERO_ENTRY_DATABASE_URL: urlAs(login), HERO_KEYREAD_DATABASE_URL: urlAs("yy_e2e_keyread"),
-             HERO_ENVIRONMENT: "ci", HERO_MEDIA_DIR: mediaDir, PGTZ: "UTC" },
+      env: Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined)) as Record<string, string>,
       stdio: ["pipe", "pipe", "pipe"],
     });
     let out = "", err = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err += d));
     child.on("close", () => {
+      rawOutputs.push(out + err);
       try { resolve(JSON.parse(out.trim().split("\n").pop() ?? "")); } catch { resolve({ ok: false, reason: "bad_output", detail: (out + err).slice(0, 300) }); }
     });
-    child.stdin.end(JSON.stringify(req));
+    child.stdin.on("error", () => undefined); // 行程可能在讀完前就以 request_too_large 結束
+    child.stdin.end(o.stdin ?? JSON.stringify(req));
   });
 }
 const audit = async (id?: string) => (await root.query(`SELECT actor, action FROM site_media_audit WHERE id=$1`, [id ?? ""])).rows[0];
@@ -192,7 +199,7 @@ try {
   // E2E-03 憑證分離：撤下執行檔用發布登入啟動 → 拒絕啟動；發布執行檔收到 takedown → 不處理
   const r3a = await runProc("takedown", "yy_media_entry_publish", { op: "takedown", token: "x", slotKey: "home.hero", expectedLock: 0, reason: "r" });
   const r3b = await runProc("publish", "yy_media_entry_publish", { op: "takedown" });
-  check(r3a.ok === false && /NOINHERIT yy_media_entry_takedown/.test(r3a.detail ?? "") && r3b.reason === "op_not_allowed_in_publish_process",
+  check(r3a.ok === false && r3a.reason === "entry_login_mismatch" && r3b.reason === "op_not_allowed_in_publish_process",
     "E2E-03 憑證分離：撤下執行檔以發布登入啟動 → 啟動檢查拒絕；發布執行檔不受理撤下", { r3a, r3b });
 
   // E2E-04 並行：4 個獨立發布行程同時送同一張權杖 → 恰 1 次成功
@@ -257,6 +264,41 @@ try {
   await holder.query("COMMIT");
   const r8 = await p8;
   check(r8.ok === true && (r8.attempts ?? 0) >= 2, "E2E-08 鎖逾時（55P03）→ 先查 entry_status＝not_consumed → 同一權杖有界重試成功（attempts ≥ 2），沒有另發權杖", { r8 });
+
+  // ── B（7773703488）入口安全加固：真 PostgreSQL＋獨立行程 ──
+  // E2E-10 權限矩陣：keyread 登入拿來當入口登入、撤下登入拿來當發布登入 → 啟動拒絕（原因碼，不帶原文）
+  const r10a = await runProc("publish", "yy_e2e_keyread", { op: "publish" });
+  const r10b = await runProc("publish", "yy_media_entry_takedown", { op: "publish" });
+  check(r10a.reason === "entry_login_mismatch" && r10b.reason === "entry_login_mismatch" && r10a.detail === undefined,
+    "E2E-10 啟動權限矩陣：keyread／撤下登入冒充發布入口 → entry_login_mismatch（只回原因碼）", { r10a, r10b });
+
+  // E2E-11 keyread 憑證換成入口登入 → 讀公鑰前拒絕；權杖不消耗
+  const v5 = await mkVersion();
+  s = await slot();
+  const aid11 = `aprE${++nApr}`;
+  const t11 = await issue("publish", { version: v5.id, lock: String(s.l), generation: String(s.g), approval: aid11 });
+  const c11a = await counts();
+  const r11 = await runProc("publish", "yy_media_entry_publish", { op: "publish", token: t11, slotKey: "home.hero", versionId: v5.id,
+    approval: approval("publish", v5.id, v5.contentHash, s.g), approvalId: aid11 }, { env: { HERO_KEYREAD_DATABASE_URL: urlAs("yy_media_entry_publish") } });
+  const c11b = await counts();
+  check(r11.ok === false && r11.reason === "keyread_login_mismatch" && c11b.u === c11a.u,
+    "E2E-11 keyread 憑證換成入口登入 → keyread_login_mismatch，權杖未消耗", { r11, c11a, c11b });
+
+  // E2E-12 環境隔離：混入他方憑證／無關秘密 → 拒絕啟動，輸出只有名稱、沒有值
+  const LEAK = "LEAKED-" + randomBytes(6).toString("hex");
+  const r12 = await runProc("publish", "yy_media_entry_publish", { op: "publish" },
+    { env: { DATABASE_URL: `postgresql://yy_app:${LEAK}@localhost/yy`, H02_SIGNING_PRIVATE_KEY: LEAK, PGPASSWORD: LEAK } });
+  const r12b = await runProc("takedown", "yy_media_entry_takedown", { op: "takedown" }, { env: { HERO_MEDIA_DIR: mediaDir } });
+  check(r12.reason === "environment_not_isolated" && r12b.reason === "environment_not_isolated" && !rawOutputs.some((x) => x.includes(LEAK)),
+    "E2E-12 環境隔離：混入 DATABASE_URL／簽章私鑰／PGPASSWORD、撤下帶素材目錄 → 拒絕啟動；輸出不含任何值", { r12, r12b });
+
+  // E2E-13 請求大小上限
+  const r13 = await runProc("publish", "yy_media_entry_publish", null, { stdin: JSON.stringify({ op: "publish", pad: "x".repeat(70 * 1024) }) });
+  check(r13.reason === "request_too_large", "E2E-13 請求超過 64 KiB → request_too_large（不進資料庫交易）", { r13 });
+
+  // E2E-14 錯誤收斂：全部行程輸出沒有資料庫原文、連線字串、堆疊
+  const leaks = rawOutputs.filter((x) => /ERROR:|permission denied|violates|postgres(ql)?:\/\/|throwaway|\n\s+at /i.test(x) || /"detail"/.test(x));
+  check(leaks.length === 0, `E2E-14 錯誤收斂：${rawOutputs.length} 個行程輸出皆只有原因碼（無 DB 原文／連線字串／密碼／堆疊）`, leaks.slice(0, 2));
 
   const fin = await counts();
   check(fin.u === fin.x, "E2E-09 全程：消耗列數＝執行紀錄列數（失敗零副作用）", fin);

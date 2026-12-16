@@ -258,7 +258,7 @@ jobs:
           set -euo pipefail
           cd apps/backend
           NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/entry-programs 2>&1 | tee vitest-entry.log
-          grep -qE "Tests +23 passed \(23\)" vitest-entry.log || { echo "expected exactly 23 passed entry-program tests"; exit 1; }
+          grep -qE "Tests +30 passed \(30\)" vitest-entry.log || { echo "expected exactly 30 passed entry-program tests"; exit 1; }
 
       - name: Guard — real-DB Prisma tests must not be skipped
         env:
@@ -376,4 +376,4 @@ jobs:
           cd apps/backend
           pnpm exec tsx prisma/site-media/entry-e2e-pg.ts | tee e2e.log
           if grep -q "^FAIL" e2e.log; then echo "entry e2e has failures"; exit 1; fi
-          grep -Fx "I-D 入口程式跨行程驗收：10/10 通過" e2e.log
+          grep -Fx "I-D 入口程式跨行程驗收：15/15 通過" e2e.log

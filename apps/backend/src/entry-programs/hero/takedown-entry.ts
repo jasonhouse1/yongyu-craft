@@ -24,14 +24,14 @@ export type TakedownEntryDeps = {
 };
 export type TakedownRequest = { token: string; slotKey: string; expectedLock: number; reason: string };
 
-const fail = (reason: string, detail?: string): EntryResult => ({ ok: false, reason, detail, attempts: 0 });
+const fail = (reason: string): EntryResult => ({ ok: false, reason, attempts: 0 });
 
 export class HeroTakedownEntry {
   private ready = false;
   constructor(private readonly d: TakedownEntryDeps) {}
 
   async init(): Promise<void> {
-    await assertEntryLogin(this.d.entry, ENTRY_ROLE[AUD]);
+    await assertEntryLogin(this.d.entry, AUD);
     this.ready = true;
   }
 
