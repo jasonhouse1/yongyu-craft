@@ -271,6 +271,46 @@ if (flowOk) {
       const t6 = await issue("rollback", "home.hero", pr);
       const rb = (ev) => callAs("site_media_entry_v7_rollback('h02-ci-key2', $1, $2::jsonb, 'home.hero', 'v1', $3, $4, $5::jsonb, 'apr_ic3', $6)", "yy_media_entry_publish",
         [KPUB, JSON.stringify(t6), s.l, s.g, apprB("rollback", "v1", "c1".padEnd(64, "0"), s.g), ev]);
+      // ── C：回退歷史完整讀取契約＋一致的歷史證據政策 ──
+      {
+        const h = (await as("yy_media_entry_publish", `SELECT * FROM site_media_read_rollback_history_v7('home.hero', 'v1')`)).rows;
+        const r0 = h[0] ?? {};
+        if (h.length === 1 && r0.versionId === "v1" && r0.alt === "鑽戒" && r0.metadata?.cx === 0.5 && r0.contractVersion === "hero-slot/v1"
+            && r0.byteSize === 100 && r0.approvalId === "apr_ic1" && r0.approvalConsumedAt instanceof Date && r0.eventAction === "published"
+            && typeof r0.auditId === "string" && r0.keyId === "key-r7")
+          ok("IC-56 C 歷史讀取契約：v1 完整內容（alt／metadata／contractVersion）＋byteSize＋核定 id＋消耗時間＋事件識別，一列一事件");
+        else bad("IC-56 歷史讀取", JSON.stringify(h));
+      }
+      await expectFail("IC-57 C 歷史讀取只給發布入口：撤下入口角色 → 權限拒絕", "yy_media_entry_takedown",
+        `SELECT * FROM site_media_read_rollback_history_v7('home.hero', 'v1')`, [], /permission denied/);
+      try {
+        // 歷史證據鑰匙在「簽發之後、消耗之前」退役 → 當初消耗時已不可用 → 一致政策下必須拒絕（以超級使用者暫時繞過鑰匙表守門觸發器）
+        await db.exec(SU);
+        // 退役時間取「啟用、簽發」之後、「消耗」之前的中點（舊政策只看簽發 → 會放行；新政策看消耗 → 必須拒絕）
+        const ca = (await db.query(`SELECT ap."consumedAt" c, greatest(ap."issuedAt", k."activatedAt") lo
+                                      FROM site_media_approvals ap JOIN site_media_approval_keys k ON k."keyId" = ap."keyId"
+                                     WHERE ap.id='apr_ic1'`)).rows[0];
+        if (!(ca.lo < ca.c)) throw new Error(`IC-58 前提不成立：啟用／簽發 ${ca.lo} 不早於消耗 ${ca.c}`);
+        try {
+          await db.exec(`SET session_replication_role = replica`);
+          // 全在 SQL 內計算（timestamp 不帶時區，經 JS Date 來回會被本機時區位移）
+          await db.query(`UPDATE site_media_approval_keys k SET "retiredAt" = x.lo + (x.c - x.lo) / 2
+                            FROM (SELECT ap."consumedAt" c, greatest(ap."issuedAt", kk."activatedAt") lo
+                                    FROM site_media_approvals ap JOIN site_media_approval_keys kk ON kk."keyId" = ap."keyId"
+                                   WHERE ap.id = 'apr_ic1') x
+                           WHERE k."keyId" = 'key-r7'`);
+        } finally {
+          await db.exec(`SET session_replication_role = origin`);
+        }
+        await expectFail("IC-58 C 歷史證據鑰匙在簽發後、消耗前退役 → P0403（簽發與消耗時都須有效）", "yy_media_entry_publish",
+          "SELECT * FROM site_media_entry_v7_rollback('h02-ci-key2', $1, $2::jsonb, 'home.hero', 'v1', $3, $4, $5::jsonb, 'apr_ic3', 'apr_ic1')",
+          [KPUB, JSON.stringify(t6), s.l, s.g, apprB("rollback", "v1", "c1".padEnd(64, "0"), s.g)], /not valid at issue\/consumption/);
+      } catch (e) { bad("IC-58 鑰匙效期", e.message); }
+      finally {
+        await db.exec(`${SU} SET session_replication_role = replica`);
+        try { await db.query(`UPDATE site_media_approval_keys SET "retiredAt" = NULL WHERE "keyId"='key-r7'`); }
+        finally { await db.exec(`SET session_replication_role = origin`); }
+      }
       await expectFail("IC-50 回退：歷史證據不屬於來源版本（拿 v2 的核定當 v1 證據）→ P0422", "yy_media_entry_publish",
         "SELECT * FROM site_media_entry_v7_rollback('h02-ci-key2', $1, $2::jsonb, 'home.hero', 'v1', $3, $4, $5::jsonb, 'apr_ic3', 'apr_ic2')",
         [KPUB, JSON.stringify(t6), s.l, s.g, apprB("rollback", "v1", "c1".padEnd(64, "0"), s.g)], /evidence does not belong/);

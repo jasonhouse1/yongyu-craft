@@ -258,7 +258,7 @@ jobs:
           set -euo pipefail
           cd apps/backend
           NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/entry-programs 2>&1 | tee vitest-entry.log
-          grep -qE "Tests +30 passed \(30\)" vitest-entry.log || { echo "expected exactly 30 passed entry-program tests"; exit 1; }
+          grep -qE "Tests +36 passed \(36\)" vitest-entry.log || { echo "expected exactly 36 passed entry-program tests"; exit 1; }
 
       - name: Guard — real-DB Prisma tests must not be skipped
         env:
@@ -307,7 +307,7 @@ jobs:
         run: |
           set -euo pipefail
           node apps/backend/prisma/site-media/r7-check.mjs | tee r7.log
-          grep -E "^r7 預檢（PGlite）：40/40 PASS$" r7.log   # 精確計數
+          grep -E "^r7 預檢（PGlite）：43/43 PASS$" r7.log   # 精確計數
 
   # GPT 7736078982 §四：第三組矩陣——同一個拋棄式 PostgreSQL 依序安裝 H02 鏈（identity）＋Hero 鏈（public）＋h02-j＋r7，
   # 以實際 NOINHERIT 入口登入、各自獨立連線做跨程序驗收（I-D）。既有兩組回歸 job 保留，不以本 job 取代。
@@ -376,4 +376,4 @@ jobs:
           cd apps/backend
           pnpm exec tsx prisma/site-media/entry-e2e-pg.ts | tee e2e.log
           if grep -q "^FAIL" e2e.log; then echo "entry e2e has failures"; exit 1; fi
-          grep -Fx "I-D 入口程式跨行程驗收：15/15 通過" e2e.log
+          grep -Fx "I-D 入口程式跨行程驗收：16/16 通過" e2e.log

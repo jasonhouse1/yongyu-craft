@@ -13,6 +13,7 @@ import { environmentViolations, readStdinJson, REQUEST_MAX_BYTES } from "./run-p
 import type { TokenAudience } from "../../modules/staff-identity/token-verify";
 import { HeroPublishEntry } from "./publish-entry";
 import { HeroTakedownEntry } from "./takedown-entry";
+import { checkRollbackHistory, type HistoryRow } from "./history-policy";
 
 // A (7773703488): entry code, tests included, may not reach the H02 issuer, so fixtures sign with a local copy of the
 // issuer's canonical JWS (the cross-process E2E signs with the real StaffServiceTokenService).
@@ -49,7 +50,7 @@ function fakePool(o: {
   login?: Record<string, unknown>;
   commitErrors?: Array<{ code?: string; message: string } | null>;
   candidate?: Record<string, unknown> | null;
-  evidence?: Record<string, unknown>[];
+  history?: Record<string, unknown>[];
   approvalKeys?: Record<string, unknown>[];
   entryErrors?: Array<{ code?: string; message: string } | null>;
   statuses?: Array<Record<string, unknown>>;
@@ -66,7 +67,7 @@ function fakePool(o: {
       if (e) throw Object.assign(new Error(e.message), e.code ? { code: e.code } : {});
     }
     if (sql.includes("site_media_read_publish_candidate")) return { rows: o.candidate ? [o.candidate] : [] };
-    if (sql.includes("site_media_read_rollback_evidence")) return { rows: o.evidence ?? [] };
+    if (sql.includes("site_media_read_rollback_history_v7")) return { rows: o.history ?? [] };
     if (sql.includes("site_media_read_approval_keys")) return { rows: o.approvalKeys ?? [] };
     if (sql.includes("site_media_entry_status")) return { rows: [sts.shift() ?? { state: "not_consumed" }] };
     if (sql.includes("site_media_entry_v7_")) {
@@ -217,17 +218,73 @@ describe("發布入口（獨立憑證、公鑰來源、驗章、素材完整性�
     expect(await (await publishEntry(p2)).publish({ token: token("publish", "home.hero", pubParams), slotKey: "home.hero", versionId: "v1", approval: approval(), approvalId: "apr1" }))
       .toMatchObject({ reason: "approval_HERO_APPROVAL_KEY_UNKNOWN" });
   });
-  it("回退：歷史證據任一筆簽章無效 → rollback_evidence_invalid", async () => {
-    const hist = approval({ targetVersionId: "v0", generation: 1 });
-    const row = { contentHash, assetHash: fileHash, storageKey: `${fileHash}.webp`, fileHash, provenance: "verified",
-      approval: { ...hist, signature: hist.signature }, keyId: "key-1", publicKey: apDer, keyActivatedAt: new Date(NOW - 86400e3),
-      keyRetiredAt: null, keyRevokedAt: null, lockVersion: 7, publishGeneration: 3 };
-    const tampered = { ...row, approval: { ...row.approval, decisionRef: "WO-FORGED" } };
-    const p = fakePool({ evidence: [row, tampered], approvalKeys: apKeys });
+  it("回退：完整歷史通過 → 單一交易 v7 rollback；歷史任一筆簽章無效 → rollback_evidence_invalid（不進交易）", async () => {
     const rbParams = { source: "v0", lock: "7", generation: "3", approval: "apr2" };
-    const r = await (await publishEntry(p)).rollback({ token: token("rollback", "home.hero", rbParams), slotKey: "home.hero", sourceVersionId: "v0",
-      approval: approval({ action: "rollback", targetVersionId: "v0" }), approvalId: "apr2", evidenceApprovalId: "apr0" });
-    expect(r).toMatchObject({ ok: false, reason: "rollback_evidence_invalid" });
+    const req = (p: EntryPool) => publishEntry(p).then((e) => e.rollback({ token: token("rollback", "home.hero", rbParams), slotKey: "home.hero",
+      sourceVersionId: "v0", approval: approval({ action: "rollback", targetVersionId: "v0" }), approvalId: "apr2", evidenceApprovalId: "apr0" }));
+    const good = fakePool({ history: [histRow()], approvalKeys: apKeys });
+    expect(await req(good)).toMatchObject({ ok: true, attempts: 1 });
+    const call = good.calls.find((c) => c.sql.includes("site_media_entry_v7_rollback") && !c.sql.includes("session_user"))!;
+    expect(call.params?.slice(3, 7)).toEqual(["home.hero", "v0", 7, 3]);
+    const forged = histRow({ approval: { ...histRow().approval, decisionRef: "WO-FORGED" } });
+    const p = fakePool({ history: [histRow(), forged], approvalKeys: apKeys });
+    expect(await req(p)).toMatchObject({ ok: false, reason: "rollback_evidence_invalid" });
+    expect(p.calls.some((c) => c.sql === "BEGIN ISOLATION LEVEL READ COMMITTED")).toBe(false);
+  });
+});
+
+// ── C：回退歷史一致政策 ──
+/** v0 的一個合法 published 事件（核定在 NOW-2h 簽發、NOW-2h+30s 消耗；鑰匙 NOW-1d 啟用） */
+function histRow(over: Partial<Record<keyof HistoryRow, unknown>> = {}): HistoryRow {
+  const hb = { ...base };
+  const ch = heroContentHash(hb);
+  const issued = NOW - 7200e3, consumed = issued + 30e3;
+  const ap = approval({ targetVersionId: "v0", generation: 1, contentHash: ch, issuedAt: new Date(issued).toISOString(), expiresAt: new Date(issued + 3600e3).toISOString() });
+  return { versionId: "v0", slotKey: "home.hero", revision: 10, contractVersion: hb.contractVersion, alt: hb.alt, metadata: hb.metadata,
+    contentHash: ch, rollbackSourceVersionId: null, assetId: hb.assetId, assetHash: fileHash, storageKey: `${fileHash}.webp`, fileHash,
+    mimeType: "image/webp", byteSize: bytes.length, provenance: "verified", auditId: "aud0", eventAction: "published",
+    eventAt: new Date(consumed), eventSourceVersionId: null, approvalId: "apr0", approval: ap as unknown as Record<string, unknown>,
+    approvalConsumedAt: new Date(consumed), keyId: "key-1", publicKey: apDer, keyActivatedAt: new Date(NOW - 86400e3), keyRetiredAt: null,
+    keyRevokedAt: null, lockVersion: 7, publishGeneration: 3, ...over } as HistoryRow;
+}
+describe("C 回退歷史一致政策（history-policy H1–H7）", () => {
+  const o = { slotKey: "home.hero", sourceVersionId: "v0", environment: ENV, evidenceApprovalId: "apr0" };
+  const issued = NOW - 7200e3, consumed = issued + 30e3;
+  it("合法歷史通過；多筆一致的事件也通過", () => {
+    expect(checkRollbackHistory([histRow()], o)).toMatchObject({ ok: true });
+    const second = histRow({ auditId: "aud1", approvalId: "apr9" });
+    expect(checkRollbackHistory([histRow(), second], o)).toMatchObject({ ok: true });
+  });
+  it("H1／H2／H7：無事件、各列內容不一致、內容被改（雜湊重算不符）、指定證據不在歷史中 → 拒絕", () => {
+    expect(checkRollbackHistory([], o)).toEqual({ ok: false, reason: "rollback_history_not_found" });
+    expect(checkRollbackHistory([histRow(), histRow({ byteSize: 1 })], o)).toEqual({ ok: false, reason: "rollback_history_inconsistent" });
+    expect(checkRollbackHistory([histRow({ versionId: "v9" })], o)).toEqual({ ok: false, reason: "rollback_history_inconsistent" });
+    expect(checkRollbackHistory([histRow({ alt: "被改過的替代文字" })], o)).toEqual({ ok: false, reason: "rollback_content_hash_mismatch" });
+    expect(checkRollbackHistory([histRow({ metadata: { cx: 0.9 } })], o)).toEqual({ ok: false, reason: "rollback_content_hash_mismatch" });
+    expect(checkRollbackHistory([histRow()], { ...o, evidenceApprovalId: "apr_other" })).toEqual({ ok: false, reason: "rollback_evidence_not_in_history" });
+  });
+  it("H3：環境、事件型別與核定動作／目標不一致 → rollback_evidence_mismatch", () => {
+    expect(checkRollbackHistory([histRow()], { ...o, environment: "prod" })).toEqual({ ok: false, reason: "rollback_evidence_mismatch" });
+    expect(checkRollbackHistory([histRow({ eventAction: "rolled_back" })], o)).toEqual({ ok: false, reason: "rollback_evidence_mismatch" });
+    expect(checkRollbackHistory([histRow({ keyId: "key-2" })], o)).toEqual({ ok: false, reason: "rollback_evidence_mismatch" });
+  });
+  it("H4：消耗在到期之後、消耗早於簽發 5 分以上、事件與消耗不同交易 → rollback_evidence_window", () => {
+    expect(checkRollbackHistory([histRow({ approvalConsumedAt: new Date(issued + 3600e3), eventAt: new Date(issued + 3600e3) })], o)).toEqual({ ok: false, reason: "rollback_evidence_window" });
+    expect(checkRollbackHistory([histRow({ approvalConsumedAt: new Date(issued - 301e3), eventAt: new Date(issued - 301e3) })], o)).toEqual({ ok: false, reason: "rollback_evidence_window" });
+    expect(checkRollbackHistory([histRow({ eventAt: new Date(consumed + 5000) })], o)).toEqual({ ok: false, reason: "rollback_evidence_window" });
+  });
+  it("H5：鑰匙已撤銷、消耗後才啟用、簽發後消耗前退役 → rollback_evidence_key_invalid；消耗後才退役仍有效", () => {
+    expect(checkRollbackHistory([histRow({ keyRevokedAt: new Date(NOW - 1000) })], o)).toEqual({ ok: false, reason: "rollback_evidence_key_invalid" });
+    expect(checkRollbackHistory([histRow({ keyActivatedAt: new Date(issued + 10e3) })], o)).toEqual({ ok: false, reason: "rollback_evidence_key_invalid" });
+    expect(checkRollbackHistory([histRow({ keyRetiredAt: new Date(issued + 10e3) })], o)).toEqual({ ok: false, reason: "rollback_evidence_key_invalid" });
+    expect(checkRollbackHistory([histRow({ keyRetiredAt: new Date(consumed + 10e3) })], o)).toMatchObject({ ok: true });
+  });
+  it("回退入口：歷史素材位元組數與私有庫不符 → asset_size_mismatch（不進交易）", async () => {
+    const p = fakePool({ history: [histRow({ byteSize: bytes.length + 1 })], approvalKeys: apKeys });
+    const r = await (await publishEntry(p)).rollback({ token: token("rollback", "home.hero", { source: "v0", lock: "7", generation: "3", approval: "apr2" }),
+      slotKey: "home.hero", sourceVersionId: "v0", approval: approval({ action: "rollback", targetVersionId: "v0" }), approvalId: "apr2", evidenceApprovalId: "apr0" });
+    expect(r).toMatchObject({ ok: false, reason: "asset_size_mismatch" });
+    expect(p.calls.some((c) => c.sql.startsWith("BEGIN"))).toBe(false);
   });
 });
 

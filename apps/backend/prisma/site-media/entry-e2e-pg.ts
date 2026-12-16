@@ -230,10 +230,20 @@ try {
   s = await slot();
   const aid6 = `aprE${++nApr}`;
   const t6 = await issue("rollback", { source: v1.id, lock: String(s.l), generation: String(s.g), approval: aid6 });
-  const r6 = await runProc("publish", "yy_media_entry_publish", { op: "rollback", token: t6, slotKey: "home.hero", sourceVersionId: v1.id,
-    approval: approval("rollback", v1.id, v1.contentHash, s.g), approvalId: aid6, evidenceApprovalId: aid1 });
+  const rbReq6 = { op: "rollback", token: t6, slotKey: "home.hero", sourceVersionId: v1.id,
+    approval: approval("rollback", v1.id, v1.contentHash, s.g), approvalId: aid6, evidenceApprovalId: aid1 };
+  // E2E-15（C）：回退前先把 v1 的私有庫檔案換掉 → 交易前拒絕、權杖未消耗；還原後同一張權杖才回退成功
+  const v1Bytes = readFileSync(v1.file);
+  writeFileSync(v1.file, Buffer.concat([v1Bytes, Buffer.from("x")]));
+  const c15a = await counts();
+  const r15 = await runProc("publish", "yy_media_entry_publish", rbReq6);
+  const c15b = await counts();
+  writeFileSync(v1.file, v1Bytes);
+  check(r15.ok === false && /^asset_/.test(r15.reason ?? "") && c15a.u === c15b.u,
+    "E2E-15 C 回退歷史素材遭竄改（多 1 byte）→ 回退行程在交易前拒絕（asset_*），權杖未消耗", { r15, c15a, c15b });
+  const r6 = await runProc("publish", "yy_media_entry_publish", rbReq6);
   const au6 = await audit(r6.outcome?.auditId);
-  check(r6.ok === true && au6?.action === "rolled_back" && au6?.actor === `user:${P}`, "E2E-06 回退：歷史證據（v1 發布核定）逐筆驗章 → 單一交易回退成功，稽核 actor＝本人", { r6, au6 });
+  check(r6.ok === true && au6?.action === "rolled_back" && au6?.actor === `user:${P}`, "E2E-06 回退：r7 完整歷史讀取＋一致政策（內容雜湊重算、位元組數、簽章、簽發／消耗時鑰匙效期）→ 單一交易回退成功，稽核 actor＝本人", { r6, au6 });
 
   // E2E-07 撤下：獨立撤下行程（yy_media_entry_takedown），理由原文（中文＋換行）進 req
   s = await slot();

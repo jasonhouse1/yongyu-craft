@@ -184,3 +184,16 @@ Codex 獨立審查六項（WEB-GPT 12/16 裁定後）：#2／#3／#5 PASS（ID-2
 | 資源期限 | 請求 ≤64 KiB、5 秒讀完；連線 5 秒；每句查詢 8 秒＋交易內 statement_timeout 5 秒；idle_in_transaction 10 秒；狀態查詢 3 秒；公鑰讀取整體 10 秒；素材讀取 ≤20 MiB／10 秒（唯讀讀取器）；整個行程 90 秒（逾時回 uncertain） | 單元；E2E-13 |
 | 錯誤收斂 | 結果只有原因碼（`entry_rejected_<SQLSTATE>`、`entry_rejected_connection`、啟動錯誤碼），移除所有 `detail` 原文 | 單元（42501 原文不外洩）；E2E-14（全部行程輸出無 DB 原文／連線字串／密碼／堆疊） |
 | 交易結果不確定 | 非 SQLSTATE 的錯誤（Node ECONNRESET／ETIMEDOUT／EPIPE…、pg query read timeout、連線終止）與 08xxx 一律視為「可能已提交」：不在該連線送 ROLLBACK、直接丟棄連線，先查 `site_media_entry_status(jti)`；executed 回原結果；not_consumed 才同權杖重試；查不到或持續 in_progress → `uncertain: true`（保留不確定狀態，**不得**視為失敗而用新權杖重送）。EPIPE 等 5 字母 Node 碼不會被誤認為 SQLSTATE（E 開頭或帶 syscall／errno） | 單元（COMMIT ECONNRESET→executed、ETIMEDOUT＋狀態查不到→uncertain、EPIPE＋not_consumed→同權杖重試）；E2E-08 |
+
+## 12. C 段歷史版本與回退契約（裁定 7773703488）
+
+- **候選讀取層**（r7-h02.sql §3b，r4–r6 不修改）：`site_media_read_rollback_history_v7(slot, source)`——與 r6 `site_media_read_rollback_evidence` **完全相同的證據連結條件**，另回傳版本完整內容（revision／contractVersion／alt／metadata／rollbackSourceVersionId）、素材 `mimeType`／`byteSize`、事件識別（auditId／eventAt／eventSourceVersionId）、核定 id 與 `consumedAt`。STABLE、SECURITY DEFINER、yy_media_publisher 擁有、固定 search_path、只授權 yy_media_entry_publish（安裝時自我檢查）。
+- **一致的歷史證據政策**（入口 `history-policy.ts` H1–H7；DB `v7_rollback` 鎖後重驗同一鑰匙條件）：
+  - H1 所有事件描述同一來源版本；H2 以完整內容重算 `heroContentHash`；H3 核定 slot／environment／contentHash／keyId／動作與目標與事件型別一致；
+  - H4 消耗時間窗與 r4 約束相同（issuedAt < expiresAt ≤ issuedAt＋7 天、consumedAt < expiresAt、consumedAt ≥ issuedAt − 5 分），事件與消耗同一交易（±1 秒）；
+  - **H5 鑰匙：從未撤銷；簽發時與消耗時皆已啟用；若已退役，退役晚於簽發與消耗**（＝核定當初被消耗時 r4／r5 所驗的條件）。DB `v7_rollback` 同步改為含 consumedAt（訊息 `not valid at issue/consumption`）；
+  - H6 逐筆 Ed25519 驗章；H7 指定的 evidenceApprovalId 必須在歷史中。
+  - 任一事件不符即整體拒絕。
+- **素材**：回退前以唯讀讀取器重讀私有庫，SHA-256＝fileHash＝assetHash、storageKey、**位元組數＝歷史 byteSize**、provenance verified。
+- **保留驗收**：公開讀取（published 版本對外內容）與素材不可變儲存（r4 append-only／鑰匙守門觸發器、內容定址私有庫）既有驗收不變，列入 I-Z 證據。
+- 驗收：r7 預檢 IC-56（完整內容＋byteSize＋consumedAt）、IC-57（撤下角色不可讀）、**IC-58（鑰匙在簽發後、消耗前退役 → P0403；舊政策會放行）** → 43/43；入口單元 36（H1–H7 各負例、回退 byteSize 不符不進交易）；跨行程 E2E-06（真 PG 走新讀取層回退成功）、E2E-15（回退素材竄改 → 交易前拒絕、權杖未消耗）→ 16/16。

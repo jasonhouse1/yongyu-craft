@@ -182,7 +182,7 @@ BEGIN
    WHERE v.id = (SELECT s."publishedVersionId" FROM "site_media_slots" s WHERE s."slotKey" = p_slot) FOR UPDATE;
   PERFORM 1 FROM "media_assets" a JOIN "site_media_versions" v ON v."assetId" = a.id WHERE v.id = p_source FOR SHARE OF a;
   -- 入口程式驗過章的那一筆歷史證據：必須確實連到來源版本的合法發布事件
-  SELECT ap."keyId", ap."issuedAt" INTO ev
+  SELECT ap."keyId", ap."issuedAt", ap."consumedAt" INTO ev
     FROM "site_media_audit" au JOIN "site_media_approvals" ap ON ap.id = au."approvalId"
     JOIN "site_media_versions" src ON src.id = p_source AND src."slotKey" = p_slot
    WHERE ap.id = p_evidence_approval_id AND au."slotKey" = p_slot AND au."toVersionId" = src.id
@@ -195,10 +195,12 @@ BEGIN
   END IF;
   PERFORM site_media_entry_v7_lock_keys(ARRAY[p_approval->>'keyId', ev."keyId"]);           -- L10（新＋歷史，排序）
   PERFORM site_media_entry_v7_key_live(p_approval->>'keyId');                               -- 鎖後實際時間重驗
-  -- 鎖後重讀歷史證據鑰匙：從未撤銷、核定簽發時在有效期內
+  -- 鎖後重讀歷史證據鑰匙（C：一致的歷史證據政策＝核定當初被消耗時 r4／r5 所驗的條件）：
+  -- 從未撤銷；簽發時與消耗時都已啟用；若已退役，退役時間晚於簽發與消耗。
   IF NOT EXISTS (SELECT 1 FROM "site_media_approval_keys" k WHERE k."keyId" = ev."keyId" AND k."revokedAt" IS NULL
-                   AND k."activatedAt" <= ev."issuedAt" AND (k."retiredAt" IS NULL OR k."retiredAt" > ev."issuedAt")) THEN
-    RAISE EXCEPTION 'rollback evidence key revoked or not valid at issue' USING ERRCODE = 'P0403';
+                   AND k."activatedAt" <= ev."issuedAt" AND k."activatedAt" <= ev."consumedAt"
+                   AND (k."retiredAt" IS NULL OR (k."retiredAt" > ev."issuedAt" AND k."retiredAt" > ev."consumedAt"))) THEN
+    RAISE EXCEPTION 'rollback evidence key revoked or not valid at issue/consumption' USING ERRCODE = 'P0403';
   END IF;
   PERFORM site_media_entry_v7_deadline(b.expires_at);                                       -- T
   IF clock_timestamp() >= (p_approval->>'expiresAt')::timestamptz THEN
@@ -293,6 +295,51 @@ BEGIN
 END;
 $$;
 
+-- ═══════════════════════════ 3b. C：回退歷史完整讀取契約（唯讀）══════════════════════════════
+-- r6 site_media_read_rollback_evidence 不足以完整重驗：缺版本完整內容（無法重算 contentHash）、素材位元組數、
+-- 核定消耗時間與事件識別。本函式沿用 r6 完全相同的證據連結條件（一致的歷史證據政策），每列一個合法發布事件，
+-- 供發布入口在交易外逐筆重驗（內容雜湊、位元組數、簽章、簽發／消耗時的鑰匙效期、消耗時間窗）。r6 不修改。
+CREATE FUNCTION site_media_read_rollback_history_v7(p_slot text, p_source text)
+RETURNS TABLE ("versionId" text, "slotKey" text, revision int, "contractVersion" text, alt text, metadata jsonb,
+               "contentHash" text, "rollbackSourceVersionId" text,
+               "assetId" text, "assetHash" text, "storageKey" text, "fileHash" text, "mimeType" text, "byteSize" int,
+               provenance "MediaProvenance",
+               "auditId" text, "eventAction" text, "eventAt" timestamptz, "eventSourceVersionId" text,
+               "approvalId" text, "approval" jsonb, "approvalConsumedAt" timestamptz,
+               "keyId" text, "publicKey" text, "keyActivatedAt" timestamptz, "keyRetiredAt" timestamptz,
+               "keyRevokedAt" timestamptz, "lockVersion" int, "publishGeneration" int)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT src.id, src."slotKey", src.revision, src."contractVersion", src.alt, src.metadata,
+         src."contentHash", src."rollbackSourceVersionId",
+         a.id, src."assetHash", a."storageKey", a."fileHash", a."mimeType", a."byteSize", a.provenance,
+         au.id, au.action, au."createdAt" AT TIME ZONE 'UTC', au."sourceVersionId",
+         ap.id,
+         jsonb_build_object('action', ap.action, 'slotKey', ap."slotKey", 'targetVersionId', ap."targetVersionId",
+           'contentHash', ap."contentHash", 'generation', ap.generation, 'environment', ap.environment,
+           'keyId', ap."keyId", 'nonce', ap.nonce, 'approver', ap.approver, 'decisionRef', ap."decisionRef",
+           'issuedAt', to_char(ap."issuedAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+           'expiresAt', to_char(ap."expiresAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+           'signature', ap.signature),
+         ap."consumedAt" AT TIME ZONE 'UTC',
+         k."keyId", k."publicKey", k."activatedAt" AT TIME ZONE 'UTC', k."retiredAt" AT TIME ZONE 'UTC',
+         k."revokedAt" AT TIME ZONE 'UTC', s."lockVersion", s."publishGeneration"
+    FROM "site_media_slots" s
+    JOIN "site_media_versions" src ON src."slotKey" = s."slotKey" AND src.id = p_source AND src.status = 'superseded'
+                                  AND src.id IS DISTINCT FROM s."publishedVersionId"
+    JOIN "media_assets" a ON a.id = src."assetId"
+    JOIN "site_media_audit" au ON au."slotKey" = s."slotKey" AND au."toVersionId" = src.id
+    JOIN "site_media_approvals" ap ON ap.id = au."approvalId" AND ap."contentHash" = src."contentHash"
+    JOIN "site_media_approval_keys" k ON k."keyId" = ap."keyId"
+   WHERE s."slotKey" = p_slot
+     AND ((au.action = 'published' AND ap.action = 'publish' AND ap."targetVersionId" = src.id)
+       OR (au.action = 'rolled_back' AND ap.action = 'rollback'
+           AND ap."targetVersionId" = src."rollbackSourceVersionId" AND au."sourceVersionId" = src."rollbackSourceVersionId"))
+   ORDER BY au."createdAt", au.id
+$$;
+ALTER FUNCTION site_media_read_rollback_history_v7(text, text) OWNER TO yy_media_publisher;
+REVOKE ALL ON FUNCTION site_media_read_rollback_history_v7(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION site_media_read_rollback_history_v7(text, text) TO yy_media_entry_publish;
+
 -- ═══════════════════════════ 4. 擁有權與權限 ═══════════════════════════════════
 ALTER TABLE "site_media_entry_executions" OWNER TO yy_owner;
 ALTER FUNCTION site_media_entry_v7_begin(text, text, text, jsonb, text, jsonb) OWNER TO yy_media_publisher;
@@ -372,6 +419,18 @@ BEGIN
       END IF;
     END LOOP;
   END LOOP;
+  -- C：歷史讀取契約——唯讀（STABLE）、SECURITY DEFINER、只授權發布入口
+  SELECT pr.prosecdef, pr.provolatile, pg_get_userbyid(pr.proowner) AS owner, pr.proconfig INTO p
+    FROM pg_proc pr WHERE pr.oid = 'site_media_read_rollback_history_v7(text,text)'::regprocedure;
+  IF NOT p.prosecdef OR p.provolatile <> 's' OR p.owner <> 'yy_media_publisher'
+     OR NOT ('search_path=pg_catalog, public, pg_temp' = ANY (p.proconfig))
+     OR NOT has_function_privilege('yy_media_entry_publish', 'site_media_read_rollback_history_v7(text,text)', 'EXECUTE')
+     OR has_function_privilege('yy_media_entry_takedown', 'site_media_read_rollback_history_v7(text,text)', 'EXECUTE')
+     OR has_function_privilege('yy_app', 'site_media_read_rollback_history_v7(text,text)', 'EXECUTE')
+     OR EXISTS (SELECT 1 FROM pg_proc pr, aclexplode(coalesce(pr.proacl, acldefault('f', pr.proowner))) x
+                 WHERE pr.oid = 'site_media_read_rollback_history_v7(text,text)'::regprocedure AND x.grantee = 0) THEN
+    RAISE EXCEPTION 'r7 self-check: site_media_read_rollback_history_v7 must be STABLE SECURITY DEFINER, publisher-owned, publish-entry only';
+  END IF;
   FOREACH r IN ARRAY ARRAY['yy_media_entry_publish', 'yy_media_entry_takedown', 'yy_app'] LOOP
     IF has_table_privilege(r, 'site_media_entry_executions', 'SELECT') OR has_table_privilege(r, 'site_media_entry_executions', 'INSERT') THEN
       RAISE EXCEPTION 'r7 self-check: % must not access site_media_entry_executions directly', r;

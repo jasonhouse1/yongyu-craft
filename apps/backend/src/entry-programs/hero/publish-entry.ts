@@ -5,21 +5,22 @@
  * 只能執行 publish／rollback（受眾 media-publish-service）；撤下屬另一支程式（takedown-entry.ts）與另一個登入。
  *
  * 流程（交易外先驗，交易內只有一句 v7 入口）：
- *   1. 讀候選／歷史證據（r6 唯讀函式，同一登入）。
+ *   1. 讀候選（r6 唯讀函式）／回退完整歷史（r7 候選層 site_media_read_rollback_history_v7），同一登入。
  *   2. 以「實際要執行的參數」重算 req，驗 H02 服務權杖（公鑰來自 identity.token_public_keys()，keyread 登入）。
  *   3. 素材完整性：私有庫讀檔→SHA-256 必須等於 fileHash 與版本 assetHash、storageKey＝<fileHash>.webp、位元組數相符、provenance verified；
  *      發布另重算版本內容雜湊。
- *   4. 驗核定章（新核定：鑰匙現在有效；回退的歷史證據：每一筆都必須在簽發當時有效且從未撤銷）。
+ *   4. 驗核定章（新核定：鑰匙現在有效；回退的歷史證據：history-policy H1–H7，簽發與消耗時鑰匙都須有效、從未撤銷）。
  *   5. 單一交易呼叫 site_media_entry_v7_publish／_rollback；暫時性錯誤依 site_media_entry_status 有界重試。
  * DB 仍會在鎖後完整重驗（權杖紀錄、身分狀態、核定鑰匙、期限、世代、nonce）；本程式的檢查是「先擋」，不是取代。
  */
 import { createHash } from "node:crypto";
 import { serviceRequestDigest, type PublicKeyRecord } from "../../modules/staff-identity/token-verify";
-import { buildKeyring, verifyApproval, verifyStoredApprovalSignature, type ApprovalKeyRow } from "../../modules/site-media/hero-approval";
+import { buildKeyring, verifyApproval, type ApprovalKeyRow } from "../../modules/site-media/hero-approval";
 import { heroContentHash, type HeroMetadata } from "../../modules/site-media/hero-slot.contract";
+import { checkRollbackHistory, type HistoryRow } from "./history-policy";
 import type { EntryMediaReader } from "./media-reader";
 import {
-  assertEntryLogin, ENTRY_ROLE, runEntryTransaction, verifyEntryToken,
+  assertEntryLogin, runEntryTransaction, verifyEntryToken,
   type EntryPool, type EntryResult, type Queryable, type RunDeps,
 } from "./entry-common";
 
@@ -108,29 +109,21 @@ export class HeroPublishEntry {
     if (!q || typeof q.token !== "string" || !ID.test(q.slotKey) || !ID.test(q.sourceVersionId) || !ID.test(q.approvalId)
         || !ID.test(q.evidenceApprovalId)) return fail("bad_request");
     const now = this.d.now?.() ?? new Date();
-    const ev = (await this.d.entry.query(`SELECT * FROM site_media_read_rollback_evidence($1, $2)`, [q.slotKey, q.sourceVersionId])).rows as Array<{
-      contentHash: string; assetHash: string; storageKey: string; fileHash: string; provenance: string; approval: Record<string, unknown>;
-      keyId: string; publicKey: string; keyActivatedAt: Date; keyRetiredAt: Date | null; keyRevokedAt: Date | null;
-      lockVersion: number; publishGeneration: number }>;
-    if (ev.length === 0) return fail("rollback_evidence_not_found");
-    const head = ev[0];
+    // C：r7 候選層完整歷史（版本完整內容、位元組數、核定消耗時間、事件識別）
+    const rows = (await this.d.entry.query(`SELECT * FROM site_media_read_rollback_history_v7($1, $2)`, [q.slotKey, q.sourceVersionId])).rows as HistoryRow[];
+    if (rows.length === 0) return fail("rollback_evidence_not_found");
+    const head = rows[0];
     const params = { source: q.sourceVersionId, lock: String(head.lockVersion), generation: String(head.publishGeneration), approval: q.approvalId };
     const t = verifyEntryToken(q.token, await this.d.readTokenKeys(), AUD, "rollback", this.d.environment,
       serviceRequestDigest("rollback", q.slotKey, params), now.getTime());
     if (!t.ok) return fail(t.reason);
+    // 歷史證據一致政策 H1–H7（內容雜湊重算、逐筆簽章、簽發／消耗時鑰匙效期、消耗時間窗）
+    const h = checkRollbackHistory(rows, { slotKey: q.slotKey, sourceVersionId: q.sourceVersionId, environment: this.d.environment,
+      evidenceApprovalId: q.evidenceApprovalId });
+    if (!h.ok) return fail(h.reason);
+    // 素材：私有庫位元組 SHA-256＝fileHash＝assetHash、storageKey、位元組數＝歷史 byteSize、provenance verified
     const bad = await assetIntact(this.d.media, head);
     if (bad) return fail(bad);
-    // 歷史證據：每一筆連結的合法發布事件都必須以「簽發當時有效、從未撤銷」的鑰匙驗章通過（任一筆被竄改即拒絕）
-    const histRing = buildKeyring(ev.map((r) => ({ keyId: r.keyId, publicKey: r.publicKey, activatedAt: r.keyActivatedAt, retiredAt: r.keyRetiredAt, revokedAt: r.keyRevokedAt })));
-    for (const r of ev) {
-      const ap = r.approval as Record<string, string | number>;
-      const ok = verifyStoredApprovalSignature({
-        action: ap.action as "publish" | "rollback", slotKey: String(ap.slotKey), targetVersionId: String(ap.targetVersionId),
-        contentHash: String(ap.contentHash), generation: Number(ap.generation), environment: String(ap.environment), keyId: String(ap.keyId),
-        nonce: String(ap.nonce), issuedAt: new Date(String(ap.issuedAt)), expiresAt: new Date(String(ap.expiresAt)),
-        decisionRef: String(ap.decisionRef), approver: String(ap.approver), signature: String(ap.signature) }, histRing);
-      if (!ok || r.contentHash !== head.contentHash) return fail("rollback_evidence_invalid");
-    }
     const keyId = (q.approval as { keyId?: unknown } | null)?.keyId;
     const ring = await approvalKeyring(this.d.entry, typeof keyId === "string" ? [keyId] : []);
     const a = verifyApproval(q.approval, ring, { action: "rollback", slotKey: q.slotKey, targetVersionId: q.sourceVersionId,

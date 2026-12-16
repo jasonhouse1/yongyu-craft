@@ -7,7 +7,7 @@
  */
 import { serviceRequestDigest, type PublicKeyRecord } from "../../modules/staff-identity/token-verify";
 import {
-  assertEntryLogin, checkTakedownReason, ENTRY_ROLE, runEntryTransaction, takedownParams, verifyEntryToken,
+  assertEntryLogin, checkTakedownReason, runEntryTransaction, takedownParams, verifyEntryToken,
   type EntryPool, type EntryResult, type RunDeps,
 } from "./entry-common";
 
