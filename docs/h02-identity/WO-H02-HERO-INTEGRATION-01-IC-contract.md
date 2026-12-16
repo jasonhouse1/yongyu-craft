@@ -12,7 +12,7 @@
 | `identity.entry_token_check_v1(...)` | 新檔 `apps/backend/prisma/staff-identity/h02-j.sql` | `yy_identity_owner` | H02 側唯一跨 schema 介面：加鎖、核對完整簽發紀錄與身分狀態，回傳最小欄位。 |
 | `site_media_entry_v7_publish／_rollback／_takedown` | 新檔 `apps/backend/prisma/site-media/r7-h02.sql` | `yy_media_publisher` | 新入口：同一交易「核對權杖→消耗 jti→業務→唯一稽核」。 |
 | `site_media_entry_executions` | 同上 | — | jti ↔ 業務稽核一對一（jti PK、auditId UNIQUE）。 |
-| `site_media_entry_status(jti)` | 同上 | `yy_media_publisher` | 回應遺失時查詢狀態，不重送另一次發布。 |
+| `site_media_entry_status(jti, exp DEFAULT NULL)` | 同上 | `yy_media_publisher` | 回應遺失時查詢狀態，不重送另一次發布。 |
 
 安裝順序：H02 鏈 b→…→i，Hero 鏈 r4→r5→r6，再 **j**（要授權給 Hero 的 `yy_media_publisher`，角色須已存在），最後 **r7**（依賴 j）。j／r7 一旦核定即加入凍結雜湊。
 
@@ -91,7 +91,7 @@
 7. INSERT `site_media_entry_executions(jti, auditId UNIQUE, op, slot, lockVersion, publishGeneration)`。
 8. 任一步失敗 → 整筆回滾（jti 未消耗、無業務變更、無稽核）。
 
-回應遺失：入口程式不得用同一請求重打另一個權杖；改呼叫 `site_media_entry_status(jti)`（只回自己角色消耗的 jti）：`executed`（含結果）／`not_consumed`（權杖未過期可原樣重試同一 jti）／`expired`。
+回應遺失：入口程式不得用同一請求重打另一個權杖；改呼叫 `site_media_entry_status(jti, exp)`（只回自己角色消耗的 jti；帶權杖 exp 才能判定 `expired`，不帶時相容回 `not_consumed`——e29f748，Codex 審查 #5）：`executed`（含結果）／`not_consumed`（權杖未過期可原樣重試同一 jti）／`expired`。
 
 ## 5. 權限（最小跨 schema；處理 S5 NOINHERIT）
 
