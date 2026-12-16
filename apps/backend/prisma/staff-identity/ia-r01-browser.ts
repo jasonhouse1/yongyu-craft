@@ -96,6 +96,9 @@ const browser = await chromium.launch({ args: [
 ] });
 try {
   const ctx = await browser.newContext({ locale: "zh-TW" });
+  // tsx（esbuild keepNames）會在傳給 page.evaluate 的函式裡插入 __name(…)；瀏覽器端補一個無作用的同名函式。
+  // 以 CDP 注入（不受頁面 CSP 影響），不改變任何頁面行為。
+  await ctx.addInitScript({ content: "globalThis.__name = function (f) { return f; };" });
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("WebAuthn.enable");

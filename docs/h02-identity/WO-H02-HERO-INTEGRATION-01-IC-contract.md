@@ -153,7 +153,9 @@ Codex 獨立審查六項（WEB-GPT 12/16 裁定後）：#2／#3／#5 PASS（ID-2
 |---|---|---|
 | `apps/backend/prisma/staff-identity/h02-j.sql` | `77505540e7a9c1b8893f8e357d1a4ca31096becad03ed6d0478b3e073a87adf0` | 候選 |
 | `apps/backend/prisma/staff-identity/h02-k.sql` | `51add243d34fcb7ac47db31f0468ee058858711ae9345ac9530aa23fd80f5da0` | 候選 |
-| `apps/backend/prisma/site-media/r7-h02.sql` | `db6d2e307d6b91ed200749da56b9abd86e6bfa4dd749369dbd70753e4279f0f7` | 候選 |
+| `apps/backend/prisma/site-media/r7-h02.sql` | ~~`db6d2e307d6b91ed200749da56b9abd86e6bfa4dd749369dbd70753e4279f0f7`~~ → `f1cd07a6cb5ad901fc2c90350a026899497dde1befb172fb8fdfcac306a38ba0` | 候選（重新登錄） |
+
+**重新登錄（2026-12-17）**：r7-h02 於 `b0d7a2f`（C 段，§12）修改——新增 `site_media_read_rollback_history_v7`、`v7_rollback` 歷史鑰匙改為簽發與消耗時皆須有效；CI run 49842315761 六 job 全綠（r7 預檢 43/43）。h02-j／h02-k 自 8e79491 起未變動，雜湊不變。三檔仍為候選，**未凍結**，正式凍結待 I-Z 主審。
 
 ## 10. I-C3 獨立入口程式（`apps/backend/src/entry-programs/hero/`）
 
@@ -223,3 +225,23 @@ Codex 獨立審查六項（WEB-GPT 12/16 裁定後）：#2／#3／#5 PASS（ID-2
 | R01-08 | 虛擬驗證器恰 1 把 passkey（rpId id.yongyu.test），簽章計數 ≥3 |
 
 證據：截圖與伺服器端請求紀錄上傳為 CI artifact `ia-r01-evidence-pg18／pg16`。
+
+## 15. F 段 Android 自願隔離實機（裁定 7773703488：條件 GO；受阻記錄、不阻塞 I-Z）
+
+**狀態：BLOCKED（已記錄）**，2026-12-17 檢查。
+
+| 條件（GPT 授權表） | 現況 |
+|---|---|
+| 合成員工 | 可（同 IA-R01 離線開帳） |
+| 受控隔離網路 | 可（區網，本機服務只綁區網位址、不對外） |
+| **瀏覽器可信 HTTPS** | **不可得**：手機 Chrome 只信任系統 CA；本機自簽憑證要讓手機信任，只有 ①在手機安裝使用者 CA（＝放寬手機安全設定，禁止）②真實網域＋公開憑證（需新網域／DNS，屬新服務費用／改 DNS，HOLD）③USB 偵錯＋`adb reverse` 走 `localhost`（需開開發者選項，裁定明示一般瀏覽器測試不需 USB 偵錯，且不得要求放寬設定） |
+| H02／後台不同 hostname | 依上列，無可信 HTTPS 即無法在手機上成立 |
+| Passkey 註冊與登入實機驗證 | 需董事長本人在手機上做生物辨識；本次檢查時 adb 無裝置、無人在場 |
+
+**已具備的替代證據**：IA-R01（§14）以真 Chromium＋CDP 虛擬驗證器在兩個可信 HTTPS hostname 完成 cookie 隔離、CSRF、可信確認頁、iframe 防護全項；R01-01 已覆蓋行動版同一份確認頁與 WebAuthn JS。
+
+**解除受阻需 PO／GPT 擇一裁定**（I-Z 送審時列為待決）：
+1. 核准一個測試專用網域＋公開憑證（只指向區網位址或短期通道，不碰正式 DNS）；
+2. 核准該台團隊自願手機開啟 USB 偵錯，以 `adb reverse` 走 `https`→`localhost` 安全情境（測後關閉）；
+3. 接受 §14 自動化證據，實機驗收延到正式部署前的預備環境。
+**可立即執行的程序**（任一方案核准後）：同 `ia-r01-browser.ts` 的開帳 → 手機 Chrome 開 H02 確認頁 → 董事長以指紋／螢幕鎖建立 passkey → 登入 → 後台連結 → 確認 → 授權單；我以 Chrome 遠端偵錯（chrome://inspect）收 cookie 與畫面證據。
