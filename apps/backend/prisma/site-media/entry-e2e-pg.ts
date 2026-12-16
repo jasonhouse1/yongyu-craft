@@ -3,7 +3,9 @@
 //   ICI_DATABASE_URL=postgresql://icci_admin:…@localhost:5432/yy_icci npx tsx prisma/site-media/entry-e2e-pg.ts
 // 真實成分：H02 StaffServiceTokenService 以 Ed25519 私鑰簽出 JWS（簽發走 yy_identity_svc 登入、消耗授權單）；
 // 核定章以另一把 Ed25519 簽；素材是私有庫目錄裡的真檔案；發布行程與撤下行程是兩個獨立 OS 行程，各用自己的 NOINHERIT 登入；
-// 權杖公鑰由 keyread 登入（yy_identity_keyread 成員）讀。不含：HTTP、WebAuthn 瀏覽器、Prisma（I-D 後續）。
+// 權杖公鑰由 keyread 登入（yy_identity_keyread 成員）讀。
+// D 段（裁定 7773703488）：所有授權單都由真 HTTP（H02 正式 router）＋真 WebAuthn 斷言（SoftAuthenticator，ES256）儀式產生，
+// 不再由擁有者插入 session／grant；公開讀取以 Prisma（PrismaSiteMediaStore，yy_app 登入）驗證入口寫入結果。
 import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,7 +13,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import express from "express";
+import type { AddressInfo } from "node:net";
 import { PgIdentityServiceTokenStore, rawPublicKey, StaffServiceTokenService } from "../../src/modules/staff-identity/service-token";
+import { PgIdentityPasskeyStore } from "../../src/modules/staff-identity/pg-store";
+import { StaffPasskeyService, newEnrollmentToken } from "../../src/modules/staff-identity/passkey.service";
+import { PgIdentitySessionStore, StaffSessionService } from "../../src/modules/staff-identity/session.service";
+import { PgIdentityAccessStore, StaffAccessService } from "../../src/modules/staff-identity/access.service";
+import { PgIdentityStepUpStore, StaffStepUpService } from "../../src/modules/staff-identity/step-up.service";
+import { createStaffIdentityRouter } from "../../src/modules/staff-identity/staff-identity.router";
+import { SoftAuthenticator } from "../../src/modules/staff-identity/testing/soft-authenticator";
 import { approvalMessage } from "../../src/modules/site-media/hero-approval";
 import { heroContentHash } from "../../src/modules/site-media/hero-slot.contract";
 
@@ -78,25 +89,77 @@ const idOwner = await connect(at(null));
 await idOwner.query(`SET TimeZone = 'UTC'; SET ROLE yy_identity_owner`);
 const heroOwner = await connect(at(null));
 await heroOwner.query(`SET TimeZone = 'UTC'; SET ROLE yy_owner`);
-const svc = await connect(urlAs("yy_identity_svc"));
 const app = await connect(urlAs("yy_app"));
 const A = "stf_AAAAAAAAAAAAAAAA", V = "stf_VVVVVVVVVVVVVVVV", P = "stf_PPPPPPPPPPPPPPPP", D = "stf_DDDDDDDDDDDDDDDD";
-const rawTok = () => randomBytes(32).toString("base64url");
 const h = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
-const sessP = { s: rawTok(), c: rawTok() }, sessD = { s: rawTok(), c: rawTok() };
+
+// ── D：真 HTTP＋真 WebAuthn（H02 正式 router，服務只用 yy_identity_svc 登入）──────────────
+// 擁有者連線只做「離線開帳」：建員工、核定角色、發一次性註冊碼、登錄簽發公鑰（與 H02-G 相同的 bootstrap:offline）。
+// passkey 註冊、登入、確認頁、step-up 儀式、授權單、服務權杖全部走 HTTP；不再由擁有者插入 session／grant。
+const ORIGIN = "https://admin.yongyu.test";
+const CFG = { rpId: "admin.yongyu.test", rpName: "永裕工藝後台（E2E）", origins: [ORIGIN] };
+const svcPool = new pg.Pool({ connectionString: urlAs("yy_identity_svc"), max: 6 });
+const h02Key = generateKeyPairSync("ed25519");
+const KID = "h02-e2e-key1";
+const idDeps = {
+  passkeys: new StaffPasskeyService(CFG, new PgIdentityPasskeyStore(svcPool)),
+  sessions: new StaffSessionService(new PgIdentitySessionStore(svcPool)),
+  access: new StaffAccessService(new PgIdentityAccessStore(svcPool)),
+  stepUp: new StaffStepUpService(CFG, new PgIdentityStepUpStore(svcPool)),
+  origins: CFG.origins,
+  limits: { windowMs: 60_000, max: 100_000, authMax: 100_000 },
+  tokens: new StaffServiceTokenService(new PgIdentityServiceTokenStore(svcPool), { kid: KID, privateKey: h02Key.privateKey }),
+};
+const web = express();
+web.use("/staff-auth", createStaffIdentityRouter(idDeps));
+const server = web.listen(0, "127.0.0.1");
+await new Promise((x) => server.once("listening", x));
+const ROOT = `http://127.0.0.1:${(server.address() as AddressInfo).port}/staff-auth`;
+class Browser {
+  cookies = new Map<string, string>();
+  csrf = "";
+  async req(method: string, path: string, body?: unknown) {
+    const headers: Record<string, string> = { "content-type": "application/json", "sec-fetch-site": "same-origin", origin: ORIGIN };
+    if (this.csrf) headers["x-yy-staff-csrf"] = this.csrf;
+    if (this.cookies.size) headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+    const res = await fetch(ROOT + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    for (const sc of res.headers.getSetCookie()) {
+      const [kv, ...attrs] = sc.split(";");
+      const name = kv.slice(0, kv.indexOf("=")), val = kv.slice(kv.indexOf("=") + 1);
+      if (!val || attrs.some((a) => /^\s*max-age=0\b/i.test(a) || /^\s*expires=Thu, 01 Jan 1970/i.test(a))) this.cookies.delete(name);
+      else this.cookies.set(name, val);
+    }
+    return res;
+  }
+}
+const au: Record<string, SoftAuthenticator> = {};
+const httpLog: { ok: boolean; step: string }[] = [];
+let nEnr = 0;
 await idOwner.query(`INSERT INTO identity.staff(id,display_name,created_by) VALUES ($1,'E2E A','bootstrap:offline'),($2,'E2E V','bootstrap:offline'),($3,'E2E P','bootstrap:offline'),($4,'E2E D','bootstrap:offline')`, [A, V, P, D]);
-await idOwner.query(`INSERT INTO identity.staff_credential(id,staff_id,credential_id,public_key,algorithm) VALUES ('crd_PPPPPPPPPPPPPPPP',$1,'e2eCredPPPPPPPPPPPPP',decode(repeat('01',64),'hex'),-8),('crd_DDDDDDDDDDDDDDDD',$2,'e2eCredDDDDDDDDDDDDD',decode(repeat('02',64),'hex'),-8)`, [P, D]);
+for (const id of [P, D]) {
+  au[id] = new SoftAuthenticator(-7, ORIGIN);
+  const t = newEnrollmentToken();
+  await idOwner.query(`INSERT INTO identity.staff_enrollment(id,staff_id,token_hash,issued_by,expires_at) VALUES ($1,$2,$3,'bootstrap:offline',(now() AT TIME ZONE 'UTC') + interval '1 hour')`,
+    [`enr_e2${String(++nEnr).padStart(14, "0")}`, id, t.tokenHash]);
+  const b = new Browser();
+  const begin = await b.req("POST", "/register/begin", { enrollmentToken: t.token });
+  const fin = await b.req("POST", "/register/finish", { enrollmentToken: t.token, response: au[id].register(await begin.json()) });
+  httpLog.push({ ok: begin.status === 200 && fin.status === 204, step: `register ${id}` });
+}
 for (const [id, s, r, by, ap] of [["grt_e2AAAAAAAAAAAAAA", A, "identity_admin", "bootstrap:offline", null], ["grt_e2VVVVVVVVVVVVVV", V, "identity_approver", "bootstrap:offline", null],
   ["grt_e2PPPPPPPPPPPPPP", P, "content_publisher", `user:${A}`, `user:${V}`], ["grt_e2DDDDDDDDDDDDDD", D, "content_takedown", `user:${A}`, `user:${V}`]]) {
   await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ($1,$2,$3,$4,$5)`, [id, s, r, by, ap]);
 }
-await idOwner.query(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES
-  ($1,$2,'crd_PPPPPPPPPPPPPPPP',(now() AT TIME ZONE 'UTC') + interval '1 hour',$3),($4,$5,'crd_DDDDDDDDDDDDDDDD',(now() AT TIME ZONE 'UTC') + interval '1 hour',$6)`,
-  [h(sessP.s), P, h(sessP.c), h(sessD.s), D, h(sessD.c)]);
-const h02Key = generateKeyPairSync("ed25519");
-const KID = "h02-e2e-key1";
+async function login(id: string) {
+  const b = new Browser();
+  const opts = await (await b.req("POST", "/login/begin")).json();
+  const r = await b.req("POST", "/login/finish", au[id].login(opts));
+  httpLog.push({ ok: r.status === 200, step: `login ${id}` });
+  if (r.status === 200) b.csrf = (await r.json()).csrfToken;
+  return b;
+}
+const sessP = await login(P), sessD = await login(D);
 await idOwner.query(`INSERT INTO identity.token_signing_key(kid, public_key, activated_at) VALUES ($1, $2, (now() AT TIME ZONE 'UTC') - interval '1 minute')`, [KID, rawPublicKey(h02Key.privateKey)]);
-const h02 = new StaffServiceTokenService(new PgIdentityServiceTokenStore(svc), { kid: KID, privateKey: h02Key.privateKey });
 const apKey = generateKeyPairSync("ed25519");
 await heroOwner.query(`INSERT INTO "site_media_approval_keys"("keyId","publicKey","activatedAt") VALUES ('key-e2e',$1,(now() AT TIME ZONE 'UTC') - interval '1 hour')`,
   [apKey.publicKey.export({ format: "der", type: "spki" }).toString("base64")]);
@@ -104,27 +167,23 @@ await app.query(`SELECT site_media_ensure_slot('home.hero')`);
 const mediaDir = mkdtempSync(join(tmpdir(), "yy-e2e-media-"));
 mkdirSync(mediaDir, { recursive: true });
 
-let nIntent = 0, nVer = 0, nApr = 0;
-async function grant(action: string, target: string, params: Record<string, string>, sessHash: string) {
-  const id = `int_e2${String(++nIntent).padStart(14, "0")}`;
-  await idOwner.query(
-    `WITH t AS (SELECT clock_timestamp() AT TIME ZONE 'UTC' AS at)
-     INSERT INTO identity.op_intent(id, session_hash, actor, env, action, target, params, digest, created_at, expires_at, confirmed_at)
-     SELECT $1, s.id_hash, s.staff_id, identity.deployment_env(), $3, $4, jsonb_strip_nulls($5::jsonb),
-            identity.op_digest_v1($1, identity.deployment_env(), s.id_hash, s.staff_id, $3, $4, $5::jsonb, NULL, 1), t.at, t.at + interval '5 minutes', t.at
-       FROM identity.staff_session s, t WHERE s.id_hash = $2`, [id, sessHash, action, target, JSON.stringify(params)]);
-  const r = await idOwner.query(
-    `INSERT INTO identity.step_up_grant(session_hash, op_digest, created_at, expires_at, intent_id, credential_id, challenge_hash)
-     SELECT s.id_hash, i.digest, i.created_at, i.expires_at, i.id, s.credential_id, encode(sha256(convert_to(i.id, 'UTF8')), 'hex')
-       FROM identity.op_intent i JOIN identity.staff_session s ON s.id_hash = i.session_hash WHERE i.id = $1 RETURNING id`, [id]);
-  return String(r.rows[0].id);
-}
-/** H02 正式簽發路徑：授權單 → service_token_issue（svc 登入）→ Ed25519 簽 JWS */
-async function issue(op: "publish" | "rollback" | "takedown", params: Record<string, string>, sess = sessP) {
-  const gid = await grant(`content.hero.${op}`, "home.hero", params, h(sess.s));
-  const r = await h02.issue(sess.s, sess.c, gid, op, "home.hero", params);
-  if (!r.ok) throw new Error(`issue refused: ${r.reason}`);
-  return r.token;
+let nVer = 0, nApr = 0;
+/** 完整 HTTP 儀式：提出 → 確認頁（伺服器端呈現的動作／目標／參數）→ passkey 斷言 → 授權單 → 服務權杖 */
+async function issue(op: "publish" | "rollback" | "takedown", params: Record<string, string>, b = sessP) {
+  const action = `content.hero.${op}`;
+  const p = await b.req("POST", "/step-up/intents", { action, target: "home.hero", params });
+  if (p.status !== 201) throw new Error(`propose ${p.status}`);
+  const id = (await p.json()).intentId as string;
+  const view = await (await b.req("GET", `/step-up/intents/${id}`)).json();
+  const viewOk = view.action === action && view.target === "home.hero" && JSON.stringify(view.params) === JSON.stringify(params);
+  const begin = await b.req("POST", `/step-up/intents/${id}/begin`);
+  const actor = b === sessD ? D : P;
+  const fin = await b.req("POST", `/step-up/intents/${id}/finish`, { response: au[actor].login(await begin.json()) });
+  const gid = fin.status === 200 ? (await fin.json()).grantId : "";
+  const t = await b.req("POST", "/service-tokens", { grantId: gid, op, target: "home.hero", params });
+  httpLog.push({ ok: viewOk && begin.status === 200 && fin.status === 200 && t.status === 200, step: `ceremony ${op}` });
+  if (t.status !== 200) throw new Error(`issue refused: ${t.status}`);
+  return (await t.json()).token as string;
 }
 const slot = async () => (await root.query(`SELECT "lockVersion" l, "publishGeneration" g FROM "site_media_slots" WHERE "slotKey"='home.hero'`)).rows[0] as { l: number; g: number };
 async function mkVersion() {
@@ -310,6 +369,32 @@ try {
   const leaks = rawOutputs.filter((x) => /ERROR:|permission denied|violates|postgres(ql)?:\/\/|throwaway|\n\s+at /i.test(x) || /"detail"/.test(x));
   check(leaks.length === 0, `E2E-14 錯誤收斂：${rawOutputs.length} 個行程輸出皆只有原因碼（無 DB 原文／連線字串／密碼／堆疊）`, leaks.slice(0, 2));
 
+  // E2E-16（D）：再走一次完整 HTTP 儀式發布新版本 → 以 Prisma（yy_app）公開讀取與後台讀取看到同一結果
+  process.env.DATABASE_URL = urlAs("yy_app");
+  const { prismaSiteMediaStore } = await import("../../src/modules/site-media/prisma-store");
+  const { prisma } = await import("../../src/shared/db/prisma");
+  const v16 = await mkVersion();
+  s = await slot();
+  const aid16 = `aprE${++nApr}`;
+  const t16 = await issue("publish", { version: v16.id, lock: String(s.l), generation: String(s.g), approval: aid16 });
+  const ap16 = approval("publish", v16.id, v16.contentHash, s.g);
+  const r16 = await runProc("publish", "yy_media_entry_publish", { op: "publish", token: t16, slotKey: "home.hero", versionId: v16.id,
+    approval: ap16, approvalId: aid16 });
+  const pub16 = await prismaSiteMediaStore.readPublished("home.hero");
+  const adm16 = await prismaSiteMediaStore.readSlot("home.hero");
+  await prisma.$disconnect();
+  check(r16.ok === true && pub16?.version.id === v16.id && pub16.version.contentHash === v16.contentHash && pub16.asset.provenance === "verified"
+      && pub16.event?.action === "published" && pub16.event.approval.nonce === ap16.nonce && adm16.published?.id === v16.id && adm16.slot?.lockVersion === r16.outcome?.lockVersion,
+    "E2E-16 D 端對端：HTTP 儀式權杖 → 發布行程 → Prisma 公開讀取（版本／素材／發布事件核定 nonce）與後台讀取一致",
+    { r16, pub: pub16?.version.id, ev: pub16?.event?.action, lock: adm16.slot?.lockVersion });
+
+  // E2E-17（D）：授權單全部來自 HTTP＋WebAuthn——每一張授權單都綁 HTTP 註冊的 passkey 與 HTTP 登入的 session，數量＝儀式數
+  const g17 = (await idOwner.query(`SELECT count(*)::int n, count(*) FILTER (WHERE c.id IS NULL OR c.public_key = decode(repeat('01',64),'hex'))::int bad
+                                       FROM identity.step_up_grant g LEFT JOIN identity.staff_credential c ON c.id = g.credential_id`)).rows[0];
+  const ceremonies = httpLog.filter((x) => x.step.startsWith("ceremony")).length;
+  check(httpLog.every((x) => x.ok) && g17.bad === 0 && g17.n === ceremonies && ceremonies >= 8,
+    `E2E-17 D 授權單來源：${ceremonies} 次 HTTP 儀式（確認頁內容相符、passkey 斷言）＝ ${g17.n} 張授權單，無任何擁有者插入`, { httpLog: httpLog.filter((x) => !x.ok), g17 });
+
   const fin = await counts();
   check(fin.u === fin.x, "E2E-09 全程：消耗列數＝執行紀錄列數（失敗零副作用）", fin);
 } catch (e) {
@@ -320,4 +405,6 @@ for (const [s, n] of results) console.log(`${s} ${n}`);
 const failN = results.filter(([s]) => s === "FAIL").length;
 console.log(`\nI-D 入口程式跨行程驗收：${results.length - failN}/${results.length} 通過`);
 for (const c of clients.reverse()) await c.end().catch(() => undefined);
+server.close();
+await svcPool.end().catch(() => undefined);
 process.exit(failN ? 1 : 0);

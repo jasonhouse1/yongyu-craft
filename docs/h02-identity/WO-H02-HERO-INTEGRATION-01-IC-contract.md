@@ -197,3 +197,11 @@ Codex 獨立審查六項（WEB-GPT 12/16 裁定後）：#2／#3／#5 PASS（ID-2
 - **素材**：回退前以唯讀讀取器重讀私有庫，SHA-256＝fileHash＝assetHash、storageKey、**位元組數＝歷史 byteSize**、provenance verified。
 - **保留驗收**：公開讀取（published 版本對外內容）與素材不可變儲存（r4 append-only／鑰匙守門觸發器、內容定址私有庫）既有驗收不變，列入 I-Z 證據。
 - 驗收：r7 預檢 IC-56（完整內容＋byteSize＋consumedAt）、IC-57（撤下角色不可讀）、**IC-58（鑰匙在簽發後、消耗前退役 → P0403；舊政策會放行）** → 43/43；入口單元 36（H1–H7 各負例、回退 byteSize 不符不進交易）；跨行程 E2E-06（真 PG 走新讀取層回退成功）、E2E-15（回退素材竄改 → 交易前拒絕、權杖未消耗）→ 16/16。
+
+## 13. D 段完整 HTTP／WebAuthn／Prisma 端對端（裁定 7773703488）
+
+- **授權單來源**：`entry-e2e-pg.ts` 不再由擁有者插入 session／op_intent／step_up_grant。擁有者連線只做離線開帳（員工、角色、一次性註冊碼、簽發公鑰），與 H02-G 相同。
+  passkey 註冊 → 登入 → 提出 → **確認頁（GET /step-up/intents/:id，比對動作／目標／參數）** → passkey 斷言 → 授權單 → `POST /service-tokens`，全部走 H02 正式 router（express，服務只用 yy_identity_svc 連線池）＋ SoftAuthenticator（ES256，origin＝https://admin.yongyu.test）。
+- **Prisma**：E2E-16 以 `PrismaSiteMediaStore`（yy_app 登入）讀公開快照與後台槽位，必須與入口行程的寫入結果一致（版本、內容雜湊、素材 provenance、發布事件核定 nonce、lockVersion）。
+- **E2E-17**：每一張 step_up_grant 都綁 HTTP 註冊的 passkey，張數＝HTTP 儀式數（≥8），每次儀式確認頁內容相符 → 證明全程無合成授權單。
+- CI：E2E job 新增 `pnpm db:generate`、**全後端 `pnpm typecheck`**、E2E 檔嚴格 tsc；計數 18/18。I-QA01～14、C 段解碼守門、loopback 安全閥維持在原 job。

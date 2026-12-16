@@ -367,7 +367,20 @@ jobs:
           if grep -q "^FAIL" id.log; then echo "I-D acceptance has failures"; exit 1; fi
           grep -Fx "I-D 同庫驗收：${EXPECT_ID}/${EXPECT_ID} 通過" id.log
 
-      - name: I-D cross-process entry programs (separate publish / takedown OS processes, real H02 JWS, approval signatures, private media)
+      - name: Generate Prisma client (D：E2E 公開讀取走 PrismaSiteMediaStore)
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+        run: cd apps/backend && pnpm db:generate
+
+      - name: D full backend typecheck + strict E2E typecheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          pnpm typecheck
+          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --types node prisma/site-media/entry-e2e-pg.ts
+
+      - name: I-D/D cross-process entry programs (real HTTP + WebAuthn grants, separate publish / takedown OS processes, Prisma public read)
         env:
           ICI_DATABASE_URL: postgresql://icci_admin:icci-throwaway@localhost:5432/yy_icci
         shell: bash
@@ -376,4 +389,4 @@ jobs:
           cd apps/backend
           pnpm exec tsx prisma/site-media/entry-e2e-pg.ts | tee e2e.log
           if grep -q "^FAIL" e2e.log; then echo "entry e2e has failures"; exit 1; fi
-          grep -Fx "I-D 入口程式跨行程驗收：16/16 通過" e2e.log
+          grep -Fx "I-D 入口程式跨行程驗收：18/18 通過" e2e.log
