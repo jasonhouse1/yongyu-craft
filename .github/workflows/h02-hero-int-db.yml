@@ -194,6 +194,17 @@ jobs:
           if grep -q "^FAIL" iar01.log; then echo "IA-R01 has failures"; exit 1; fi
           grep -Fx "IA-R01- 驗收：9/9 通過" iar01.log
 
+      # I-Z-R1（裁定 7778246155）：R1 限定診斷——隔離、合成資料、新檔；只觀察不修補，不改凍結檔
+      - name: I-Z-R1 R1 diagnosis (webauthn_challenge_check intermittent; isolated, observational)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/backend/prisma/staff-identity/r1-challenge-diag.mjs | tee r1diag.log
+          if grep -q "^FAIL" r1diag.log; then echo "R1 diagnosis has failures"; exit 1; fi
+          grep -Fx "R1-診斷 驗收：5/5 通過" r1diag.log
+
       - name: E upload IA-R01 browser evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -202,6 +213,7 @@ jobs:
           path: |
             artifacts/ia-r01
             iar01.log
+            r1diag.log
           if-no-files-found: warn
 
   r4-real-postgres:
