@@ -96,6 +96,9 @@ BEGIN
     WHEN EXISTS (SELECT 1 FROM identity.staff_credential c WHERE c.id IN (ss.credential_id, g.credential_id)
                   AND (c.revoked_at IS NOT NULL OR c.staff_id <> st.staff_id)) THEN 'credential_revoked'
     WHEN g.id IS NULL OR g.consumed_at IS NULL OR g.session_hash <> st.session_hash THEN 'grant_invalid'
+    -- IC-R01: authAt must be exactly the confirming grant's creation second (what service_token_issue signed),
+    -- not merely "≤ iat and ≤ 600 s old" — a token cannot carry a fresher step-up time than the real confirmation.
+    WHEN v_auth <> floor(extract(epoch FROM g.created_at))::bigint THEN 'auth_at_mismatch'
     WHEN identity.grant_gen_stale(g.id, st.staff_id) THEN 'security_epoch_moved'          -- h02-k IA-R03 (monotonic counter)
     WHEN identity.staff_security_epoch(st.staff_id) > g.created_at THEN 'security_epoch_moved'
     WHEN NOT identity.staff_has_permission(st.staff_id, identity.op_permission('content.hero.' || st.op)) THEN 'permission_denied'
@@ -113,7 +116,18 @@ BEGIN
 END;
 $$;
 
+-- identity.entry_token_expiry_v1 — IC-R02: the trusted expiry source for the Hero status query (r7
+-- site_media_entry_status). Returns the issuance record's expires_at ONLY when the jti was issued for the given
+-- audience; any other jti (unknown, or issued for the other entry role) returns no row, so one entry role cannot
+-- probe the other role's tokens. Returns no identity data (no staff, session, target or request digest).
+CREATE FUNCTION identity.entry_token_expiry_v1(p_jti text, p_aud text) RETURNS timestamptz
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT t.expires_at AT TIME ZONE 'UTC' FROM identity.service_token t WHERE t.jti = p_jti AND t.aud = p_aud
+$$;
+
 -- ═══════════════════════════ Privileges: direct grant to the Hero function owner only (S5) ═══════════════════
+REVOKE ALL ON FUNCTION identity.entry_token_expiry_v1(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.entry_token_expiry_v1(text, text) TO yy_media_publisher;
 -- yy_media_publisher owns the r7 SECURITY DEFINER entry functions; it gets EXECUTE directly (no role membership,
 -- so NOINHERIT entry roles are irrelevant) plus USAGE on the schema. Nothing else in identity becomes visible.
 REVOKE ALL ON FUNCTION identity.entry_token_check_v1(text, text, jsonb, text, text, text, jsonb) FROM PUBLIC;
@@ -124,10 +138,23 @@ GRANT EXECUTE ON FUNCTION identity.entry_token_check_v1(text, text, jsonb, text,
 DO $$
 DECLARE
   f constant regprocedure := 'identity.entry_token_check_v1(text,text,jsonb,text,text,text,jsonb)'::regprocedure;
+  fx constant regprocedure := 'identity.entry_token_expiry_v1(text,text)'::regprocedure;
   p record;
   r text;
   t text;
 BEGIN
+  SELECT pr.prosecdef, pg_get_userbyid(pr.proowner) AS owner, pr.proconfig INTO p FROM pg_proc pr WHERE pr.oid = fx;
+  IF NOT p.prosecdef OR p.owner <> 'yy_identity_owner' OR NOT ('search_path=pg_catalog, pg_temp' = ANY (p.proconfig))
+     OR NOT has_function_privilege('yy_media_publisher', fx, 'EXECUTE')
+     OR EXISTS (SELECT 1 FROM pg_proc pr, aclexplode(coalesce(pr.proacl, acldefault('f', pr.proowner))) x
+                 WHERE pr.oid = fx AND x.grantee = 0) THEN
+    RAISE EXCEPTION 'h02-j self-check: entry_token_expiry_v1 must be SECURITY DEFINER, fixed search_path, yy_media_publisher only';
+  END IF;
+  FOREACH r IN ARRAY ARRAY['yy_app', 'yy_identity_svc', 'yy_media_entry_publish', 'yy_media_entry_takedown'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) AND has_function_privilege(r, fx, 'EXECUTE') THEN
+      RAISE EXCEPTION 'h02-j self-check: % must not execute entry_token_expiry_v1', r;
+    END IF;
+  END LOOP;
   SELECT pr.prosecdef, pg_get_userbyid(pr.proowner) AS owner, pr.proconfig INTO p FROM pg_proc pr WHERE pr.oid = f;
   IF NOT p.prosecdef OR p.owner <> 'yy_identity_owner' OR NOT ('search_path=pg_catalog, pg_temp' = ANY (p.proconfig)) THEN
     RAISE EXCEPTION 'h02-j self-check: entry_token_check_v1 must be SECURITY DEFINER, owned by yy_identity_owner, fixed search_path';

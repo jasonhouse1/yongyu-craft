@@ -12,13 +12,19 @@
 | `identity.entry_token_check_v1(...)` | 新檔 `apps/backend/prisma/staff-identity/h02-j.sql` | `yy_identity_owner` | H02 側唯一跨 schema 介面：加鎖、核對完整簽發紀錄與身分狀態，回傳最小欄位。 |
 | `site_media_entry_v7_publish／_rollback／_takedown` | 新檔 `apps/backend/prisma/site-media/r7-h02.sql` | `yy_media_publisher` | 新入口：同一交易「核對權杖→消耗 jti→業務→唯一稽核」。 |
 | `site_media_entry_executions` | 同上 | — | jti ↔ 業務稽核一對一（jti PK、auditId UNIQUE）。 |
-| `site_media_entry_status(jti, exp DEFAULT NULL)` | 同上 | `yy_media_publisher` | 回應遺失時查詢狀態，不重送另一次發布。 |
+| `identity.entry_token_expiry_v1(jti, aud)` | `h02-j.sql` | `yy_identity_owner` | IC-R02：狀態查詢的可信到期來源（只回該受眾的簽發 expires_at；其他 jti 無列）。 |
+| `site_media_entry_status(jti)` | `r7-h02.sql` | `yy_media_publisher` | 回應遺失時查詢狀態（§4），不重送另一次發布。舊 `(jti, exp)` 簽名已移除（IC-R02）。 |
 
-安裝順序：H02 鏈 b→…→i，Hero 鏈 r4→r5→r6，再 **j**（要授權給 Hero 的 `yy_media_publisher`，角色須已存在），最後 **r7**（依賴 j）。j／r7 一旦核定即加入凍結雜湊。
+安裝順序（IC-R04 修訂）：H02 鏈 **b→c→d→e→f→g→i→k**（h02-k 候選：單調安全世代、最後持有者保護、鎖後重驗；以 `yy_identity_owner` 安裝），Hero 鏈 r4→r5→r6，再 **j**（要授權給 Hero 的 `yy_media_publisher`，角色須已存在；依賴 k 的 `grant_gen_stale`），最後 **r7**（依賴 j）。
+凍結：WEB-GPT 12/16 裁定——j／k／r7 先**登錄候選 SHA-256 與 HEAD**，正式凍結待 I-Z 主審一次進行。
 
 ## 1. 全域鎖序（跨 schema，所有寫入者共同遵守）
 
-一律 **READ COMMITTED**（非此即拒，P0403），入口 `SET LOCAL lock_timeout = '3s'`、`statement_timeout = '5s'`（有界等待；逾時 55P03／57014 → 整筆回滾，權杖未消耗）。
+一律 **READ COMMITTED**（非此即拒，P0403），入口 `SET LOCAL lock_timeout = '3s'`、`statement_timeout` 必須 1ms..5s（否則 P0403；有界等待；逾時 55P03／57014 → 整筆回滾，權杖未消耗）。
+
+**每筆入口交易只處理一次業務操作**（Codex #4／WEB-GPT 裁定）：同交易第二次呼叫任何 v7 入口 → P0403 `one entry operation per transaction`（以交易級 advisory 共享鎖 `(7343,1)` 標記，呼叫端無法提前釋放）。交易保持短小：入口程式不得在交易中等待使用者操作或外部網路請求；先在交易外完成驗章、讀核定、讀素材。
+**L0**：`v7_begin` 一開始取 `(7342, hashtext(jti))` 交易級排他 advisory 鎖作為「處理中」標記（只有同 jti 重放會等它）；狀態查詢以非阻塞探測回報 `in_progress`。
+**有界重試**（入口程式）：55P03／57014／40001／40P01 → 先查 `site_media_entry_status(jti)`；`not_consumed` 才可用**同一權杖**再試，最多 2 次、間隔 200ms～1s 隨機退避；`in_progress` 等待後再查；`executed` 取結果回應；`expired`／`unknown` 停止並回報（重新走 H02 確認）。
 
 | 順序 | 物件 | 入口（讀方）取的鎖 | 對立寫入者取的鎖 | 理由 |
 |---|---|---|---|---|
@@ -60,7 +66,7 @@
 | `req` | `service_token.req` | DB 以**實際業務參數**重算 `identity.service_request_digest_v1(op, target, params)`（§3），與紀錄、claim 三者相等 | `requestDigest` |
 | `iat` | `service_token.issued_at` | 相等（秒） | — |
 | `exp` | `service_token.expires_at` | 相等；`exp − iat = 60`；**鎖後** `now_real < exp`，無寬限（取代 r6 的 +30 秒） | `expiresAt` |
-| `authAt` | grant／step-up 時間 | ≤ iat；`now_real − authAt ≤ 600` | — |
+| `authAt` | `step_up_grant.created_at`（秒，簽發時寫入） | **= floor(grant.created_at)**（IC-R01，`auth_at_mismatch`）；≤ iat；`now_real − authAt ≤ 600` | — |
 | （權限） | `identity.op_permission('content.hero.'‖op)` | 該員工仍持有對應有效角色（L4） | — |
 | （安全世代） | `identity.staff_security_epoch(staff)` | `epoch ≤ grant.created_at`（簽發後若有停權／撤角色／撤 passkey，一律失效） | — |
 | （員工） | `staff.status` | `active` | — |
@@ -91,7 +97,17 @@
 7. INSERT `site_media_entry_executions(jti, auditId UNIQUE, op, slot, lockVersion, publishGeneration)`。
 8. 任一步失敗 → 整筆回滾（jti 未消耗、無業務變更、無稽核）。
 
-回應遺失：入口程式不得用同一請求重打另一個權杖；改呼叫 `site_media_entry_status(jti, exp)`（只回自己角色消耗的 jti；帶權杖 exp 才能判定 `expired`，不帶時相容回 `not_consumed`——e29f748，Codex 審查 #5）：`executed`（含結果）／`not_consumed`（權杖未過期可原樣重試同一 jti）／`expired`。
+回應遺失：入口程式不得用同一請求重打另一個權杖；改呼叫 `site_media_entry_status(jti)`。到期以 H02 簽發紀錄為準（`identity.entry_token_expiry_v1`，IC-R02），不收呼叫端 exp：
+
+| state | 意義 | 入口程式動作 |
+|---|---|---|
+| `executed` | 本角色已成功執行（附 operation／slotKey／auditId／lockVersion／publishGeneration） | 回傳結果 |
+| `in_progress` | 有交易正持有此 jti 的 L0 標記，結果未定 | 稍後再查，不得重送 |
+| `not_consumed` | 已簽發給本角色受眾、未執行、未到期 | 可用同一權杖有界重試（§1） |
+| `expired` | 已簽發給本角色受眾、未執行、已到期 | 停止；需重新確認 |
+| `unknown` | 查無本角色受眾的簽發紀錄（不存在或屬另一入口角色） | 停止並告警 |
+
+資料隔離：執行結果只回 `consumedBy = session_user` 的列；簽發紀錄只按本角色受眾查；不回任何員工、session、target、req 資料。
 
 ## 5. 權限（最小跨 schema；處理 S5 NOINHERIT）
 
@@ -108,7 +124,7 @@
 ## 7. 未決／需確認
 
 1. `p_audit_id`：r4 `site_media_audit.id` 為 TEXT PK、無格式 CHECK，衍生值 `ent_` ‖ jti 即可唯一（已核對 r4.sql:169–185）。
-2. **takedown `reason` 長度衝突（已核對）**：r4 允許 reason ≤500 字元，但 H02 `op_intent.params` 限 `octet_length ≤ 1000` 位元組（h02-f.sql:93），中文 500 字 ≈1500 位元組會被拒。建議：入口把 takedown 理由上限定為 **250 字元**（中文 ≤750 位元組＋其他參數仍 <1000），讓本人在 H02 確認頁看得到理由原文；不採用只放雜湊（本人無法核對）。需 GPT 確認。
+2. **takedown `reason`（WEB-GPT 12/16 正式核准）**：1..250 個 Unicode 字元（code point：PG `length()`＝TS `[...s].length`，前後端同一算法）、至少一個非空白字元、完整參數 JSON（`{"lock","reason"}`）≤ 1000 UTF-8 bytes（與 h02-f `octet_length(params::text)` 同算法）；過長明確拒絕（P0422）、不截斷；H02 確認頁顯示理由原文；稽核不含秘密或不必要個資；r4 不變。邊界測試：r7-check IC-23（251 字）、IC-25（全空白）、IC-26（250 Emoji 超位元組）、IC-27（249 中文＋換行通過守門）。
 3. `site_media_read_*` 唯讀函式保留給入口程式（驗核定章用），不收回。
 
 ## 8. 實作狀態（本機，未推送）
@@ -117,8 +133,11 @@
 |---|---|---|
 | H02 側核對函式 | `apps/backend/prisma/staff-identity/h02-j.sql` | 候選；安裝時自我檢查（SECURITY DEFINER／擁有者／直接授權 yy_media_publisher／入口角色與 yy_app 無權） |
 | Hero 側 v7 入口 | `apps/backend/prisma/site-media/r7-h02.sql` | 候選；收回舊入口 EXECUTE；安裝時以實際 NOINHERIT 入口角色斷言權限 |
-| 預檢 | `apps/backend/prisma/site-media/r7-check.mjs` | PGlite 單連線 **37/37**（安裝、權限矩陣、早期拒絕、NULL 業務參數、真簽發→發布、重放、req／公鑰／sub 竄改、撤鑰、回退＋歷史證據、撤下分權、停權失效） |
-| CI | `.github/workflows/h02-hero-int-db.yml` | 接入 r7 預檢（精確 37/37）；ubuntu-24.04；Hero install frozen；r4 65／r4-pg 48／vitest 192／r5 74／r6 85 精確計數 |
+| 預檢 | `apps/backend/prisma/site-media/r7-check.mjs` | PGlite 單連線 **40/40**（安裝、權限矩陣、早期拒絕、NULL 業務參數、理由字元／位元組守門、真簽發→發布、重放、req／公鑰／sub 竄改、撤鑰、回退＋歷史證據、撤下分權、停權失效、狀態 unknown 隔離） |
+| 同庫驗收 | `apps/backend/prisma/site-media/id-int-pg-acceptance.mjs` | 真 PG18／16 **24 項**（ID-00..31）：含 Codex #1 鎖後重驗（ID-28）、#4 單交易單操作（ID-29）與並行無死結（ID-30）、IC-R01 authAt（ID-31）、IC-R02 狀態（ID-14 in_progress、ID-25） |
+| CI | `.github/workflows/h02-hero-int-db.yml` | r7 預檢精確 40/40、I-D 精確 24/24；ubuntu-24.04；Hero install frozen；r4 65／r4-pg 48／vitest 192／r5 74／r6 85 精確計數 |
+
+Codex 獨立審查六項（WEB-GPT 12/16 裁定後）：#2／#3／#5 PASS（ID-26／27／24）；#6 狀態查詢已改可信來源（IC-R02）；#1 補真 PG 回歸 ID-28；#4 改為「每筆入口交易只處理一次業務操作」＋有界重試＋ID-29／30 回歸（不再以 PG 自動回滾作結案依據）。
 
 **預檢不是驗收**：PGlite 單連線無法做跨程序鎖競態、真 HTTP、WebAuthn、Prisma、PG18／16 矩陣、TTL 跨越鎖等待；這些屬 I-D。
 安裝陷阱（已處理）：同一連線先裝 H02 鏈會殘留 `search_path = identity, pg_catalog`，之後 Hero 物件會被建到 pg_catalog（權限錯誤）；r7 自行 `SET search_path = public, pg_catalog`，I-D 的同庫安裝器需在換鏈前 `RESET search_path` 或用不同連線。

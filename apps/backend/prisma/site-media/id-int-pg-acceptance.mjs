@@ -125,14 +125,14 @@ const newKey = async (kid) => {
 };
 let KID = "h02-ici-key1";
 let nIntent = 0, nVer = 0;
-async function grant(action, target, params, sess) {
+async function grant(action, target, params, sess, ttl = "5 minutes") {
   const id = `int_id${String(++nIntent).padStart(14, "0")}`;
   await idOwner.query(
     `WITH t AS (SELECT clock_timestamp() AT TIME ZONE 'UTC' AS at)
      INSERT INTO identity.op_intent(id, session_hash, actor, env, action, target, params, digest, created_at, expires_at, confirmed_at)
      SELECT $1, s.id_hash, s.staff_id, identity.deployment_env(), $3, $4, jsonb_strip_nulls($5::jsonb),
-            identity.op_digest_v1($1, identity.deployment_env(), s.id_hash, s.staff_id, $3, $4, $5::jsonb, NULL, 1), t.at, t.at + interval '5 minutes', t.at
-       FROM identity.staff_session s, t WHERE s.id_hash = $2`, [id, sess, action, target, JSON.stringify(params)]);
+            identity.op_digest_v1($1, identity.deployment_env(), s.id_hash, s.staff_id, $3, $4, $5::jsonb, NULL, 1), t.at, t.at + $6::interval, t.at
+       FROM identity.staff_session s, t WHERE s.id_hash = $2`, [id, sess, action, target, JSON.stringify(params), ttl]);
   const r = await idOwner.query(
     `INSERT INTO identity.step_up_grant(session_hash, op_digest, created_at, expires_at, intent_id, credential_id, challenge_hash)
      SELECT s.id_hash, i.digest, i.created_at, i.expires_at, i.id, s.credential_id, encode(sha256(convert_to(i.id, 'UTF8')), 'hex')
@@ -278,15 +278,16 @@ try {
     const before = await used();
     await e.query("BEGIN");
     await e.query(V7PUB(KID), p.args());
+    const stOpen = (await pub.query(`SELECT * FROM site_media_entry_status($1)`, [p.t.jti])).rows[0];
     await e.query("ROLLBACK");
     const st1 = (await pub.query(`SELECT * FROM site_media_entry_status($1)`, [p.t.jti])).rows[0];
     const mid = await used();
     await pub.query(V7PUB(KID), p.args());
     const st2 = (await pub.query(`SELECT * FROM site_media_entry_status($1)`, [p.t.jti])).rows[0];
     const st3 = (await td.query(`SELECT * FROM site_media_entry_status($1)`, [p.t.jti])).rows[0];
-    check(mid.u === before.u && mid.x === before.x && st1.state === "not_consumed" && st2.state === "executed" && st3.state === "not_consumed",
-      "ID-14 入口交易回滾（例如回應前程序崩潰）→ 消耗、業務、稽核全部回滾，查詢為 not_consumed，可原樣重試同一 jti；成功後本角色查得 executed，他角色查不到",
-      JSON.stringify({ before, mid, st1, st2, st3 }));
+    check(mid.u === before.u && mid.x === before.x && stOpen.state === "in_progress" && st1.state === "not_consumed" && st2.state === "executed" && st3.state === "unknown",
+      "ID-14 入口交易未提交時查詢為 in_progress（結果不確定、不得重送）；回滾（例如回應前程序崩潰）→ 消耗、業務、稽核全部回滾，查詢為 not_consumed，可原樣重試同一 jti；成功後本角色查得 executed，他角色只得 unknown",
+      JSON.stringify({ before, mid, stOpen, st1, st2, st3 }));
 
     // ── 6. 等鎖跨過權杖到期：鎖後以實際時間判定，無寬限 ─────────────────────────────
     const q = await prep();
@@ -308,10 +309,13 @@ try {
       `${msg(late)} ${JSON.stringify(st)} ${JSON.stringify(after)}`);
 
     // ── 6b. Codex 審查 #5：回應遺失查詢帶權杖 exp → 未消耗且已過期回 expired ──────────────
-    const stExp = (await pub.query(`SELECT * FROM site_media_entry_status($1, to_timestamp($2))`, [q.t.jti, q.t.exp])).rows[0];
-    const stNoExp = (await pub.query(`SELECT * FROM site_media_entry_status($1)`, [q.t.jti])).rows[0];
-    check(stExp.state === "expired" && stNoExp.state === "not_consumed",
-      "ID-25 契約狀態 expired：未消耗且權杖已過期 → expired；不帶 exp 的舊呼叫仍回 not_consumed（相容）", JSON.stringify({ stExp, stNoExp }));
+    const stExp = (await pub.query(`SELECT * FROM site_media_entry_status($1)`, [q.t.jti])).rows[0];
+    const stOther = (await td.query(`SELECT * FROM site_media_entry_status($1)`, [q.t.jti])).rows[0];
+    const stNone = (await pub.query(`SELECT * FROM site_media_entry_status($1)`, ["f".repeat(32)])).rows[0];
+    const oldSig = await errOf(pub.query(`SELECT * FROM site_media_entry_status($1, now())`, [q.t.jti]));
+    check(stExp.state === "expired" && stOther.state === "unknown" && stNone.state === "unknown" && oldSig?.code === "42883",
+      "ID-25 IC-R02 狀態查詢以 H02 簽發紀錄判定到期（不收呼叫端 exp）：未消耗且已過期 → expired；他角色查同一 jti、或不存在的 jti → unknown；舊 (jti, exp) 簽名已移除",
+      JSON.stringify({ stExp, stOther, stNone, oldSig: msg(oldSig) }));
 
     // ── 6c. Codex 審查 #1：目前已發布版本的列鎖也在期限判斷之前取得 ────────────────────────
     const q2 = await prep();
@@ -359,6 +363,47 @@ try {
     check(/approval key revoked or retired/.test(e4?.message ?? "") && st27.state === "not_consumed",
       "ID-27 核定鑰匙在入口交易開始後才退役（r5 以交易起點 now() 判斷會放行）→ L10 後以實際時間重驗拒絕，jti 未消耗",
       `${msg(e4)} ${JSON.stringify(st27)}`);
+
+    // ── 6f. Codex 審查 #4：每筆入口交易只處理一次業務操作 ───────────────────────────────
+    const q5 = await prep();
+    const one = await pubConn();
+    const u5 = await used();
+    await one.query("BEGIN");
+    const first = await errOf(one.query(V7PUB(KID), q5.args()));
+    const second = await errOf(one.query(V7PUB(KID), q5.args()));
+    await one.query("ROLLBACK");
+    const u5b = await used();
+    const retry = await errOf(pub.query(V7PUB(KID), q5.args()));
+    check(first === null && /one entry operation per transaction/.test(second?.message ?? "") && u5.u === u5b.u && retry === null,
+      "ID-29 同一交易第二次呼叫入口 → 拒絕（one entry operation per transaction，不是等鎖或死結）；整筆回滾零副作用，同一 jti 之後可單獨成功",
+      `${msg(first)} | ${msg(second)} | ${msg(retry)} ${JSON.stringify({ u5, u5b })}`);
+
+    // ── 6g. 並行交易：發布持有槽位鎖時撤下等待，之後以樂觀鎖失敗結束（沒有死結）──────────────
+    const q6 = await prep();
+    const s6 = await slot();
+    const r6 = "並行驗收：撤下";
+    const t6 = await issue("takedown", { lock: String(s6.l), reason: r6 }, SD, CD);
+    const c6 = await pubConn();
+    await c6.query("BEGIN");
+    await c6.query(V7PUB(KID), q6.args());
+    let tdDone = false;
+    const pTd = errOf(td.query(`SELECT * FROM site_media_entry_v7_takedown('${KID}', $1, $2::jsonb, 'home.hero', $3, $4)`,
+      [keys[KID], JSON.stringify(t6), s6.l, r6])).then((x) => { tdDone = true; return x; });
+    await sleep(700);
+    const tdWaited = !tdDone;
+    await c6.query("COMMIT");
+    const eTd = await pTd;
+    const st6 = (await td.query(`SELECT * FROM site_media_entry_status($1)`, [t6.jti])).rows[0];
+    check(tdWaited && eTd !== null && eTd.code !== "40P01" && /P0409|P0422/.test(eTd.code ?? "") && st6.state === "not_consumed",
+      "ID-30 並行入口交易（發布 vs 撤下，同一槽位）：撤下等待發布提交，再以槽位已變結束（非 40P01 死結）；撤下權杖未消耗，可查詢後重新確認",
+      `${tdWaited} ${msg(eTd)} ${JSON.stringify(st6)}`);
+
+    // ── 6h. IC-R01：authAt 必須等於原始確認時間 ─────────────────────────────────────
+    const q7 = await prep();
+    const eAuth = await errOf(pub.query(V7PUB(KID), q7.args({ ...q7.t, authAt: q7.t.authAt - 1 })));
+    check(/auth_at_mismatch/.test(eAuth?.message ?? ""),
+      "ID-31 IC-R01：權杖 authAt 與原始授權確認時間不符（即使仍在 600 秒內）→ auth_at_mismatch 拒絕", msg(eAuth));
+    // q7 的送審版本留給後續（下一次 mkVersion 會改 superseded）
 
     // ── 7. 撤下：角色分權＋actor＝本人 ────────────────────────────────────────────
     const s = await slot();
@@ -420,6 +465,34 @@ try {
     const st = (await idOwner.query(`SELECT status FROM identity.staff WHERE id=$1`, [V2])).rows[0].status;
     check(e3?.code === "23514" && /last active holder/.test(e3.message) && st === "active",
       "ID-22 IA-R02：線上停權最後一位核准者 → 提交時延後檢查拒絕（23514），整筆回滾，對方仍為 active", `${msg(e3)} ${st}`);
+
+    // ── 9b. Codex 審查 #1／IC-R03：staff_role_revoke 等列鎖期間授權單或 session 到期 → 鎖後重驗拒絕 ──────
+    {
+      await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ('grt_id28editorXXXXXX',$1,'content_editor',$2,NULL)`, [P, `user:${A}`]);
+      const holdAndRevoke = async (sess, csrf, gid) => {
+        const h = await connect(ADMIN);
+        await h.query(`SET ROLE yy_identity_owner`);
+        await h.query("BEGIN");
+        await h.query(`SELECT 1 FROM identity.staff_role WHERE id='grt_id28editorXXXXXX' FOR UPDATE`);
+        const c = await connect(urlAs("yy_identity_svc"));
+        const pend = errOf(c.query(`SELECT * FROM identity.staff_role_revoke($1,$2,$3,'content_editor',$4)`, [sess, csrf, P, gid]));
+        await sleep(2200);
+        await h.query("COMMIT");
+        return pend;
+      };
+      // (a) 授權單 1.5 秒後到期（隔離庫短時效合成資料；不改正式期限）
+      const gShort = await grant("identity.role.revoke", P, { role_key: "content_editor" }, SA, "1.5 seconds");
+      const ea = await holdAndRevoke(SA, CA, gShort);
+      // (b) session 1.5 秒後絕對到期
+      const S9 = H("7"), C9 = H("8");
+      await idOwner.query(`INSERT INTO identity.staff_session(id_hash,staff_id,credential_id,absolute_expires_at,csrf_hash) VALUES ($1,$2,'crd_AAAAAAAAAAAAAAAA',(clock_timestamp() AT TIME ZONE 'UTC') + interval '1.8 seconds',$3)`, [S9, A, C9]);
+      const g9 = await grant("identity.role.revoke", P, { role_key: "content_editor" }, S9);
+      const eb = await holdAndRevoke(S9, C9, g9);
+      const still = (await idOwner.query(`SELECT revoked_at IS NULL a FROM identity.staff_role WHERE id='grt_id28editorXXXXXX'`)).rows[0].a;
+      check(ea?.code === "P0401" && /grant expired while waiting/.test(ea.message) && eb?.code === "P0401" && /session expired while waiting/.test(eb.message) && still === true,
+        "ID-28 Codex #1：撤銷角色時被目標角色列鎖擋住、等待期間 (a) 授權單到期 (b) session 絕對到期 → 取得鎖後以實際時間重驗拒絕（P0401），整筆回滾，角色仍有效",
+        `${msg(ea)} | ${msg(eb)} | still=${still}`);
+    }
 
     // ── 10. h02-k（IA-R03）：新增 passkey 開始後、完成前撤掉另一把 passkey → 完成被拒 ─────────
     const addOwn = async (label) => {

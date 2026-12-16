@@ -108,11 +108,18 @@ await expectFail("IC-20 無合法簽發紀錄的 jti → P0403 not_issued", "yy_
 await expectFail("IC-22 環境不符 → P0403", "yy_media_entry_publish", pub, [claims.replace('"env":"ci"', '"env":"prod"')], /environment|P0403/);
 await expectFail("IC-23 takedown 理由超過 250 字 → P0422（H02 params 1000 位元組上限）", "yy_media_entry_takedown",
   `SELECT * FROM site_media_entry_v7_takedown('k', 'x', $1::jsonb, 'home.hero', 0, repeat('理', 251))`, [claims], /250|P0422/);
+await expectFail("IC-25 takedown 理由只有空白／換行 → P0422（至少一個非空白字元）", "yy_media_entry_takedown",
+  `SELECT * FROM site_media_entry_v7_takedown('k', 'x', $1::jsonb, 'home.hero', 0, E' \\n\\t ')`, [claims], /non-space|P0422/);
+await expectFail("IC-26 takedown 理由 250 個 Emoji（字元數合格、JSON 超過 1000 UTF-8 bytes）→ P0422 明確拒絕不截斷", "yy_media_entry_takedown",
+  `SELECT * FROM site_media_entry_v7_takedown('k', 'x', $1::jsonb, 'home.hero', 0, repeat('💍', 250))`, [claims], /1000 UTF-8 bytes/);
+await expectFail("IC-27 takedown 理由 250 個中文（750 bytes）＋換行通過理由守門，進入權杖核對（not_issued），非 P0422", "yy_media_entry_takedown",
+  `SELECT * FROM site_media_entry_v7_takedown('k', 'x', $1::jsonb, 'home.hero', 0, repeat('理', 249) || E'\\n')`,
+  [claims.replace('"aud":"media-publish-service"', '"aud":"media-takedown-service"').replace('"op":"publish"', '"op":"takedown"')], /not_issued/);
 await expectFail("IC-24 業務參數 NULL（lock）→ P0422：不得因 jsonb_strip_nulls 從 req 消失而繞過樂觀鎖（Codex 審查疑點 1）", "yy_media_entry_publish",
   `SELECT * FROM site_media_entry_v7_publish('k', 'x', $1::jsonb, 'home.hero', 'v1', NULL, 0, '{}'::jsonb, 'apr1')`, [claims], /must all be present/);
 {
   const r = await as("yy_media_entry_publish", `SELECT * FROM site_media_entry_status($1)`, ["0123456789abcdef0123456789abcdef"]);
-  if (r.rows.length === 1 && r.rows[0].state === "not_consumed") ok("IC-30 回應遺失查詢：失敗交易未消耗 jti（not_consumed）");
+  if (r.rows.length === 1 && r.rows[0].state === "unknown") ok("IC-30 回應遺失查詢：無簽發紀錄的 jti → unknown（到期改以 H02 簽發紀錄為準，IC-R02）");
   else bad("IC-30 回應遺失查詢", JSON.stringify(r.rows));
   await db.exec("RESET ROLE; RESET SESSION AUTHORIZATION;");
   await db.exec("RESET ROLE; SET SESSION AUTHORIZATION postgres;"); // PGlite：RESET SESSION AUTHORIZATION 在此未回到 postgres（工具怪癖），改明確切回
@@ -231,7 +238,7 @@ if (flowOk) {
     {
       const st = (await as("yy_media_entry_publish", `SELECT * FROM site_media_entry_status($1)`, [t1.jti])).rows[0];
       const other = (await as("yy_media_entry_takedown", `SELECT * FROM site_media_entry_status($1)`, [t1.jti])).rows[0];
-      if (st.state === "executed" && st.auditId === `ent_${t1.jti}` && other.state === "not_consumed") ok("IC-47 回應遺失查詢：本角色看到 executed＋結果；其他角色看不到");
+      if (st.state === "executed" && st.auditId === `ent_${t1.jti}` && other.state === "unknown") ok("IC-47 回應遺失查詢：本角色看到 executed＋結果；其他角色只得 unknown（看不到簽發與執行）");
       else bad("IC-47 狀態查詢", JSON.stringify({ st, other }));
     }
     try {
