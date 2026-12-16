@@ -143,3 +143,14 @@ Codex 獨立審查六項（WEB-GPT 12/16 裁定後）：#2／#3／#5 PASS（ID-2
 安裝陷阱（已處理）：同一連線先裝 H02 鏈會殘留 `search_path = identity, pg_catalog`，之後 Hero 物件會被建到 pg_catalog（權限錯誤）；r7 自行 `SET search_path = public, pg_catalog`，I-D 的同庫安裝器需在換鏈前 `RESET search_path` 或用不同連線。
 審查修正（a6e85bc）：①v7 業務參數一律必填（NULL 會被 jsonb_strip_nulls 從 req 拿掉、且 r4 的 lockVersion <> NULL 不攔）；②h02-j 回傳 valid_until＝least(權杖 exp, session 絕對期限, 閒置期限, authAt+600)，Hero 鎖後以實際時間重判。
 尚未做的 CI 補強：同一拋棄式 DB 裝兩鏈的 PG18／16 矩陣；全後端 typecheck；j／r7 核定後的雜湊釘選。
+
+## 9. 候選 SQL 雜湊登錄（WEB-GPT 12/16 裁定 A：登錄、暫不凍結）
+
+基準 HEAD `8e79491b587192dda418ae44c383d9b468b9e3d7`（CI run 49813408574 六 job 全綠：r7 預檢 40/40、同庫 I-D 24/24 PG18／16）。
+雜湊以 `git show <HEAD>:<path> | sha256sum`（LF 原文）計算。正式凍結於 I-Z 主審一次進行；之後若再修改，重新登錄並註明原因。
+
+| 檔案 | SHA-256 | 狀態 |
+|---|---|---|
+| `apps/backend/prisma/staff-identity/h02-j.sql` | `77505540e7a9c1b8893f8e357d1a4ca31096becad03ed6d0478b3e073a87adf0` | 候選 |
+| `apps/backend/prisma/staff-identity/h02-k.sql` | `51add243d34fcb7ac47db31f0468ee058858711ae9345ac9530aa23fd80f5da0` | 候選 |
+| `apps/backend/prisma/site-media/r7-h02.sql` | `db6d2e307d6b91ed200749da56b9abd86e6bfa4dd749369dbd70753e4279f0f7` | 候選 |
