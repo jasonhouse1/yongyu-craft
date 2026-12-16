@@ -21,7 +21,7 @@ jobs:
   identity-real-postgres:
     name: identity on PostgreSQL ${{ matrix.pg }}${{ matrix.acceptance && ' (acceptance)' || ' (compat)' }}
     runs-on: ubuntu-24.04   # GPT 7736078982：統一固定 runner 映像
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -173,6 +173,36 @@ jobs:
           cd ../..
           if grep -q "^FAIL" h02i.log; then echo "H02-I acceptance has failures"; exit 1; fi
           grep -Fx "H02-I 驗收：${EXPECT_I}/${EXPECT_I} 通過" h02i.log
+
+      # E 段（裁定 7773703488）：IA-R01 雙 hostname 真瀏覽器（Chromium＋CDP 虛擬驗證器、兩個 HTTPS host、自簽憑證以 SPKI 釘選信任）
+      - name: E install frontend workspace (playwright only) + Chromium
+        run: |
+          pnpm install --frozen-lockfile --filter frontend
+          pnpm --filter frontend exec playwright install --with-deps chromium
+
+      - name: E IA-R01 dual-hostname real browser (cookie isolation, CSRF, trusted confirm page, iframe protection)
+        env:
+          H02_DATABASE_URL: postgresql://h02ci_admin:h02ci-throwaway@localhost:5432/yy_h02ci
+          IA_R01_EVIDENCE_DIR: ${{ github.workspace }}/artifacts/ia-r01
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/backend
+          npx tsc --noEmit --module esnext --moduleResolution bundler --target es2022 --strict --skipLibCheck --allowJs --types node --lib es2022,dom prisma/staff-identity/ia-r01-browser.ts
+          node --import tsx prisma/staff-identity/ia-r01-browser.ts | tee ../../iar01.log
+          cd ../..
+          if grep -q "^FAIL" iar01.log; then echo "IA-R01 has failures"; exit 1; fi
+          grep -Fx "IA-R01- 驗收：9/9 通過" iar01.log
+
+      - name: E upload IA-R01 browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ia-r01-evidence-pg${{ matrix.pg }}
+          path: |
+            artifacts/ia-r01
+            iar01.log
+          if-no-files-found: warn
 
   r4-real-postgres:
     name: r4 on PostgreSQL ${{ matrix.pg }}${{ matrix.acceptance && ' (acceptance)' || ' (compat)' }}

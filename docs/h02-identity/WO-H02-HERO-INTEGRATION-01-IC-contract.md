@@ -205,3 +205,21 @@ Codex 獨立審查六項（WEB-GPT 12/16 裁定後）：#2／#3／#5 PASS（ID-2
 - **Prisma**：E2E-16 以 `PrismaSiteMediaStore`（yy_app 登入）讀公開快照與後台槽位，必須與入口行程的寫入結果一致（版本、內容雜湊、素材 provenance、發布事件核定 nonce、lockVersion）。
 - **E2E-17**：每一張 step_up_grant 都綁 HTTP 註冊的 passkey，張數＝HTTP 儀式數（≥8），每次儀式確認頁內容相符 → 證明全程無合成授權單。
 - CI：E2E job 新增 `pnpm db:generate`、**全後端 `pnpm typecheck`**、E2E 檔嚴格 tsc；計數 18/18。I-QA01～14、C 段解碼守門、loopback 安全閥維持在原 job。
+
+## 14. E 段 IA-R01 雙 hostname 真瀏覽器（裁定 7773703488）
+
+`prisma/staff-identity/ia-r01-browser.ts`（identity job，PG18／PG16）：Chromium（Playwright，取自前端工作區，不為後端加依賴）＋CDP 虛擬驗證器（ctap2／internal／UV／resident）。
+兩個 HTTPS host（同 site）：`id.yongyu.test`（H02 正式 router）與 `admin.yongyu.test`（業務後台替身）；本程序以 openssl 產生一日自簽憑證，Chromium 只以 `--ignore-certificate-errors-spki-list` 信任這把公鑰（安全情境完整，不是全域忽略憑證錯誤）；DNS 以 `--host-resolver-rules` 映射，不改系統。
+
+| 項目 | 驗收 |
+|---|---|
+| R01-01 | 瀏覽器 WebAuthn 註冊＋登入；session `__Host-`、host-only id.yongyu.test、HttpOnly、Secure、SameSite=Strict、Path=/；腳本讀不到 session，CSRF cookie 只 H02 同源可讀 |
+| R01-02 | 後台 host 的 cookie 罐與 document.cookie 都沒有 H02 cookie |
+| R01-03 | 後台 iframe 嵌入 H02 確認頁 → 瀏覽器阻擋 |
+| R01-04 | 後台頁跨 host 帶 cookie POST（同 site，SameSite 擋不住）→ H02 依 Origin 403，確認單數不變 |
+| R01-05 | H02 同源缺／錯 CSRF → 403 |
+| R01-06 | 後台只能連結 → H02 確認頁（CSP frame-ancestors 'none'、XFO DENY、COOP）→ 建立確認單 → 顯示資料庫回讀內容 → passkey 確認 → 授權單綁此員工 passkey，只交回 H02 同源路徑 |
+| R01-07 | 惡意 return（//其他 host）→ 授權單不外送 |
+| R01-08 | 虛擬驗證器恰 1 把 passkey（rpId id.yongyu.test），簽章計數 ≥3 |
+
+證據：截圖與伺服器端請求紀錄上傳為 CI artifact `ia-r01-evidence-pg18／pg16`。
