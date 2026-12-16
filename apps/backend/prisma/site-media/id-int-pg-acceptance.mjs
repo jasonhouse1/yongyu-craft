@@ -319,12 +319,12 @@ try {
   }
   // ── 8. h02-k（IA-R03）：單調安全世代——時間戳看不出、計數器擋得住 ───────────────────────
   if (SESS_) {
-    await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ('grt_idPeditorXXXXXX',$1,'content_editor',$2,NULL)`, [P, `user:${A}`]);
+    await idOwner.query(`INSERT INTO identity.staff_role(id,staff_id,role_key,granted_by,approved_by) VALUES ('grt_idPeditorXXXXXXX',$1,'content_editor',$2,NULL)`, [P, `user:${A}`]);
     const s = await slot();
     const v = await mkVersion();
     const gid = await grant("content.hero.publish", "home.hero", { version: v.id, lock: String(s.l), generation: String(s.g), approval: "apr_idK" }, SESS_);
     // 離線擁有者撤掉 P 的另一個角色，但把撤銷時間寫成一天前：時間戳安全世代（greatest(...) > created_at）看不出變動
-    await idOwner.query(`UPDATE identity.staff_role SET revoked_at = (now() AT TIME ZONE 'UTC') - interval '1 day', revoked_by = 'bootstrap:offline' WHERE id='grt_idPeditorXXXXXX'`);
+    await idOwner.query(`UPDATE identity.staff_role SET revoked_at = (now() AT TIME ZONE 'UTC') - interval '1 day', revoked_by = 'bootstrap:offline' WHERE id='grt_idPeditorXXXXXXX'`);
     const epochOk = (await idOwner.query(`SELECT identity.staff_security_epoch($1) <= g.created_at ok FROM identity.step_up_grant g WHERE g.id=$2`, [P, gid])).rows[0].ok;
     const r = (await svc.query(`SELECT * FROM identity.service_token_issue($1,$2,$3,'publish','home.hero',$4::jsonb,$5,$6)`,
       [SESS_, CSRF_, gid, JSON.stringify({ version: v.id, lock: String(s.l), generation: String(s.g), approval: "apr_idK" }), KID, keys[KID]])).rows[0];
