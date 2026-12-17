@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
+import { adminLimiter, inquiryLimiter } from "./shared/middleware/inquiry-limits";
 import { workRouter } from "./modules/work/work.controller";
 import { inquiryRouter } from "./modules/inquiry/inquiry.controller";
 import { adminWorksRouter } from "./modules/admin/admin-works.controller";
@@ -39,20 +40,6 @@ const generalLimiter = rateLimit({
   message: { code: 'TOO_MANY_REQUESTS', message: '請求過於頻繁' },
 });
 
-const inquiryLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  max: 5,
-  skip: () => isDev,
-  message: { code: 'TOO_MANY_REQUESTS', message: '詢價提交過於頻繁' },
-});
-
-const adminLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  skip: () => isDev,
-  message: { code: 'TOO_MANY_REQUESTS', message: '嘗試次數過多' },
-});
-
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
@@ -61,8 +48,8 @@ const authLimiter = rateLimit({
 });
 
 app.use('/api', generalLimiter);
-app.use('/api/inquiries', inquiryLimiter);
-app.use('/api/admin', adminLimiter);
+app.use('/api/inquiries', inquiryLimiter(isDev));
+app.use('/api/admin', adminLimiter(isDev));
 app.use('/api/member/login', authLimiter);
 app.use('/api/member/register', authLimiter);
 
@@ -83,6 +70,15 @@ app.use("/api/admin/inquiries", adminInquiriesRouter);
 app.use("/api/admin/campaigns", adminCampaignRouter);
 app.use("/api/member", memberAuthRouter);
 app.use("/api/member", memberProfileRouter);
+
+// 也攔截 JSON 解析及管理查詢的例外。Express 預設處理器可能印出原始資料。
+const inquiryError: express.ErrorRequestHandler = (err, _req, res, next) => {
+  if (res.headersSent) return next(Error("INQUIRY_RESPONSE_INTERRUPTED"));
+  const status = err?.status === 400 || err?.status === 413 ? err.status : 500;
+  if (status === 500) console.error("[Inquiry] request failed");
+  res.set("Cache-Control", "no-store").status(status).json({ code: "INQUIRY_REQUEST_FAILED" });
+};
+app.use(["/api/inquiries", "/api/admin/inquiries", "/api/member/inquiries"], inquiryError);
 
 let mailTimer: ReturnType<typeof setInterval>;
 const server = app.listen(PORT, () => {
