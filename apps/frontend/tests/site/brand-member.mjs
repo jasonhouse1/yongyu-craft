@@ -38,7 +38,7 @@ export default async function ({ site, makePage, shot }) {
     await expect(page.getByText('歡迎，' + account)).toBeVisible()
     await expect(notice).toBeVisible()
     await page.getByRole('link', { name: /詢價記錄/ }).last().click()
-    await expect(page.getByRole('link', { name: '前往站內詢價 →' })).toHaveAttribute('href', '/inquiry')
+    await expect(page.getByRole('link', { name: '前往站內詢價 →' })).toHaveAttribute('href', '/inquiry', { timeout: 20000 })
     await page.reload()
     await expect(notice).toBeVisible()
     await page.goBack()

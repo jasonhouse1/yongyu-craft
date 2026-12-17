@@ -4,9 +4,6 @@ import { getWorks, type WorkSnapshot } from "@/lib/api";
 // 讓搜尋引擎能收錄每件作品頁。BASE 與 layout.tsx 的 metadataBase 保持一致。
 const BASE = "https://yongyucraft.com";
 
-// 定期重建，讓新上架作品自動進 sitemap。
-export const revalidate = 3600;
-
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${BASE}/`, changeFrequency: "weekly", priority: 1 },

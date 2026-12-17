@@ -28,9 +28,9 @@ const work = {
   descriptionZh: '僅供本機測試，圖片未經實拍授權確認，非販售作品。',
 }
 const works = [work, { ...work, id: 'test-custom', slug: 'test-custom-slug', titleZh: '測試用客製戒指', isAvailable: false, isCustomizable: true },
-  { ...work, id: 'test-empty', titleZh: '測試用缺圖作品', coverImage: image('detail-2'), images: [], videoUrl: '/videos/lumiere-hero.mp4' },
-  { ...work, id: 'test-broken', titleZh: '測試用損壞圖片', coverImage: '/missing.png', images: [] },
-  { ...work, id: 'test-single', coverImage: image('angle-side'), images: [] }]
+  { ...work, id: 'test-empty', slug: 'test-empty', titleZh: '測試用缺圖作品', coverImage: image('detail-2'), images: [], videoUrl: '/videos/lumiere-hero.mp4' },
+  { ...work, id: 'test-broken', slug: 'test-broken', titleZh: '測試用損壞圖片', coverImage: '/missing.png', images: [] },
+  { ...work, id: 'test-single', slug: 'test-single', coverImage: image('angle-side'), images: [] }]
 const api = inquiryFixture(works)
 let site
 const service = http.createServer(async (req, res) => {
@@ -43,9 +43,10 @@ const service = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return reply({})
   const url = new URL(req.url, origin(service.address().port))
   const route = url.pathname
-  if (route === '/api/works') return reply({ items: works.slice(0, 3), total: 3,
+  const visible = works.slice(0, 3).filter(({ status }) => status === 'published')
+  if (route === '/api/works') return reply({ items: visible, total: visible.length,
     page: Number(url.searchParams.get('page') ?? 1), limit: Number(url.searchParams.get('limit') ?? 20) })
-  if (route === '/api/member/favorites') return reply({ items: works.slice(0, 3) })
+  if (route === '/api/member/favorites') return reply({ items: visible })
   if (route === '/api/works/test-429') return reply({}, 429)
   if (route === '/api/works/test-503') return reply({}, 503)
   if (route === '/api/works/test-envelope') return reply({ items: [work] })
@@ -113,7 +114,7 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login', 'inquiry-detached', 'media-approval']
+    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login', 'inquiry-detached', 'work-visibility', 'media-approval']
     for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : suites) {
       if (!suites.includes(suite)) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')

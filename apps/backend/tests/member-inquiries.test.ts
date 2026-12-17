@@ -67,12 +67,18 @@ it("收藏查詢與新增限公開作品，下架後仍可移除", async () => {
       return statuses.get("ring") === where.work.status ? [{ work: row }] : [];
     });
     expect((await request("POST", "/ring")).status).toBe(200);
-    expect(await (await request("GET")).json()).toEqual({ items: [row] });
+    const published = await request("GET");
+    expect(published.headers.get("cache-control")).toBe("private, no-store");
+    expect(await published.json()).toEqual({ items: [row] });
     for (const status of ["archived", "draft"]) {
       statuses.set("ring", status);
       expect(await (await request("GET")).json()).toEqual({ items: [] });
       expect((await request("POST", "/ring")).status).toBe(404);
     }
+    expect(test.remove).not.toHaveBeenCalled();
+    statuses.set("ring", "published");
+    expect(await (await request("GET")).json()).toEqual({ items: [row] });
+    statuses.set("ring", "archived");
     const draft = await request("POST", "/draft");
     const missing = await request("POST", "/missing");
     expect([draft.status, missing.status]).toEqual([404, 404]);

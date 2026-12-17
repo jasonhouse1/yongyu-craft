@@ -6,6 +6,10 @@ import { prisma } from "../../shared/db/prisma";
 import { z } from "zod";
 
 export const workRouter: ExpressRouter = Router();
+workRouter.use((_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
 const workService = new WorkService(new WorkRepository());
 
 const QuerySchema = z.object({

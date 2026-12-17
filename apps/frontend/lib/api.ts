@@ -52,7 +52,7 @@ export async function getWorks(params?: {
   if (params?.page) url.searchParams.set("page", String(params.page));
   if (params?.limit) url.searchParams.set("limit", String(params.limit));
 
-  const res = await fetch(url.toString(), { next: { revalidate: 300 } });
+  const res = await fetch(url.toString(), { cache: "no-store" });
   if (!res.ok) throw new Error(`Failed to fetch works: ${res.status}`);
   return res.json();
 }
@@ -62,7 +62,7 @@ export async function getWork(id: string): Promise<WorkSnapshot | null> {
     throw new Error("Invalid work detail path");
   }
   const res = await fetch(`${API_URL}/api/works/${encodeURIComponent(id)}`, {
-    next: { revalidate: 300 },
+    cache: "no-store",
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Failed to fetch work: ${res.status}`);
@@ -88,7 +88,7 @@ function validWorkDetail(work: WorkSnapshot | null): work is WorkSnapshot {
 
 export async function getFeaturedWorks(): Promise<WorkSnapshot[]> {
   const res = await fetch(`${API_URL}/api/works/featured`, {
-    next: { revalidate: 300 },
+    cache: "no-store",
   });
   if (!res.ok) return [];
   const data = await res.json();
