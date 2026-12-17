@@ -1,0 +1,32 @@
+.about-page {
+  max-width: 64rem;
+  margin-inline: auto;
+  padding: 9rem clamp(1.5rem, 5vw, 3rem) 5rem;
+  color: var(--color-text-secondary);
+  line-height: 1.9;
+  letter-spacing: 0.04em;
+}
+
+.about-page > :is(header, section) {
+  padding-block: clamp(2rem, 5vw, 3rem);
+}
+
+.about-page > header {
+  padding-top: 0;
+}
+
+.about-page > section {
+  border-top: 1px solid var(--yyc-border);
+}
+
+.about-page :is(h1, h2) {
+  margin-bottom: 0.75rem;
+  color: var(--color-text-primary);
+  font-family: var(--font-noto-serif-tc), serif;
+  font-weight: 300;
+  letter-spacing: 0.12em;
+}
+
+.about-page h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); }
+.about-page h2 { font-size: 1.25rem; }
+.about-page section a { margin-top: 1.25rem; }
