@@ -1,3 +1,4 @@
+import { inquiryLimits } from "./inquiry-limits";
 import { Request, Response, NextFunction } from "express";
 
 export function adminAuthMiddleware(
@@ -9,8 +10,12 @@ export function adminAuthMiddleware(
     res.status(503).json({ code: "CONFIG_ERROR", message: "Admin not configured" });
     return;
   }
+  const settle = inquiryLimits(req)?.failure(req, res, "admin");
+  if (settle === null) return;
   const key = req.headers["x-admin-key"];
-  if (!key || key !== process.env.ADMIN_SECRET_KEY) {
+  const invalid = !key || key !== process.env.ADMIN_SECRET_KEY;
+  settle?.(invalid);
+  if (invalid) {
     res.status(401).json({ code: "UNAUTHORIZED", message: "Invalid admin key" });
     return;
   }

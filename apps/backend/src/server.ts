@@ -2,8 +2,7 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
-import { adminLimiter, generalApiLimiter, inquiryLimiter } from "./shared/middleware/inquiry-limits";
+import { createInquiryLimits } from "./shared/middleware/inquiry-limits";
 import { workRouter } from "./modules/work/work.controller";
 import { inquiryRouter } from "./modules/inquiry/inquiry.controller";
 import { adminWorksRouter } from "./modules/admin/admin-works.controller";
@@ -33,18 +32,10 @@ app.use(cors({
 
 app.use(express.json({ limit: 102_400 }));
 
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  skip: () => isDev,
-  message: { code: 'TOO_MANY_REQUESTS', message: '嘗試次數過多' },
-});
-
-app.use('/api', generalApiLimiter(isDev));
-app.use('/api/inquiries', inquiryLimiter(isDev));
-app.use('/api/admin', adminLimiter(isDev));
-app.use('/api/member/login', authLimiter);
-app.use('/api/member/register', authLimiter);
+const limits = createInquiryLimits(undefined, Date.now, !isDev);
+app.locals.inquiryLimits = limits;
+app.use("/api", limits.general);
+app.post(["/api/member/login", "/api/member/register"], limits.memberAdmission);
 
 app.get("/health", async (_req, res) => {
   try {

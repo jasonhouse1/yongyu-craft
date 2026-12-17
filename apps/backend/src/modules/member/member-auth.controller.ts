@@ -1,3 +1,4 @@
+import { inquiryLimits } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -78,67 +79,86 @@ memberAuthRouter.post("/login", async (req: Request, res: Response) => {
       .json({ code: "VALIDATION_ERROR", details: body.error.flatten() });
   }
   const { email, password } = body.data;
+  const settle = inquiryLimits(req)?.failure(req, res, "login", email);
+  if (settle === null) return;
+  let invalid = false;
+  try {
+    const member = await prisma.member.findUnique({ where: { email } });
+    if (!member) {
+      invalid = true;
+      return res
+        .status(401)
+        .json({ code: "INVALID_CREDENTIALS", message: "Email 或密碼錯誤" });
+    }
+    if (!member.isVerified) {
+      return res
+        .status(403)
+        .json({ code: "NOT_VERIFIED", message: "請先驗證信箱" });
+    }
 
-  const member = await prisma.member.findUnique({ where: { email } });
-  if (!member) {
-    return res
-      .status(401)
-      .json({ code: "INVALID_CREDENTIALS", message: "Email 或密碼錯誤" });
+    const valid = await bcrypt.compare(password, member.passwordHash);
+    if (!valid) {
+      invalid = true;
+      return res
+        .status(401)
+        .json({ code: "INVALID_CREDENTIALS", message: "Email 或密碼錯誤" });
+    }
+
+    const token = jwt.sign(
+      { memberId: member.id, email: member.email, name: member.name },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    await prisma.member.update({
+      where: { id: member.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    return res.json({
+      token,
+      member: { id: member.id, email: member.email, name: member.name },
+    });
+  } finally {
+    settle?.(invalid);
   }
-  if (!member.isVerified) {
-    return res
-      .status(403)
-      .json({ code: "NOT_VERIFIED", message: "請先驗證信箱" });
-  }
 
-  const valid = await bcrypt.compare(password, member.passwordHash);
-  if (!valid) {
-    return res
-      .status(401)
-      .json({ code: "INVALID_CREDENTIALS", message: "Email 或密碼錯誤" });
-  }
-
-  const token = jwt.sign(
-    { memberId: member.id, email: member.email, name: member.name },
-    JWT_SECRET,
-    { expiresIn: "7d" }
-  );
-
-  await prisma.member.update({
-    where: { id: member.id },
-    data: { lastLoginAt: new Date() },
-  });
-
-  return res.json({
-    token,
-    member: { id: member.id, email: member.email, name: member.name },
-  });
 });
 
 memberAuthRouter.get("/verify", async (req: Request, res: Response) => {
-  const token =
-    typeof req.query.token === "string" ? req.query.token : "";
-  if (!token) {
-    return res
-      .status(400)
-      .json({ code: "INVALID_TOKEN", message: "無效的驗證連結" });
+  const settle = inquiryLimits(req)?.failure(req, res, "verify");
+  if (settle === null) return;
+  let invalid = false;
+  try {
+    const token =
+      typeof req.query.token === "string" ? req.query.token : "";
+    if (!token) {
+      invalid = true;
+      return res
+        .status(400)
+        .json({ code: "INVALID_TOKEN", message: "無效的驗證連結" });
+    }
+
+    const member = await prisma.member.findFirst({
+      where: { verifyToken: token },
+    });
+    if (!member) {
+      invalid = true;
+      return res
+        .status(400)
+        .json({ code: "INVALID_TOKEN", message: "驗證連結已失效" });
+    }
+
+    await prisma.member.update({
+      where: { id: member.id },
+      data: { isVerified: true, verifyToken: null },
+    });
+
+    return res.redirect(`${FRONTEND_URL}/member?verified=true`);
+  } finally {
+    settle?.(invalid);
   }
 
-  const member = await prisma.member.findFirst({
-    where: { verifyToken: token },
-  });
-  if (!member) {
-    return res
-      .status(400)
-      .json({ code: "INVALID_TOKEN", message: "驗證連結已失效" });
-  }
-
-  await prisma.member.update({
-    where: { id: member.id },
-    data: { isVerified: true, verifyToken: null },
-  });
-
-  return res.redirect(`${FRONTEND_URL}/member?verified=true`);
 });
 
 memberAuthRouter.post(
@@ -195,22 +215,30 @@ memberAuthRouter.post(
         .json({ code: "VALIDATION_ERROR", details: body.error.flatten() });
     }
     const { token, password } = body.data;
+    const settle = inquiryLimits(req)?.failure(req, res, "reset");
+    if (settle === null) return;
+    let invalid = false;
+  try {
+      const member = await prisma.member.findFirst({
+        where: { resetToken: token, resetTokenExp: { gte: new Date() } },
+      });
+      if (!member) {
+        invalid = true;
+        return res
+          .status(400)
+          .json({ code: "INVALID_TOKEN", message: "重設連結已失效" });
+      }
 
-    const member = await prisma.member.findFirst({
-      where: { resetToken: token, resetTokenExp: { gte: new Date() } },
-    });
-    if (!member) {
-      return res
-        .status(400)
-        .json({ code: "INVALID_TOKEN", message: "重設連結已失效" });
+      const passwordHash = await bcrypt.hash(password, 12);
+      await prisma.member.update({
+        where: { id: member.id },
+        data: { passwordHash, resetToken: null, resetTokenExp: null },
+      });
+
+      return res.json({ message: "密碼已重設，請重新登入" });
+    } finally {
+      settle?.(invalid);
     }
 
-    const passwordHash = await bcrypt.hash(password, 12);
-    await prisma.member.update({
-      where: { id: member.id },
-      data: { passwordHash, resetToken: null, resetTokenExp: null },
-    });
-
-    return res.json({ message: "密碼已重設，請重新登入" });
   }
 );

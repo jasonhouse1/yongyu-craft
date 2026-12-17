@@ -1,3 +1,4 @@
+import { inquiryLimits } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { z } from "zod";
@@ -29,35 +30,42 @@ const CreateInquirySchema = z.object({
 });
 
 inquiryRouter.post("/", async (req: Request, res: Response) => {
-  const body = CreateInquirySchema.safeParse(req.body);
+  const release = inquiryLimits(req)?.submit(req, res);
+  if (release === null) return;
+  try {
+    const body = CreateInquirySchema.safeParse(req.body);
 
-  if (!body.success) {
-    return res.status(400).json({
-      code: "VALIDATION_ERROR",
-      message: "Invalid inquiry payload",
-      details: body.error.flatten(),
-    });
+    if (!body.success) {
+      return res.status(400).json({
+        code: "VALIDATION_ERROR",
+        message: "Invalid inquiry payload",
+        details: body.error.flatten(),
+      });
+    }
+
+    const { honeypot, ...input } = body.data;
+    if (honeypot) {
+      return res.json({ success: true });
+    }
+    const attempt = req.get("Idempotency-Key");
+    if (attempt !== undefined && !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(attempt)) {
+      return res.status(400).json({ code: "INVALID_ATTEMPT" });
+    }
+    const result = await inquiryService.createInquiry(input, attempt).catch(() => null);
+    if (!result) {
+      // 提交結果可能不明，客戶端保留原識別重試。禁止輸出例外物件與請求資料。
+      console.error("[Inquiry] write unconfirmed");
+      return res.status(503).json({ code: "INQUIRY_UNCONFIRMED" });
+    }
+    if ("code" in result) {
+      return res.status(result.code === "WORK_UNAVAILABLE" ? 404 : 409).json(result);
+    }
+
+    res.status(201).json(result);
+  } finally {
+    release?.();
   }
 
-  const { honeypot, ...input } = body.data;
-  if (honeypot) {
-    return res.json({ success: true });
-  }
-  const attempt = req.get("Idempotency-Key");
-  if (attempt !== undefined && !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(attempt)) {
-    return res.status(400).json({ code: "INVALID_ATTEMPT" });
-  }
-  const result = await inquiryService.createInquiry(input, attempt).catch(() => null);
-  if (!result) {
-    // 提交結果可能不明，客戶端保留原識別重試。禁止輸出例外物件與請求資料。
-    console.error("[Inquiry] write unconfirmed");
-    return res.status(503).json({ code: "INQUIRY_UNCONFIRMED" });
-  }
-  if ("code" in result) {
-    return res.status(result.code === "WORK_UNAVAILABLE" ? 404 : 409).json(result);
-  }
-
-  res.status(201).json(result);
 });
 
 // 收件識別僅用於重試。公開入口一律不查資料，避免洩露個資、內部備註或單據是否存在。

@@ -18,7 +18,7 @@ import { PrismaClient } from "../generated/prisma/client";
 import { inquiryRouter } from "../src/modules/inquiry/inquiry.controller";
 import { adminInquiriesRouter } from "../src/modules/admin/admin-inquiries.controller";
 import { processInquiryMail } from "../src/modules/inquiry/inquiry.subscribers";
-import { inquiryLimiter, adminLimiter } from "../src/shared/middleware/inquiry-limits";
+import { createInquiryLimits } from "../src/shared/middleware/inquiry-limits";
 import { prisma } from "../src/shared/db/prisma";
 
 const isolated = vi.hoisted(() => {
@@ -97,8 +97,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     next();
   }, inquiryRouter);
   // 建立 105 筆的測試路徑與實際限流路徑分開，避免把關閉限流誤當成驗收。
-  app.use("/limited", inquiryLimiter(false), inquiryRouter);
-  app.use("/api/admin", adminLimiter(false));
+  app.use("/limited", limitedInquiryApp());
   app.use("/api/admin/inquiries", adminInquiriesRouter);
   app.use("/api/admin/works", adminWorksRouter);
   app.use("/api/member", memberAuthRouter, memberProfileRouter);
@@ -358,10 +357,20 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
 }, 180_000);
 
 
+function limitedInquiryApp() {
+  const app = express();
+  const limits = createInquiryLimits();
+  app.locals.inquiryLimits = limits;
+  app.use(limits.general, inquiryRouter);
+  return app;
+}
+
 async function checkAdminBrowser() {
   // 瀏覽器案例從新的 IP 限流計數開始，與先前刻意發出的錯誤請求隔離。
   const app = express();
-  app.use("/api/admin", adminLimiter(false));
+  const limits = createInquiryLimits();
+  app.locals.inquiryLimits = limits;
+  app.use("/api", limits.general);
   app.use("/api/admin/works", adminWorksRouter);
   app.use("/api/admin/inquiries", adminInquiriesRouter);
   const server = createServer(app);
@@ -387,10 +396,21 @@ async function checkAdminBrowser() {
       throw Error("隔離 Edge 登入驗收失敗\n" + detail.slice(-2500));
     }
     console.log("PASS｜Edge 實測後台未登入、錯誤憑證、登入查單與登出，" + Math.round(performance.now() - browserStart) + " ms");
-    for (let i = 0; i < 8; i++) {
-      expect((await fetch(base + "/api/admin/works?limit=1")).status).toBe(401);
+    const failures = express();
+    const failureLimits = createInquiryLimits();
+    failures.locals.inquiryLimits = failureLimits;
+    failures.use("/api", failureLimits.general);
+    failures.use("/api/admin/works", adminWorksRouter);
+    const failureServer = createServer(failures);
+    try {
+      const failureBase = await listen(failureServer);
+      for (let i = 0; i < 10; i++) {
+        expect((await fetch(failureBase + "/api/admin/works?limit=1")).status).toBe(401);
+      }
+      expect((await fetch(failureBase + "/api/admin/works?limit=1")).status).toBe(429);
+    } finally {
+      failureServer.close();
     }
-    expect((await fetch(base + "/api/admin/works?limit=1")).status).toBe(429);
     console.log("PASS｜管理中介層：12 次正常翻頁不耗登入額度，累計第 11 次驗證回 429");
   } finally {
     server.close();
@@ -443,7 +463,7 @@ it("既有 migration 結構不足時，複驗可獨立執行的路由和跨程�
     console.log("實庫 inquiries 欄位：" + columns.map(row => row.name).join(", "));
     app.use(express.json());
     app.use("/api/inquiries", inquiryRouter);
-    app.use("/limited", inquiryLimiter(false), inquiryRouter);
+    app.use("/limited", limitedInquiryApp());
     app.use("/api/member", memberAuthRouter, memberProfileRouter);
     app.use("/api/admin/inquiries", adminInquiriesRouter);
     app.use("/api/admin/works", adminWorksRouter);

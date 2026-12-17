@@ -1,3 +1,4 @@
+import { inquiryLimits, adminOperation } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { z } from "zod";
@@ -47,22 +48,29 @@ adminInquiriesRouter.get("/", async (req: Request, res: Response) => {
   }
 
   const { status, page, limit } = query.data;
-  const skip = (page - 1) * limit;
-  const where = status ? { status } : {};
+  const release = inquiryLimits(req)?.operation(res, query.data.review ? "REVIEW_RATE" : "ADMIN_READ");
+  if (release === null) return;
+  try {
+    const skip = (page - 1) * limit;
+    const where = status ? { status } : {};
 
-  // 同一頁的資料和筆數使用同一份快照。時間相同時仍有固定順序。
-  const result = await prisma.$transaction(async tx => {
-    if (query.data.review) return reviewPage(tx, where, page, limit);
-    const items = await tx.inquiry.findMany({
-      where, orderBy, skip, take: limit, select: summary,
-    });
-    const total = await tx.inquiry.count({ where });
-    return { items: await withNotifications(tx, items), total, page, limit };
-  }, { isolationLevel: "RepeatableRead", timeout: 10000 });
-  res.json(result);
+    // 同一頁的資料和筆數使用同一份快照。時間相同時仍有固定順序。
+    const result = await prisma.$transaction(async tx => {
+      if (query.data.review) return reviewPage(tx, where, page, limit);
+      const items = await tx.inquiry.findMany({
+        where, orderBy, skip, take: limit, select: summary,
+      });
+      const total = await tx.inquiry.count({ where });
+      return { items: await withNotifications(tx, items), total, page, limit };
+    }, { isolationLevel: "RepeatableRead", timeout: 10000 });
+    res.json(result);
+  } finally {
+    release?.();
+  }
+
 });
 
-adminInquiriesRouter.get("/:id", async (req, res) => {
+adminInquiriesRouter.get("/:id", adminOperation, async (req: Request<{ id: string }>, res) => {
   const item = await prisma.inquiry.findUnique({
     where: { id: req.params.id },
     select: {
@@ -82,7 +90,7 @@ adminInquiriesRouter.get("/:id", async (req, res) => {
 });
 
 // 業務狀態只代表人工標記。沒有寄件、通話或回覆時間的證據。
-adminInquiriesRouter.put("/:id/status", async (req, res) => {
+adminInquiriesRouter.put("/:id/status", adminOperation, async (req: Request<{ id: string }>, res) => {
   const body = UpdateStatusSchema.safeParse(req.body);
   if (!body.success || (body.data.adminNote !== undefined && body.data.updatedAt === undefined)) {
     return res.status(400).json({ code: "VALIDATION_ERROR" });

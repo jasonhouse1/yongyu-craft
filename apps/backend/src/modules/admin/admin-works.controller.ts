@@ -1,3 +1,4 @@
+import { adminOperation } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { prisma } from "../../shared/db/prisma";
 import { adminAuthMiddleware } from "../../shared/middleware/admin-auth.middleware";
 
 export const adminWorksRouter: ExpressRouter = Router();
-adminWorksRouter.use(adminAuthMiddleware);
+adminWorksRouter.use(adminAuthMiddleware, adminOperation);
 
 const WorkSchema = z.object({
   slug: z.string().min(1),

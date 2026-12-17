@@ -121,6 +121,7 @@ function inquiryFixture(works = []) {
     ['express', express],
     ['zod', loadPackage(path.join(root, '../node_modules/zod'))],
     ['node:crypto', crypto],
+    ['express-rate-limit', loadPackage(path.join(root, '../node_modules/express-rate-limit'))],
     ['node:util', loadPackage('node:util')],
     ['resend', { Resend: class { emails = transport } }],
     ['shared/db/prisma', { prisma }],
@@ -134,7 +135,7 @@ function inquiryFixture(works = []) {
   }
   function load(id) {
     if (modules.has(id)) return modules.get(id)
-    if (!/^(modules\/(inquiry\/inquiry(?:\.(controller|service|repository|events|subscribers)|-products|-mail-claim)|admin\/(admin-inquiries\.controller|inquiry-reconciliation))|shared\/(middleware\/admin-auth\.middleware|email\/email\.service|outbox\/outbox-processor))$/.test(id)) {
+    if (!/^(modules\/(inquiry\/inquiry(?:\.(controller|service|repository|events|subscribers)|-products|-mail-claim)|admin\/(admin-inquiries\.controller|inquiry-reconciliation))|shared\/(middleware\/(admin-auth\.middleware|inquiry-limits)|email\/email\.service|outbox\/outbox-processor))$/.test(id)) {
       throw Error('未核准測試相依 ' + id)
     }
     const source = fs.readFileSync(path.join(root, id + '.ts'), 'utf8')
