@@ -1,0 +1,68 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { inquiryFixture } from './inquiry-fixture.mjs'
+
+const body = { name: '測試客戶', email: 'test@example.invalid', message: '本機測試' }
+
+test('相同客戶可另送，變更 products 不得沿用同一識別', async () => {
+  const api = inquiryFixture()
+  const headers = { 'idempotency-key': crypto.randomUUID() }
+  const data = { ...body, products: [{ id: 'test', name: '測試作品' }] }
+  assert.equal((await api.request('POST /', { headers, body: data })).status, 201)
+  assert.equal((await api.request('POST /', { headers, body })).status, 409)
+  assert.equal((await api.request('POST /', { headers: { 'idempotency-key': crypto.randomUUID() }, body: data })).status, 201)
+  assert.equal(api.rows.length, 2)
+  assert.equal(api.events.length, 4)
+})
+
+for (const studio of [false, true]) for (const customer of [false, true]) {
+  test(`分封追蹤及並行輪詢，工作室拒收=${studio}，客戶拒收=${customer}`, async () => {
+    const api = inquiryFixture()
+    await api.request('POST /', { body })
+    if (studio) api.faults.studio = 'reject'
+    if (customer) api.faults.customer = 'reject'
+    for (let i = 0; i < 4; i++) await Promise.all([api.poll(), api.poll()])
+    assert.deepEqual(api.events.map(e => e.status), [studio, customer].map(fail => fail ? 'failed' : 'processed'))
+    assert.deepEqual(api.events.map(e => e.retryCount), [studio, customer].map(fail => fail ? 3 : 0))
+    assert.equal(api.inbox.length, Number(!studio) + Number(!customer))
+    assert.equal(new Set(api.inbox.map(m => m.to)).size, api.inbox.length)
+  })
+}
+
+test('只重試明確被拒的客戶信', async () => {
+  const api = inquiryFixture()
+  await api.request('POST /', { body })
+  api.faults.customer = 'reject'
+  await api.poll()
+  api.faults.customer = null
+  await api.poll()
+  assert.deepEqual(api.inbox.map(mail => mail.to), ['test-inbox@example.invalid', body.email])
+  assert.deepEqual(api.events.map(e => e.status), ['processed', 'processed'])
+})
+
+for (const reason of ['timeout', 'missing', 'network']) {
+  test('已呼叫寄件但回應不明，停止自動重寄 ' + reason, async () => {
+    const api = inquiryFixture()
+    await api.request('POST /', { body })
+    api.faults.studio = reason
+    await api.poll()
+    await api.poll()
+    assert.deepEqual(api.events.map(e => e.status), ['unknown', 'processed'])
+    assert.equal(api.events[0].errorMessage, 'UNCONFIRMED')
+    assert.equal(api.inbox.length, 2)
+    assert.deepEqual(api.log, [])
+  })
+}
+
+test('接單後回寫中斷，逾時改為未確認，不重寄或寫入識別', async () => {
+  const api = inquiryFixture()
+  await api.request('POST /', { body })
+  api.faults.ack = true
+  await api.poll()
+  for (const event of api.events) event.lastRetryAt = new Date(0)
+  api.faults.ack = false
+  await api.poll()
+  assert.deepEqual(api.events.map(e => e.status), ['unknown', 'unknown'])
+  assert.equal(api.inbox.length, 2)
+  assert.ok(api.log.every(args => args.length === 1 && args[0] === '[Inquiry] notification state unconfirmed'))
+})

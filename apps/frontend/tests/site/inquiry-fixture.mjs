@@ -13,8 +13,21 @@ function inquiryFixture(works = []) {
   const rows = [], events = [], inbox = [], log = []
   const faults = { enqueue: false, mail: false, configured: true }
   const project = (row, select) => row && select ? Object.fromEntries(Object.keys(select).map(k => [k, row[k]])) : row
+  // 序列化與回滾只是記憶體模擬，並非 PostgreSQL 隔離等級的驗收。
+  let queue = Promise.resolve()
   const prisma = {
-    async $transaction(fn) { return fn(prisma) },
+    async $transaction(fn) {
+      const task = queue.then(async () => {
+        const saved = structuredClone({ rows, events })
+        try { return await fn(prisma) } catch (error) {
+          rows.splice(0, rows.length, ...saved.rows)
+          events.splice(0, events.length, ...saved.events)
+          throw error
+        }
+      })
+      queue = task.catch(() => {})
+      return task
+    },
     work: {
       async findFirst({ where }) {
         return works.find(w => w.id === where.id && w.status === where.status) ?? null
@@ -42,25 +55,43 @@ function inquiryFixture(works = []) {
       },
     },
     outboxEvent: {
-      async create({ data }) {
-        if (faults.enqueue) throw Error('TEST enqueue unavailable')
-        events.push({ ...data, eventId: crypto.randomUUID(), retryCount: 0 })
+      async createMany({ data }) {
+        for (const event of data) {
+          events.push({ ...event, eventId: crypto.randomUUID(), retryCount: 0, createdAt: new Date() })
+          if (faults.enqueue) throw Error('TEST enqueue unavailable')
+        }
+        return { count: data.length }
       },
-      async findMany({ where, take }) {
-        return events.filter(e => e.status === where.status && e.retryCount < where.retryCount.lt).slice(0, take)
+      async findMany({ where, take = events.length, select }) {
+        return events.filter(event => matches(event, where)).slice(0, take).map(row => project(row, select))
       },
-      async update({ where, data }) {
-        const row = events.find(e => e.eventId === where.eventId)
+      async updateMany({ where, data }) {
+        if (faults.ack && data.status === 'processed') throw Error('TEST ack unavailable')
+        const found = events.filter(event => matches(event, where))
         const { retryCount, ...patch } = data
-        if (retryCount) row.retryCount += retryCount.increment
-        Object.assign(row, patch)
+        for (const event of found) {
+          if (retryCount) event.retryCount += retryCount.increment
+          Object.assign(event, patch)
+        }
+        return { count: found.length }
       },
     },
   }
+  function matches(row, where) {
+    return Object.entries(where).every(([key, value]) => {
+      if (value?.in) return value.in.includes(row[key])
+      if (value?.lt !== undefined) return row[key] < value.lt
+      return value === row[key]
+    })
+  }
   const transport = {
     async send(mail) {
-      if (faults.mail) return { data: null, error: { message: 'TEST rejected' } }
+      const recipient = mail.to === 'test-inbox@example.invalid' ? 'studio' : 'customer'
+      if (faults.mail || faults[recipient] === 'reject') return { data: null, error: { statusCode: 422 } }
       inbox.push(mail)
+      if (faults[recipient] === 'timeout') throw Error('TEST ' + mail.to)
+      if (faults[recipient] === 'missing') return { data: {}, error: null }
+      if (faults[recipient] === 'network') return { data: null, error: { statusCode: null } }
       return { data: { id: String(inbox.length) }, error: null }
     },
   }
@@ -69,6 +100,7 @@ function inquiryFixture(works = []) {
     ['express', express],
     ['zod', loadPackage(path.join(root, '../node_modules/zod'))],
     ['node:crypto', crypto],
+    ['node:util', loadPackage('node:util')],
     ['resend', { Resend: class { emails = transport } }],
     ['shared/db/prisma', { prisma }],
   ])
@@ -81,7 +113,7 @@ function inquiryFixture(works = []) {
   }
   function load(id) {
     if (modules.has(id)) return modules.get(id)
-    if (!/^(modules\/(inquiry\/inquiry\.(controller|service|repository|subscribers)|admin\/admin-inquiries\.controller)|shared\/(middleware\/admin-auth\.middleware|email\/email\.service|outbox\/outbox-processor))$/.test(id)) {
+    if (!/^(modules\/(inquiry\/inquiry\.(controller|service|repository|events|subscribers)|admin\/admin-inquiries\.controller)|shared\/(middleware\/admin-auth\.middleware|email\/email\.service|outbox\/outbox-processor))$/.test(id)) {
       throw Error('未核准測試相依 ' + id)
     }
     const source = fs.readFileSync(path.join(root, id + '.ts'), 'utf8')
@@ -98,11 +130,10 @@ function inquiryFixture(works = []) {
   }
   const { inquiryRouter } = load('modules/inquiry/inquiry.controller')
   const { adminInquiriesRouter } = load('modules/admin/admin-inquiries.controller')
-  load('modules/inquiry/inquiry.subscribers').registerInquirySubscribers()
-  const { outboxProcessor } = load('shared/outbox/outbox-processor')
+  const { processInquiryMail } = load('modules/inquiry/inquiry.subscribers')
   const app = express()
   const api = {
-    app, rows, events, inbox, log, faults, request, poll: () => outboxProcessor.processPending(),
+    app, rows, events, inbox, log, faults, request, poll: processInquiryMail,
     authorize: (page, url) => page.context().addCookies([{ name: 'admin_key', value: session, url }]),
   }
   app.use(express.json())

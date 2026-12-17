@@ -39,14 +39,20 @@ for (const fault of ['mail', 'configured']) {
   })
 }
 
-test('通知排程失敗仍回覆建單成功、保留紀錄與對帳識別', async () => {
+test('寫到第一封事件即故障會一併回滾，使用原識別可再送', async () => {
   const api = inquiryFixture()
+  const headers = { 'idempotency-key': crypto.randomUUID() }
   api.faults.enqueue = true
-  const result = await api.request('POST /', { body })
-  assert.equal(result.status, 201)
-  assert.equal(api.rows[0].id, result.body.inquiryId)
+  const result = await api.request('POST /', { body, headers })
+  assert.equal(result.status, 503)
+  assert.equal(api.rows.length, 0)
   assert.equal(api.events.length, 0)
-  assert.equal(api.log[0][1], result.body.inquiryId)
+  assert.deepEqual(api.log, [['[Inquiry] write unconfirmed']])
+  api.faults.enqueue = false
+  assert.equal((await api.request('POST /', { body, headers })).status, 201)
+  assert.equal(api.rows.length, 1)
+  assert.equal(api.events.length, 2)
+  assert.ok(api.events.every(e => JSON.stringify(e.payload) === '{"version":2}'))
 })
 
 test('必填缺漏、後端信箱格式錯誤不建單', async () => {
@@ -66,13 +72,14 @@ test('相同送出識別並行建單與逾時重試只通知一次，修改內�
   assert.equal(results[0].status, 201)
   assert.deepEqual(results[0], results[1])
   assert.deepEqual(results[1], results[2])
-  await api.request('PUT /:id/status', { params: { id: api.rows[0].id }, body: { status: 'contacted' } })
+  await api.request('PUT /:id/status', { params: { id: api.rows[0].id }, body: { status: 'contacted', adminNote: '測試備註' } })
   work.status = 'archived'
   assert.deepEqual(await submit(), results[0])
   assert.equal((await submit({ message: '另一個需求' })).status, 409)
   assert.equal(api.rows.length, 1)
   assert.equal(api.rows[0].status, 'contacted')
-  assert.equal(api.events.length, 1)
+  assert.equal(api.events.length, 2)
+  assert.equal(api.rows[0].adminNote, '測試備註')
   await api.poll()
   assert.equal(api.inbox.length, 2)
 })
