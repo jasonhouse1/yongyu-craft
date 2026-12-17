@@ -85,40 +85,47 @@ describe("實際 Express 與管理中介層，資料庫替身", () => {
     expect(await res.json()).toMatchObject({ workId: "test-archived", work: null, adminNote: "測試內部" });
     expect(db.work.findFirst.mock.calls[0][0].where.status).toBe("published");
   });
-  it("人工標記不寫入回覆時間，舊版畫面衝突時拒絕覆蓋", async () => {
-    db.inquiry.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
-    db.inquiry.findUnique.mockResolvedValue({ id: "test" });
-    const patch = { status: "contacted", adminNote: "測試備註", updatedAt: new Date().toISOString() };
-    expect((await request("/admin/test/status", session, patch)).status).toBe(200);
-    expect(db.inquiry.updateMany.mock.calls[0][0]).toEqual({
-      where: { id: "test", updatedAt: new Date(patch.updatedAt) },
-      data: { status: "contacted", adminNote: "測試備註" },
-    });
-    expect((await request("/admin/test/status", session, patch)).status).toBe(409);
-  });
-  it("空字串也能以版本檢查清除備註，無效版本不寫入", async () => {
-    expect((await request("/admin/test/status", session, {
-      status: "contacted", adminNote: "", updatedAt: "",
-    })).status).toBe(400);
-    expect(db.inquiry.updateMany).not.toHaveBeenCalled();
+  it("同一版本的並行寫入只有一人成功，失敗方不能改狀態", async () => {
     const updatedAt = new Date().toISOString();
-    db.inquiry.updateMany.mockResolvedValueOnce({ count: 1 });
-    expect((await request("/admin/test/status", session, {
-      status: "contacted", adminNote: "", updatedAt,
-    })).status).toBe(200);
-    expect(db.inquiry.updateMany).toHaveBeenCalledWith({
-      where: { id: "test", updatedAt: new Date(updatedAt) },
-      data: { status: "contacted", adminNote: "" },
+    let saved = { status: "pending", adminNote: "舊備註", updatedAt: new Date(updatedAt) };
+    db.inquiry.findUnique.mockResolvedValue({ id: "test" });
+    db.inquiry.updateMany.mockImplementation(async ({ where, data }) => {
+      if (where.updatedAt.getTime() !== saved.updatedAt.getTime()) return { count: 0 };
+      saved = { ...saved, ...data };
+      return { count: 1 };
     });
+    const edits = [
+      { status: "contacted", adminNote: "", updatedAt },
+      { status: "closed", adminNote: "測試備註", updatedAt },
+    ];
+    const results = await Promise.all(edits.map(patch => request("/admin/test/status", session, patch)));
+    expect(results.map(res => res.status).sort()).toEqual([200, 409]);
+    const { status, adminNote } = edits[results.findIndex(res => res.ok)];
+    expect(saved).toMatchObject({ status, adminNote });
+    expect(saved.updatedAt.getTime()).toBeGreaterThan(Date.parse(updatedAt));
+    expect(db.inquiry.updateMany.mock.calls.every(([args]) => !("repliedAt" in args.data))).toBe(true);
   });
-  it("舊客戶端未提供版本仍沿用相容的更新方式", async () => {
-    db.inquiry.updateMany.mockResolvedValueOnce({ count: 1 });
-    expect((await request("/admin/test/status", session, {
-      status: "contacted", adminNote: "測試相容性",
-    })).status).toBe(200);
-    expect(db.inquiry.updateMany).toHaveBeenCalledWith({
-      where: { id: "test" },
-      data: { status: "contacted", adminNote: "測試相容性" },
+
+  it("缺版本或版本畸形時拒絕新增、修改及清空備註", async () => {
+    for (const adminNote of ["測試備註", ""]) {
+      for (const updatedAt of [undefined, "", null, "2026-02-30T00:00:00Z"]) {
+        const res = await request("/admin/test/status", session, { status: "contacted", adminNote, updatedAt });
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ code: "VALIDATION_ERROR" });
+      }
+    }
+    expect(db.inquiry.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("附版本查無詢價回 404，純狀態更新可暫時省略版本", async () => {
+    db.inquiry.updateMany.mockReset().mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    db.inquiry.findUnique.mockResolvedValue(null);
+    const res = await request("/admin/missing/status", session, {
+      status: "contacted", adminNote: "", updatedAt: new Date().toISOString(),
     });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ code: "INQUIRY_NOT_FOUND" });
+    expect((await request("/admin/test/status", session, { status: "contacted" })).status).toBe(200);
+    expect(db.inquiry.updateMany).toHaveBeenLastCalledWith({ where: { id: "test" }, data: { status: "contacted" } });
   });
 });

@@ -51,7 +51,7 @@ function inquiryFixture(works = []) {
       async updateMany({ where, data }) {
         const row = await this.findUnique({ where })
         if (!row || (where.updatedAt && +row.updatedAt !== +where.updatedAt)) return { count: 0 }
-        Object.assign(row, data, { updatedAt: new Date() })
+        Object.assign(row, { updatedAt: new Date() }, data)
         return { count: 1 }
       },
     },

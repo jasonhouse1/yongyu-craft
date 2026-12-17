@@ -19,7 +19,7 @@ test('測試收件器收到工作室與客人兩封信，後台查到同一筆�
   assert.ok(api.inbox.every(m => m.html.includes(id)))
   assert.match(api.inbox[0].html, /&lt;尺寸&gt; &amp;/)
   assert.doesNotMatch(api.inbox[1].html, /48 小時/)
-  const update = await api.request('PUT /:id/status', { params: { id }, body: { status: 'contacted', adminNote: '測試聯絡' } })
+  const update = await api.request('PUT /:id/status', { params: { id }, body: { status: 'contacted', adminNote: '測試聯絡', updatedAt: api.rows[0].updatedAt.toISOString() } })
   assert.equal(update.body.status, 'contacted')
   assert.equal(api.rows[0].repliedAt, undefined)
   assert.equal(api.rows[0].adminNote, '測試聯絡')
@@ -72,7 +72,7 @@ test('相同送出識別並行建單與逾時重試只通知一次，修改內�
   assert.equal(results[0].status, 201)
   assert.deepEqual(results[0], results[1])
   assert.deepEqual(results[1], results[2])
-  await api.request('PUT /:id/status', { params: { id: api.rows[0].id }, body: { status: 'contacted', adminNote: '測試備註' } })
+  await api.request('PUT /:id/status', { params: { id: api.rows[0].id }, body: { status: 'contacted', adminNote: '測試備註', updatedAt: api.rows[0].updatedAt.toISOString() } })
   work.status = 'archived'
   assert.deepEqual(await submit(), results[0])
   assert.equal((await submit({ message: '另一個需求' })).status, 409)

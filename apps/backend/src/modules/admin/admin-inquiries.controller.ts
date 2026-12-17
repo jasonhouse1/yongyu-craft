@@ -82,12 +82,17 @@ adminInquiriesRouter.get("/:id", async (req, res) => {
 // 業務狀態只代表人工標記。沒有寄件、通話或回覆時間的證據。
 adminInquiriesRouter.put("/:id/status", async (req, res) => {
   const body = UpdateStatusSchema.safeParse(req.body);
-  if (!body.success) return res.status(400).json({ code: "VALIDATION_ERROR" });
+  if (!body.success || (body.data.adminNote !== undefined && body.data.updatedAt === undefined)) {
+    return res.status(400).json({ code: "VALIDATION_ERROR" });
+  }
   const { status, adminNote, updatedAt } = body.data;
   const id = req.params.id;
+  const version = updatedAt === undefined ? undefined : new Date(updatedAt);
+  // 同一毫秒內的連續更新也必須產生新版本。
+  const nextVersion = version && new Date(Math.max(Date.now(), version.getTime() + 1));
   const result = await prisma.inquiry.updateMany({
-    where: { id, ...(updatedAt && { updatedAt: new Date(updatedAt) }) },
-    data: { status, ...(adminNote !== undefined && { adminNote }) },
+    where: { id, ...(version && { updatedAt: version }) },
+    data: { status, ...(adminNote !== undefined && { adminNote }), ...(nextVersion && { updatedAt: nextVersion }) },
   });
   if (result.count === 0) {
     const exists = await prisma.inquiry.findUnique({ where: { id }, select: { id: true } });

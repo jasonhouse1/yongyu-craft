@@ -9,7 +9,7 @@ WO-SITE-AUTOPILOT-04。範圍為本機追蹤的程式、文件與測試，正式
 | 公開 POST | 表單透過 `lib/api.ts` 送出。作品詳情、品牌／聯絡頁導向詢價表單。新表單傳 `Idempotency-Key`，逾時或 503 保留原識別與內容。同識別不同內容 409。舊端仍能省略，但各次請求獨立建單。瀏覽器、表單與詢價鏈測試覆蓋此路徑。 |
 | 公開 GET | 原版可由詢價識別取資料，現回 404。現行專案無正式呼叫端，隔離測試及實庫腳本專門驗證 404。舊版回退須維持關閉公開查單。 |
 | 管理清單及對帳 | `InquiriesTable` 透過 `listInquiries` 取摘要與 `notifications`。維持 items、total、page、limit 信封。舊版頁面直接取首 100 筆完整列並使用客戶欄位，舊頁搭新版 API 會缺欄。對帳為 `review=1`。 |
-| 管理詳情及更新 | `InquiryDetail` 經 `readInquiry` 與 `markInquiry`。新版必經詳情取得 updatedAt，新增、修改及清空備註走同一條件更新。衝突回 409。舊 PUT 仍接受省略 updatedAt，缺版本保護且回應由整列縮為 `{id,status}`。新版畫面搭舊 API 無詳情與分封資料，不能正常操作。 |
+| 管理詳情及更新 | `InquiryDetail` 經 `readInquiry` 與 `markInquiry`。新版必經詳情取得 updatedAt，新增、修改及清空備註走同一條件更新。衝突回 409。含備註的 PUT 缺少版本回 400，僅改狀態者可暫時省略。成功回應由整列縮為 `{id,status}`。新版畫面搭舊 API 無詳情與分封資料，不能正常操作。 |
 | 會員 GET | 已登入固定回 403 INQUIRY_HISTORY_UNAVAILABLE，未登入回 401，均不可快取。會員首頁與詢價記錄停止請求。回退仍須停用歷史。 |
 | 分封事件 | Repository 產生兩筆 v2 事件，詢價寄件輪詢消費，管理對帳讀取。通用 Outbox 處理器略過詢價。未完成的 `INQUIRY_SUBMITTED` 留人工核對。替身測試與實庫驗收腳本為測試呼叫端。 |
 

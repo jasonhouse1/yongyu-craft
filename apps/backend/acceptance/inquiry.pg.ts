@@ -123,10 +123,20 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(await reader.inquiry.count()).toBe(1);
     expect(await reader.outboxEvent.count()).toBe(2);
     expect((await post(key, { workId, message: "測試另一需求" })).status).toBe(409);
-    expect((await admin("/" + id + "/status", { status: "contacted", adminNote: "測試內部" })).status).toBe(200);
+    const original = await reader.inquiry.findUniqueOrThrow({ where: { id } });
+    const patch = { status: "contacted", adminNote: "測試內部", updatedAt: original.updatedAt.toISOString() };
+    expect((await admin("/" + id + "/status", { status: "closed", adminNote: "" })).status).toBe(400);
+    const contenders = await Promise.all([
+      admin("/" + id + "/status", patch),
+      admin("/" + id + "/status", { ...patch, status: "closed", adminNote: "" }),
+    ]);
+    expect(contenders.map(r => r.status).sort()).toEqual([200, 409]);
+    const winner = contenders[0].ok ? patch : { status: "closed", adminNote: "" };
+    expect((await admin("/missing/status", patch)).status).toBe(404);
     expect((await post(key, { workId })).status).toBe(201);
     const saved = await reader.inquiry.findUniqueOrThrow({ where: { id } });
-    expect(saved.message === body.message && saved.status === "contacted" && saved.adminNote === "測試內部").toBe(true);
+    expect(saved.message === body.message && saved.status === winner.status && saved.adminNote === winner.adminNote).toBe(true);
+    expect(saved.updatedAt.getTime()).toBeGreaterThan(original.updatedAt.getTime());
     expect(await reader.outboxEvent.count()).toBe(2);
     expect((await fetch(base + "/api/inquiries/" + id)).status).toBe(404);
     expect((await fetch(base + "/api/admin/inquiries/" + id)).status).toBe(401);
