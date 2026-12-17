@@ -49,7 +49,7 @@ export class WorkRepository {
     const [items, total] = await Promise.all([
       prisma.work.findMany({
         where,
-        orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }, { id: "asc" }],
         skip,
         take: limit,
       }),

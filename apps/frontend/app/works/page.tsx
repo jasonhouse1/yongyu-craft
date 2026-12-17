@@ -1,4 +1,4 @@
-import { getWorks } from "@/lib/api";
+import { loadCatalogue } from "@/lib/catalogue";
 import { categoryLabel } from "@/lib/categories";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
@@ -20,8 +20,8 @@ export default async function WorksPage({
   const { category } = await searchParams;
   const t = messages;
 
-  const result = await getWorks({ limit: 100 }).catch(() => null);
-  const allWorks = result?.items ?? [];
+  const result = await loadCatalogue().catch(() => null);
+  const allWorks = result ?? [];
 
   const categories = [...new Set(allWorks.map((w) => w.categoryId))];
   const works = category

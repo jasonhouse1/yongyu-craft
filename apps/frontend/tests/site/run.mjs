@@ -43,7 +43,9 @@ const service = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return reply({})
   const url = new URL(req.url, origin(service.address().port))
   const route = url.pathname
-  if (route === '/api/works' || route === '/api/member/favorites') return reply({ items: works.slice(0, 3), total: 3 })
+  if (route === '/api/works') return reply({ items: works.slice(0, 3), total: 3,
+    page: Number(url.searchParams.get('page') ?? 1), limit: Number(url.searchParams.get('limit') ?? 20) })
+  if (route === '/api/member/favorites') return reply({ items: works.slice(0, 3) })
   if (route === '/api/works/test-429') return reply({}, 429)
   if (route === '/api/works/test-503') return reply({}, 503)
   if (route === '/api/works/test-envelope') return reply({ items: [work] })
