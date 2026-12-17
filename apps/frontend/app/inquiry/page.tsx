@@ -26,7 +26,13 @@ export default async function InquiryPage({
         <p className="section-label">INQUIRY</p>
         <h1>作品與客製詢價</h1>
         <p>留下您的問題與電子郵件，方便我們回覆。送出詢價不會成立訂單。</p>
-        {work ? (
+      </header>
+      <InquiryForm
+        key={JSON.stringify([work?.id, workId])}
+        workId={work?.id}
+        requestedWorkId={typeof workId === "string" && workId.trim() ? workId : undefined}
+        workTitle={work?.titleZh}
+        workContext={work ? (
           <Link className="inquiry-work" href={`/works/${encodeURIComponent(work.categoryId)}/${encodeURIComponent(work.id)}`}>
             正在詢問「{work.titleZh}」 · 查看作品
           </Link>
@@ -35,12 +41,6 @@ export default async function InquiryPage({
             暫時無法確認作品。請在需求說明中寫下作品名稱，或<Link href="/works">回型錄重新選擇</Link>。
           </p>
         ) : null}
-      </header>
-      <InquiryForm
-        key={JSON.stringify([work?.id, workId])}
-        workId={work?.id}
-        unresolvedWorkId={!work && typeof workId === "string" ? workId : undefined}
-        workTitle={work?.titleZh}
         initialType={work ? workOffer(work).inquiryType : "artwork"}
       />
     </main>

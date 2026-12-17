@@ -8,8 +8,9 @@ import { readAttempt, saveAttempt } from "./attempt";
 
 interface Props {
   workId?: string;
-  unresolvedWorkId?: string;
+  requestedWorkId?: string;
   workTitle?: string;
+  workContext?: React.ReactNode;
   initialType?: "artwork" | "custom";
 }
 
@@ -26,7 +27,7 @@ const errors = {
 
 type Problem = keyof typeof errors;
 
-export default function InquiryForm({ workId, unresolvedWorkId, workTitle, initialType = "artwork" }: Props) {
+export default function InquiryForm({ workId, requestedWorkId, workTitle, workContext, initialType = "artwork" }: Props) {
   const t = messages.inquiry;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -40,23 +41,26 @@ export default function InquiryForm({ workId, unresolvedWorkId, workTitle, initi
   const locked = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
-  const [recovering, setRecovering] = useState(false);
-  const linkedId = workId ?? (recovering ? unresolvedWorkId : undefined);
-  const scope = "yyc-inquiry:" + (linkedId ? "work:" + linkedId : "general");
+  const [recoveringId, setRecoveringId] = useState<string>();
+  const linkedId = workId ?? recoveringId;
+  const scopeId = requestedWorkId || workId;
+  const scope = "yyc-inquiry:" + (scopeId ? "work:" + scopeId : "general");
   const sending = status === "sending";
   const received = status === "success" || status === "previous";
 
   useEffect(() => {
     // 逾時後重整可能遇到作品下架。只有本站先前保存的同作品紀錄才可恢復關聯。
-    const previous = unresolvedWorkId && readAttempt("yyc-inquiry:work:" + unresolvedWorkId);
-    const saved = previous || readAttempt("yyc-inquiry:" + (workId ? "work:" + workId : "general"));
-    setRecovering(!!previous);
-    if (saved === "done") setStatus("previous");
+    const saved = readAttempt(scope);
+    if (!workId && requestedWorkId && saved && !saved.detached) {
+      setRecoveringId(saved.workId === undefined ? requestedWorkId : saved.workId ?? undefined);
+    }
+    setDetached(saved?.detached ?? false);
+    if (saved?.value === "done") setStatus("previous");
     else if (saved) {
-      attempt.current = saved;
+      attempt.current = saved.value;
       setStatus("pending");
     }
-  }, [workId, unresolvedWorkId]);
+  }, [scope, workId, requestedWorkId]);
 
   useEffect(() => {
     if (received) {
@@ -73,7 +77,7 @@ export default function InquiryForm({ workId, unresolvedWorkId, workTitle, initi
     setStatus("idle");
     setProblem(undefined);
     setDetached(false);
-    setRecovering(false);
+    setRecoveringId(undefined);
     setName("");
     setEmail("");
     setPhone("");
@@ -92,27 +96,27 @@ export default function InquiryForm({ workId, unresolvedWorkId, workTitle, initi
       return;
     }
     locked.current = true;
-    const withoutWork = detached || problem === "work" || (recovering && problem === "conflict");
+    const withoutWork = detached || problem === "work" || (Boolean(recoveringId) && problem === "conflict");
     if (problem === "conflict" || problem === "work") attempt.current = undefined;
     setDetached(withoutWork);
     setProblem(undefined);
     setStatus("sending");
     try {
       attempt.current ??= crypto.randomUUID();
-      saveAttempt(scope, attempt.current);
+      saveAttempt(scope, attempt.current, withoutWork, withoutWork ? null : linkedId ?? null);
       await submitInquiry({
         name: name.trim(), email: email.trim(), phone: phone.trim() || undefined,
         inquiryType: withoutWork ? "artwork" : inquiryType,
         workId: withoutWork ? undefined : linkedId,
         message: message.trim(),
       }, attempt.current);
-      saveAttempt(scope, "done");
+      saveAttempt(scope, "done", withoutWork);
       setStatus("success");
     } catch (error) {
       locked.current = false;
       setStatus("idle");
       const reason = error instanceof InquiryError ? error.code : "unknown";
-      if (reason === "work") saveAttempt(scope);
+      if (reason === "work" && !withoutWork) saveAttempt(scope);
       setProblem(reason);
     }
   }
@@ -142,11 +146,12 @@ export default function InquiryForm({ workId, unresolvedWorkId, workTitle, initi
 
   return (
     <form className="inquiry-form" onSubmit={handleSubmit} noValidate>
+      {detached ? <p className="inquiry-work">一般詢價</p> : workContext}
       <p>標有 * 的欄位為必填。整份詢價內容上限為 100 KiB，中文字及特殊符號可能占用多個位元組。</p>
       {status === "pending" && (
         <p role="status">上次送出結果尚未確認。為保護隱私，本頁未儲存填寫內容。重新填入相同內容送出即可核對，無需另開分頁。</p>
       )}
-      {recovering && !detached && <p>原作品目前無法顯示。請選擇上次的詢價類型，系統會沿用原作品編號核對。</p>}
+      {recoveringId && !detached && <p>原作品目前無法顯示。請選擇上次的詢價類型，系統會沿用原作品編號核對。</p>}
       <fieldset disabled={sending} aria-busy={sending}>
         <div>
           <label htmlFor="f-name">您的名字 *</label>
@@ -185,7 +190,7 @@ export default function InquiryForm({ workId, unresolvedWorkId, workTitle, initi
         <div>
           <label htmlFor="f-message">需求說明 *</label>
           <textarea id="f-message" rows={3} required value={message} {...invalid("message")}
-            placeholder={workId ? "想了解價格、尺寸調整或製作時間？" : "請描述您想詢問的作品、款式或服務。"}
+            placeholder={workId && !detached ? "想了解價格、尺寸調整或製作時間？" : "請描述您想詢問的作品、款式或服務。"}
             onChange={({ currentTarget }) => {
               currentTarget.setCustomValidity(currentTarget.value.trim() ? "" : errors.message);
               setMessage(currentTarget.value);
@@ -199,7 +204,7 @@ export default function InquiryForm({ workId, unresolvedWorkId, workTitle, initi
       <button type="submit" className="btn-cta-outline" disabled={sending} aria-busy={sending}
         aria-describedby={problem ? "inquiry-submit-error" : undefined}>
         {sending ? t.submitting : problem === "work" ? "改用一般詢價送出" :
-          problem === "conflict" ? recovering ? "改用一般詢價另送一筆" : "將新內容另送一筆" : t.submit}
+          problem === "conflict" ? recoveringId ? "改用一般詢價另送一筆" : "將新內容另送一筆" : t.submit}
       </button>
     </form>
   );

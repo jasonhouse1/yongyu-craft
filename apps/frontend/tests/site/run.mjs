@@ -27,7 +27,7 @@ const work = {
   })),
   descriptionZh: '僅供本機測試，圖片未經實拍授權確認，非販售作品。',
 }
-const works = [work, { ...work, id: 'test-custom', titleZh: '測試用客製戒指', isAvailable: false, isCustomizable: true },
+const works = [work, { ...work, id: 'test-custom', slug: 'test-custom-slug', titleZh: '測試用客製戒指', isAvailable: false, isCustomizable: true },
   { ...work, id: 'test-empty', titleZh: '測試用缺圖作品', coverImage: image('detail-2'), images: [], videoUrl: '/videos/lumiere-hero.mp4' },
   { ...work, id: 'test-broken', titleZh: '測試用損壞圖片', coverImage: '/missing.png', images: [] },
   { ...work, id: 'test-single', coverImage: image('angle-side'), images: [] }]
@@ -51,7 +51,8 @@ const service = http.createServer(async (req, res) => {
   if (route === '/api/works/test-envelope') return reply({ items: [work] })
   if (route === '/api/works/test-malformed') { res.end('{'); return }
   if (route.startsWith('/api/works/')) {
-    const target = works.find(w => w.id === route.split('/').pop() && w.status === 'published')
+    const id = route.split('/').pop()
+    const target = works.find(w => (w.id === id || w.slug === id) && w.status === 'published')
     return reply(target ?? {}, target ? 200 : 404)
   }
   if (route === '/api/campaigns/active') return reply({})
@@ -112,7 +113,7 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login', 'media-approval']
+    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login', 'inquiry-detached', 'media-approval']
     for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : suites) {
       if (!suites.includes(suite)) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')
