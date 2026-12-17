@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { workImagesFor } from "../lib/standInImages";
+import { workImagesFor, workVideoFor } from "../lib/standInImages";
 import { workOffer } from "../lib/workOffer";
 
-const media = { titleZh: "流光戒指", coverImage: "" };
+const media = { id: "test-ring", titleZh: "流光戒指", coverImage: "" };
 const offer = {
   isAvailable: true, isCustomizable: false, currency: "TWD",
   priceType: "fixed", price: 12345,
@@ -27,12 +27,20 @@ test("後台封面在前，圖廊去重並保留替代文字，無封面時改�
     { id: "2", url: "/media/cover.webp", sortOrder: 1 },
     { id: "3", url: " /media/side.webp ", sortOrder: 2 },
   ];
-  const result = workImagesFor({ ...media, coverImage: images[1].url, images });
+  const approved = [images[0].url, images[1].url];
+  const result = workImagesFor({ ...media, coverImage: images[1].url, images }, approved);
   assert.deepEqual(result, [
     { url: images[1].url, altZh: media.titleZh },
     { url: images[0].url, altZh: "側面" },
   ]);
-  assert.equal(workImagesFor({ ...media, images })[0].url, images[0].url);
+  assert.equal(workImagesFor({ ...media, images }, approved)[0].url, images[0].url);
+});
+
+test("未登錄的上傳圖、靜態圖與影片維持缺圖", () => {
+  for (const coverImage of ["/media/unreviewed.webp", "/images/works/lumiere-ring/main.png", "https://example.test/image.png"]) {
+    assert.deepEqual(workImagesFor({ ...media, coverImage }), []);
+    assert.equal(workVideoFor({ id: media.id, videoUrl: "/videos/lumiere-hero.mp4" }), undefined);
+  }
 });
 
 test("定價、區間價與幣別依後台欄位顯示", () => {

@@ -8,8 +8,7 @@ import { notFound } from "next/navigation";
 import InnerNav from "@/components/ui/InnerNav";
 import FavoriteButton from "@/components/ui/FavoriteButton";
 import WorkGallery from "@/components/ui/WorkGallery";
-import { heroVideoFor } from "@/lib/heroVideos";
-import { workImagesFor } from "@/lib/standInImages";
+import { workImagesFor, workVideoFor } from "@/lib/standInImages";
 import { workOffer } from "@/lib/workOffer";
 import "./work-detail.css";
 import "./gallery.css";
@@ -64,7 +63,7 @@ export default async function WorkDetailPage({
 
   const images = workImagesFor(work);
   const cover = images[0]?.url;
-  const heroVideo = work.videoUrl?.trim() || heroVideoFor(cover);
+  const heroVideo = workVideoFor(work);
   const offer = workOffer(work);
   const inquiryHref = `/inquiry?workId=${encodeURIComponent(work.id)}`;
   const specs = [

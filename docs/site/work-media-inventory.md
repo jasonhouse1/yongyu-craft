@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `public/images/works/` 舊概念圖 | 4 個 PNG。liuguang-ring、xinggui-necklace、shanlan-bracelet、shuidi-earring | [前端篩選](../../apps/frontend/lib/standInImages.ts)比對解碼後檔名，涵蓋絕對網址、查詢參數及大小寫。改名、重傳為 UUID 或另做裁切都會失去辨識能力。 |
 | `public/images/works/lumiere-ring/` | 9 個 PNG。main、angle-front、angle-side、detail-1、detail-2、ring-transparent、alpha、alpha-inverted、normal | 主圖、角度、局部、去背或加工素材。檔名無法證明實拍、對應款號與公開授權。此次只在隔離頁面以「測試用戒指」檢查操作。 |
-| `public/videos/lumiere-hero.mp4` | 1 支既有影片 | [舊版資料夾對照](../../apps/frontend/lib/heroVideos.ts)依封面路徑取用。影片同樣需要確認款號、是否為示意及授權，不能當作實物證明。 |
+| `public/videos/lumiere-hero.mp4` | 1 支既有影片 | 已撤除依封面路徑自動配對。影片同樣需要確認款號、是否為示意及授權，不能當作實物證明。 |
 | 後台上傳 | `POST /api/upload` → `/media/<uuid>.webp` | 接受 JPEG、PNG 和 WebP，重新編碼後公開可讀。路徑不代表來源與核准。不能上傳客戶私照、私稿或證書。舊 uploads 目錄只見佔位檔。 |
 | 後台貼入 URL | Work.coverImage 字串及 Work.images 陣列 | 可混用本機與外部網址，外部內容可被替換或失效。正式資料未盤點，不推定為品牌攝影。 |
 
@@ -19,8 +19,8 @@
 - [圖片管理器](../../apps/frontend/components/admin/WorkImagesManager.tsx)可多選上傳、貼網址、左右移動、設封面、移除。第一張可自動成為封面。編輯畫面可顯示既有替代文字，未提供逐圖編輯替代文字或來源核准的控制。
 - [後台寫入契約](../../apps/backend/src/modules/admin/admin-works.controller.ts)的圖片物件有 id、url、altZh、sortOrder。沒有來源分類、權利人、使用期限或核准欄位。Work 有 videoUrl 且公開快照可讀，這份管理 API 和現行表單沒有對應影片編輯入口。
 - 首頁、型錄與收藏用 [WorkThumbnail](../../apps/frontend/components/works/WorkThumbnail.tsx)，與詳情共用圖片篩選。收藏 API 若只回封面就沒有次圖可替補。分享預覽依 [workMetadata](../../apps/frontend/lib/workMetadata.ts)維持純文字。
-- [首頁工藝段落](../../apps/frontend/components/hero/CraftSection.tsx)另有固定使用 detail-2.png 作低透明度背景的舊設定，未經作品 API。這一輪未動首頁開場或該段素材，後續需確認背景授權及替換方式。
-- 前端仍會顯示後台提供且未命中排除規則的圖片。這是已知限制，上架前須逐件查核，沒有建立「上傳等於實拍」的判斷。
+- 首頁工藝段落已移除 detail-2.png 的固定背景。
+- 前端依作品 ID 與完整素材網址，查對 [公開展示清單](../../apps/frontend/lib/approvedWorkMedia.ts)。目前沒有逐件核准紀錄，清單為空，公開頁走缺圖狀態。後台可繼續編輯，分享維持純文字。
 
 ## 建議規劃，尚未變更 schema
 
@@ -32,3 +32,9 @@
 | 未分類／待查 | 尚缺來源或授權 | 先保留草稿，缺圖以文字說明，不按名稱補圖。 |
 
 先用[董事長確認單](brand-confirmation.md)逐檔對照作品、檔名與授權。素材替換必須重新核准。下階段如獲同意，再設計逐張媒體識別、來源、核准狀態與用途限制，讓後台和公開 API 都能執行同一規則。不要把來源塞進替代文字或靠檔名當成永久證據。
+
+## 第 5 輪 IR-10 公開決定
+
+上述四張舊概念圖、九張待查圖與一支待查影片均未登錄。後台既有圖片、影片與外部網址須逐件核准後，才能以對應作品 ID、用途與完整網址登錄。設計示意須有核准用途與清楚標示的獨立位置，目前缺少可辨識這類素材的契約與呈現入口，因此不放入實拍圖廊。AI 概念圖只供構思或經標示的氣氛內容。核准時在本清冊記錄原檔、款號、權利人、用途、期限、核准人及日期，更換內容須重審。
+
+本段控制頁面展示。既有靜態檔與上傳服務仍可能以直接網址讀取，公開 API 的作品資料仍依既有契約提供媒體欄位。若需撤回已公開網址，須另確認實際資產、使用者與儲存層處置。

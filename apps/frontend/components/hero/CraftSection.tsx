@@ -51,19 +51,6 @@ export default function CraftSection() {
         overflow: 'hidden',
       }}
     >
-      {/* Global brushed texture base layer */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundImage: 'url(/images/works/lumiere-ring/detail-2.png)',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          opacity: 0.03,
-          pointerEvents: 'none',
-        }}
-      />
-
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0' }}>
         {ITEMS.map((item, i) => (
           <div
@@ -75,20 +62,6 @@ export default function CraftSection() {
               overflow: 'hidden',
             }}
           >
-            {/* Per-line texture highlight */}
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                opacity: 0.07,
-                pointerEvents: 'none',
-                height: '100%',
-                backgroundImage: 'url(/images/works/lumiere-ring/detail-2.png)',
-                backgroundSize: 'cover',
-                backgroundPosition: `center ${i * 33}%`,
-              }}
-            />
-
             {/* Main text */}
             <div style={{ position: 'relative', zIndex: 1 }}>
               <span

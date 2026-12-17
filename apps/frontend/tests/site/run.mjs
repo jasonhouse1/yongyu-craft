@@ -21,14 +21,14 @@ const image = name => '/images/works/lumiere-ring/' + name + '.png'
 const work = {
   id: 'test-ring', titleZh: '測試用戒指', categoryId: 'ring', slug: 'test-ring',
   status: 'published', materials: ['材質測試'], techniques: ['工法測試'], priceType: 'inquiry',
-  currency: 'TWD', isAvailable: true, isCustomizable: false, coverImage: image('main'),
+  videoUrl: '/videos/test-only-unavailable.mp4', currency: 'TWD', isAvailable: true, isCustomizable: false, coverImage: image('main'),
   images: ['angle-side', 'detail-1'].map((name, i) => ({
     id: String(i), sortOrder: i, url: image(name), altZh: '測試視角 ' + (i + 2),
   })),
   descriptionZh: '僅供本機測試，圖片未經實拍授權確認，非販售作品。',
 }
 const works = [work, { ...work, id: 'test-custom', titleZh: '測試用客製戒指', isAvailable: false, isCustomizable: true },
-  { ...work, id: 'test-empty', titleZh: '測試用缺圖作品', coverImage: '', images: [] },
+  { ...work, id: 'test-empty', titleZh: '測試用缺圖作品', coverImage: image('detail-2'), images: [], videoUrl: '/videos/lumiere-hero.mp4' },
   { ...work, id: 'test-broken', titleZh: '測試用損壞圖片', coverImage: '/missing.png', images: [] },
   { ...work, id: 'test-single', coverImage: image('angle-side'), images: [] }]
 const api = inquiryFixture(works)
@@ -69,6 +69,10 @@ function sandbox() {
       recursive: true, filter: file => !path.basename(file).startsWith('.') && path.basename(file) !== 'server',
     })
   }
+  const approved = Object.fromEntries(works.filter(({ id }) => id !== 'test-empty').map(({ id, coverImage, images, videoUrl }) =>
+    [id, { images: [coverImage, ...images.map(({ url }) => url)], video: videoUrl }]))
+  fs.writeFileSync(path.join(dir, 'lib/approvedWorkMedia.ts'),
+    'export const approvedWorkMedia: Readonly<Record<string, { images: string[]; video?: string } | undefined>> = ' + JSON.stringify(approved))
   fs.symlinkSync(path.join(frontend, 'node_modules'), path.join(dir, 'node_modules'), 'junction')
   const layout = path.join(dir, 'app/layout.tsx')
   fs.writeFileSync(layout, fs.readFileSync(layout, 'utf8').replace(/import .* from "next\/font\/google";/, '')
@@ -108,7 +112,7 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login']
+    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login', 'media-approval']
     for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : suites) {
       if (!suites.includes(suite)) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')

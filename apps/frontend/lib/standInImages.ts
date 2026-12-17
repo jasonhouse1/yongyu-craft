@@ -1,4 +1,5 @@
 import type { WorkSnapshot } from "./api";
+import { approvedWorkMedia } from "./approvedWorkMedia";
 
 // 這四個舊檔是概念圖。即使從後台以絕對網址或帶版本參數的網址傳回，也不放進商品圖廊。
 const CONCEPT_FILES = new Set([
@@ -18,10 +19,10 @@ export function isConceptStandIn(url: string): boolean {
   }
 }
 
-export type WorkMedia = Pick<WorkSnapshot, "coverImage" | "titleZh"> & Partial<Pick<WorkSnapshot, "images">>;
+export type WorkMedia = Pick<WorkSnapshot, "id" | "coverImage" | "titleZh"> & Partial<Pick<WorkSnapshot, "images">>;
 
 /** 封面優先，接著沿用後台圖廊順序。無可用圖片時回傳空陣列。 */
-export function workImagesFor(work: WorkMedia) {
+export function workImagesFor(work: WorkMedia, approved = approvedWorkMedia[work.id]?.images ?? []) {
   const images: { url: string; altZh?: string }[] = [];
   const seen = new Set<string>();
   for (const image of [
@@ -29,9 +30,14 @@ export function workImagesFor(work: WorkMedia) {
     ...(work.images ?? []),
   ]) {
     const url = typeof image?.url === "string" ? image.url.trim() : "";
-    if (!url || seen.has(url) || isConceptStandIn(url)) continue;
+    if (!url || seen.has(url) || !approved.includes(url) || isConceptStandIn(url)) continue;
     seen.add(url);
     images.push({ url, altZh: image.altZh || work.titleZh });
   }
   return images;
+}
+
+export function workVideoFor(work: Pick<WorkSnapshot, "id" | "videoUrl">) {
+  const url = work.videoUrl?.trim();
+  return url && url === approvedWorkMedia[work.id]?.video ? url : undefined;
 }
