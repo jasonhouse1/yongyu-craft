@@ -1,14 +1,25 @@
 import { once } from "node:events";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../generated/prisma/client";
 
 // 此子程序 只接受驗收程序透過 IPC 傳入的單次密碼。
 async function main() {
   if (!process.send || process.env.YY_APPROVED_LOCAL_PG !== "AP-R10-disposable-only") {
     throw Error("WORKER_NOT_APPROVED");
   }
-  const [password] = await once(process, "message");
+  const [message] = await once(process, "message");
+  const { password, acceptMail } = message ?? {};
   if (typeof password !== "string" || !/^[a-f0-9]{64}$/.test(password)) throw Error("WORKER_CREDENTIAL");
-  process.env.DATABASE_URL = "postgresql://yy_r5_test:" + password + "@127.0.0.1:54329/yongyu_r5_acceptance";
+  const client = new PrismaClient({ adapter: new PrismaPg({
+    host: "127.0.0.1", port: 54329, user: "yy_r5_test", database: "yongyu_r5_acceptance",
+    password, ssl: false, connectionTimeoutMillis: 3000,
+  }) });
+  Object.assign(globalThis, { prisma: client });
   globalThis.fetch = async () => {
+    if (acceptMail === true) {
+      process.send?.("mail-attempt");
+      return Response.json({ id: "ap-r10-local-provider" });
+    }
     process.send?.("network-blocked");
     throw Error("WORKER_NETWORK_BLOCKED");
   };

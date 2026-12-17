@@ -83,11 +83,18 @@ function sandbox() {
 }
 
 async function run() {
+  const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login', 'inquiry-detached', 'work-visibility', 'media-approval']
+  const selected = process.argv.slice(2)
+  const postgresLogin = selected.length === 1 && selected[0] === 'admin-login-pg'
+  const backend = process.env.YY_PG_BROWSER_ORIGIN
+  if (postgresLogin && !/^http:\/\/127\.0\.0\.1:\d+$/.test(backend ?? '')) {
+    throw Error('實庫登入驗收僅接受隔離後端')
+  }
   sandbox()
   service.listen(0, host)
   await once(service, 'listening')
   const env = { TEMP: dir, TMP: dir, TMPDIR: dir, NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'development',
-    NEXT_PUBLIC_API_URL: origin(service.address().port) }
+    NEXT_PUBLIC_API_URL: postgresLogin ? backend : origin(service.address().port) }
   for (const k of ['SystemRoot','PATH','COMSPEC','PATHEXT','WINDIR','ProgramFiles','ProgramFiles(x86)']) {
     if (process.env[k]) env[k] = process.env[k]
   }
@@ -114,9 +121,8 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login', 'inquiry-detached', 'work-visibility', 'media-approval']
-    for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : suites) {
-      if (!suites.includes(suite)) throw Error('未知測試')
+    for (const suite of selected.length ? selected : suites) {
+      if (!suites.includes(suite) && !postgresLogin) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')
       await check.default(context)
       console.log('通過', suite)

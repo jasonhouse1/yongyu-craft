@@ -1,8 +1,7 @@
-import { defineConfig, env } from "prisma/config";
+import { defineConfig } from "prisma/config";
 
-// 用既有 schema 與 migrations，跳過一般設定的 dotenv。
+// Windows 的 Prisma engine 需要 datasource 參數。空庫與 schema diff 不連線。
 export default defineConfig({
   schema: "../prisma/schema.prisma",
-  migrations: { path: "../prisma/migrations" },
-  datasource: { url: env("DATABASE_URL") },
+  datasource: { url: "postgresql://schema_only@127.0.0.1:1/schema_only" },
 });

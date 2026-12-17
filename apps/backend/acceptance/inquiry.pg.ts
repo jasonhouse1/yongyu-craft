@@ -91,9 +91,9 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
   });
   const app = express();
   app.use(express.json());
-  let discard = false;
+  let holdResponse = false;
   app.use("/api/inquiries", (_req, res, next) => {
-    if (discard) res.json = () => { res.destroy(); return res; };
+    if (holdResponse) res.json = () => res;
     next();
   }, inquiryRouter);
   // 建立 105 筆的測試路徑與實際限流路徑分開，避免把關閉限流誤當成驗收。
@@ -116,7 +116,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     const [tables] = await prisma.$queryRaw<{ works: boolean; members: boolean }[]>`
       SELECT to_regclass('public.works') IS NOT NULL AS works,
         to_regclass('public.members') IS NOT NULL AS members`;
-    if (!tables.works || !tables.members) throw Error("既有 migration 未建立 works／members，主驗收中止");
+    if (!tables.works || !tables.members) throw Error("驗收庫缺少 works／members");
     if (await prisma.inquiry.count() || await prisma.outboxEvent.count()
       || await prisma.work.count() || await prisma.member.count()) {
       throw Error("驗收庫條件不符，拒絕寫入");
@@ -128,9 +128,9 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     isolated.url = await listen(sink);
     const base = await listen(server);
     const body = { name: "本機測試", email: "test-customer@example.invalid", message: "AP-R10 本機測試" };
-    const post = (key: string, patch: object = {}, path = "/api/inquiries") => fetch(base + path, {
+    const post = (key: string, patch: object = {}, path = "/api/inquiries", signal?: AbortSignal) => fetch(base + path, {
       method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ ...body, ...patch }), redirect: "error",
+      body: JSON.stringify({ ...body, ...patch }), redirect: "error", signal,
     });
     const admin = (path: string, patch?: object) => fetch(base + "/api/admin/inquiries" + path, {
       headers: { "x-admin-key": isolated.session, "Content-Type": "application/json" },
@@ -204,15 +204,16 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(await reader.outboxEvent.count({ where: { status: "processed" } })).toBe(2);
     console.log("PASS｜單程序重疊輪詢與部分拒收；補寄後 2 筆 processed／2 封");
     const retry = randomUUID();
-    discard = true;
-    await expect(post(retry, { inquiryType: "custom", workId })).rejects.toThrow();
-    discard = false;
+    holdResponse = true;
+    await expect(post(retry, { inquiryType: "custom", workId }, "/api/inquiries", AbortSignal.timeout(1000)))
+      .rejects.toMatchObject({ name: "TimeoutError" });
+    holdResponse = false;
     expect(await reader.inquiry.count()).toBe(2);
     expect((await post(retry, { inquiryType: "custom", workId })).status).toBe(201);
     expect(await reader.inquiry.count()).toBe(2);
     const custom = await reader.inquiry.findFirstOrThrow({ where: { inquiryType: "custom", workId } });
     expect(receipt.parse(await (await post(retry, { inquiryType: "custom", workId })).json()).inquiryId).toBe(custom.id);
-    console.log("PASS｜作品、客製；提交後斷回應，以同鍵重試維持同回執");
+    console.log("PASS｜作品、客製；回應暫停致客戶端逾時，實庫確認已提交，同鍵維持同回執");
     const ir04Key = randomUUID();
     let entered!: () => void;
     let release!: () => void;
@@ -242,12 +243,14 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
         throw Error("未觀察到 PostgreSQL 等鎖：" + event);
       }
       await waitForLock("Lock", "advisory");
-      archive = reader.work.update({ where: { id: workId }, data: { status: "archived" } });
+      // PrismaPromise 是惰性的，先啟動查詢才能觀察 UPDATE 等待。
+      archive = reader.work.update({ where: { id: workId }, data: { status: "archived" } }).then(row => row);
       await waitForLock("Lock", "transactionid");
     } finally {
       release();
       await Promise.allSettled([initial, concurrent, archive]);
     }
+    await archive;
     expect((await initial).status).toBe(201);
     const replay = await concurrent!;
     expect(replay.status).toBe(201);
@@ -284,15 +287,91 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(inbox.every(mail => mail.subject && mail.html.includes("本機測試"))).toBe(true);
     expect(pageData.parse(await (await admin("?review=1")).json()).total).toBe(0);
     console.log("PASS｜210 事件／210 封，待核對歸零");
+
+    const probe = await reader.outboxEvent.create({ data: {
+      aggregateId: id, aggregateType: "inquiry", eventType: "INQUIRY_STUDIO",
+      correlationId: randomUUID(), payload: { version: 2 }, status: "inquiry_queued",
+    } });
+    const workers: Awaited<ReturnType<typeof startMailWorker>>[] = [];
+    try {
+      for (let i = 0; i < 2; i++) workers.push(await startMailWorker(true));
+      const claimStart = performance.now();
+      for (const { worker } of workers) worker.send("run");
+      for (const handle of workers) expect((await handle.closed)[0]).toBe(0);
+      expect(workers.flatMap(handle => handle.messages)).toEqual(["mail-attempt"]);
+      expect(await reader.outboxEvent.findUnique({ where: { eventId: probe.eventId } }))
+        .toMatchObject({ status: "processed", retryCount: 0 });
+      console.log("PASS｜IR-07 兩個獨立程序只寄送一次，" + Math.round(performance.now() - claimStart) + " ms");
+
+      const stale = await reader.outboxEvent.create({ data: {
+        aggregateId: id, aggregateType: "inquiry", eventType: "INQUIRY_CONFIRMATION",
+        correlationId: randomUUID(), payload: { version: 2 }, status: "inquiry_sending",
+        lastRetryAt: new Date(Date.now() - 301_000),
+      } });
+      const restart = await startMailWorker(true);
+      workers.push(restart);
+      const recoveryStart = performance.now();
+      restart.worker.send("run");
+      expect((await restart.closed)[0]).toBe(0);
+      expect(restart.messages).toEqual([]);
+      expect(await reader.outboxEvent.findUnique({ where: { eventId: stale.eventId } }))
+        .toMatchObject({ status: "unknown", errorMessage: "STALE_CLAIM", retryCount: 0 });
+      console.log("PASS｜IR-08 第三程序將模擬過期認領轉 unknown，零寄件，" + Math.round(performance.now() - recoveryStart) + " ms");
+    } finally {
+      for (const { worker, closed } of workers) {
+        if (worker.exitCode === null && worker.signalCode === null) worker.kill();
+        await closed;
+      }
+    }
+    await checkAdminBrowser();
   } finally {
     server.close();
     sink.close();
     await Promise.all([prisma.$disconnect(), reader.$disconnect()]);
   }
-});
+}, 180_000);
 
 
-async function startMailWorker() {
+async function checkAdminBrowser() {
+  // 瀏覽器案例從新的 IP 限流計數開始，與先前刻意發出的錯誤請求隔離。
+  const app = express();
+  app.use("/api/admin", adminLimiter(false));
+  app.use("/api/admin/works", adminWorksRouter);
+  app.use("/api/admin/inquiries", adminInquiriesRouter);
+  const server = createServer(app);
+  try {
+    const browserStart = performance.now();
+    const base = await listen(server);
+    const headers = { "x-admin-key": isolated.session };
+    for (let page = 1; page <= 12; page++) {
+      expect((await fetch(base + "/api/admin/inquiries?page=" + page, { headers })).status).toBe(200);
+    }
+    const frontend = fileURLToPath(new URL("../../frontend/", import.meta.url));
+    const browser = fork("tests/site/run.mjs", ["admin-login-pg"], {
+      cwd: frontend,
+      execArgv: [],
+      env: { ...process.env, SITE_CHECK_ROUND: "5", YY_PG_BROWSER_ORIGIN: base, YY_PG_BROWSER_SESSION: isolated.session },
+      silent: true,
+    });
+    const browserOutput: Buffer[] = [];
+    browser.stdout?.on("data", chunk => browserOutput.push(chunk));
+    browser.stderr?.on("data", chunk => browserOutput.push(chunk));
+    if ((await once(browser, "close"))[0] !== 0) {
+      const detail = Buffer.concat(browserOutput).toString("utf8").split(isolated.session).join("[遮蔽]");
+      throw Error("隔離 Edge 登入驗收失敗\n" + detail.slice(-2500));
+    }
+    console.log("PASS｜Edge 實測後台未登入、錯誤憑證、登入查單與登出，" + Math.round(performance.now() - browserStart) + " ms");
+    for (let i = 0; i < 8; i++) {
+      expect((await fetch(base + "/api/admin/works?limit=1")).status).toBe(401);
+    }
+    expect((await fetch(base + "/api/admin/works?limit=1")).status).toBe(429);
+    console.log("PASS｜管理中介層：12 次正常翻頁不耗登入額度，累計第 11 次驗證回 429");
+  } finally {
+    server.close();
+  }
+}
+
+async function startMailWorker(acceptMail = false) {
   const worker = fork(fileURLToPath(new URL("./mail-pg-worker.ts", import.meta.url)), {
     execArgv: ["--import", "tsx"],
     env: { ...process.env, YY_APPROVED_LOCAL_PG: "AP-R10-disposable-only" },
@@ -307,7 +386,7 @@ async function startMailWorker() {
     ]);
     expect(await nextMessage()).toBe("waiting-for-credentials");
     const ready = nextMessage();
-    worker.send(isolated.connection.password);
+    worker.send({ password: isolated.connection.password, acceptMail });
     expect(await ready).toBe("ready");
   } catch (error) {
     worker.kill();

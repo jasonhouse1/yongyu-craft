@@ -26,9 +26,10 @@ function redact(output) {
   return output.replace(/postgres(?:ql)?:\/\/[^\s"'<>]+/gi, "[連線字串已遮蔽]");
 }
 
-function run(command, extraEnv) {
+function run(args, extraEnv) {
   const env = Object.fromEntries(
-    ["Path", "SystemRoot", "ComSpec", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA"]
+    ["Path", "SystemRoot", "ComSpec", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+      "WINDIR", "ProgramFiles", "ProgramFiles(x86)"]
       .filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]),
   );
   env.CHECKPOINT_DISABLE = "1";
@@ -37,13 +38,16 @@ function run(command, extraEnv) {
   env.TMP = env.TEMP;
   const start = performance.now();
   return new Promise((resolve, reject) => {
-    const child = spawn(command, { cwd, env: { ...env, ...extraEnv }, shell: true, windowsHide: true });
-    const chunks = [];
-    child.stdout.on("data", data => chunks.push(data));
-    child.stderr.on("data", data => chunks.push(data));
+    const child = spawn(process.execPath, args, { cwd, env: { ...env, ...extraEnv }, windowsHide: true });
+    const stdout = [];
+    const stderr = [];
+    child.stdout.on("data", data => stdout.push(data));
+    child.stderr.on("data", data => stderr.push(data));
     child.once("error", reject);
     child.once("close", code => {
-      console.log(redact(Buffer.concat(chunks).toString("utf8")));
+      const output = Buffer.concat(stdout).toString("utf8");
+      console.log(redact(output));
+      console.error(redact(Buffer.concat(stderr).toString("utf8")));
       console.log(`子程序結果 ${code}，${Math.round(performance.now() - start)} ms`);
       if (code === 0) resolve();
       else reject(Error("SUBPROCESS_FAILED"));
@@ -86,16 +90,39 @@ try {
   createdDatabase = true;
   await admin.query(`REVOKE CONNECT ON DATABASE ${database} FROM PUBLIC`);
 
-  stage = "既有 migration";
-  await run("pnpm exec prisma migrate deploy --config acceptance/prisma.pg.config.ts", {
-    DATABASE_URL: `postgresql://${role}:${password}@${host}:${port}/${database}`,
+  stage = "產生及套用現行 schema DDL";
+  const ddlFile = fileURLToPath(new URL("../../../.hub/c4a.sql", import.meta.url));
+  await run(["node_modules/prisma/build/index.js", "migrate", "diff", "--config", "acceptance/prisma.pg.config.ts",
+    "--from-empty", "--to-schema", "prisma/schema.prisma", "--script", "--output", ddlFile], {});
+  const ddl = readFileSync(ddlFile, "utf8");
+  if (!ddl.includes('CREATE TABLE "works"') || !ddl.includes('CREATE TABLE "outbox_events"')) {
+    throw Error("DDL_SCHEMA_REJECTED");
+  }
+  const provisioner = new pg.Client({
+    host, port, database, user: role, password, ssl: false, connectionTimeoutMillis: 3000,
   });
+  try {
+    await provisioner.connect();
+    const { rows: [target] } = await provisioner.query("SELECT current_database() AS db, current_user AS role");
+    if (target.db !== database || target.role !== role) throw Error("DDL_TARGET_REJECTED");
+    const start = performance.now();
+    await provisioner.query("BEGIN");
+    await provisioner.query(ddl);
+    await provisioner.query("COMMIT");
+    const { rows: [tables] } = await provisioner.query(
+      "SELECT count(*)::int AS count FROM pg_tables WHERE schemaname = 'public'",
+    );
+    console.log(`現行 DDL 建立 ${tables.count} 張表，${Math.round(performance.now() - start)} ms`);
+  } finally {
+    await provisioner.end();
+  }
+
   stage = "Vitest 實庫驗收";
-  await run("pnpm exec vitest run -c acceptance/pg.config.ts", {
+  await run(["node_modules/vitest/vitest.mjs", "run", "-c", "acceptance/pg.config.ts"], {
     YY_APPROVED_LOCAL_PG: approval, YY_R5_PG_PASSWORD: password,
   });
 } catch (error) {
-  const safeCode = /^[0-9A-Z_]+$/.test(error?.code ?? "") ? error.code : error?.name ?? "Error";
+  const safeCode = /^[0-9A-Z_]+$/.test(error?.code ?? "") ? error.code : (/^[A-Z_]+$/.test(error?.message ?? "") ? error.message : error?.name ?? "Error");
   console.error(`${stage}失敗（${safeCode}）`);
   process.exitCode = 1;
 } finally {
