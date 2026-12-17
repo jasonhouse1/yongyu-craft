@@ -2,14 +2,17 @@ import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
 
 async function swipe(page, cdp, selector, direction) {
+  // 連續瞬送 touchMove 會觸發 Chromium 慣性捲動，下一次點按只會停止捲動。
+  // 模擬指尖移動的節奏，並在終點停留一拍再放開，保留原生 click 的驗收。
+  const stepMs = 60
   const { x, y, width, height } = await page.locator(selector).boundingBox()
   const points = n => [{ x: x + width * (0.5 + n * direction), y: y + height * 0.5 }]
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(-0.24) })
   for (const n of [-0.1, 0, 0.12, 0.24]) {
-    await page.waitForTimeout(60)
+    await page.waitForTimeout(stepMs)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(n) })
   }
-  await page.waitForTimeout(60)
+  await page.waitForTimeout(stepMs)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 
