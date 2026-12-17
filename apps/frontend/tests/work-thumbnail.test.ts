@@ -1,9 +1,30 @@
 import 'global-jsdom/register'
-import { test } from 'node:test'
+import { afterEach, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { render, fireEvent } from '@testing-library/react'
 import WorkThumbnail from '../components/works/WorkThumbnail'
+import { approvedWorkMedia } from '../lib/approvedWorkMedia'
+
+// IR-10 後縮圖只顯示逐件登錄的網址。測試期間暫時登錄合成作品，結束後還原為正式清單。
+const registry = approvedWorkMedia as Record<string, { images: readonly string[] } | undefined>
+beforeEach(() => {
+  registry.one = { images: ['/broken.webp', '/backup.webp', '/failed-before-mount.webp', '/liuguang-ring.png'] }
+  registry.two = { images: ['/broken.webp'] }
+})
+afterEach(() => {
+  delete registry.one
+  delete registry.two
+})
+
+test('未登錄的網址不顯示，直接呈現缺圖說明', () => {
+  const { container, unmount } = render(createElement(WorkThumbnail, { work: {
+    id: 'unregistered', titleZh: '測試戒指', coverImage: '/broken.webp', images: [],
+  } }))
+  assert.equal(container.querySelector('img'), null)
+  assert.match(container.textContent ?? '', /尚無作品照片/)
+  unmount()
+})
 
 test('縮圖忽略概念圖，失敗後依序換圖並在更換作品時重置', () => {
   const work = {
