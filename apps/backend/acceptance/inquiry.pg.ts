@@ -1,8 +1,16 @@
 // AP-R10。僅限核准後、預先備妥的單次驗收庫。不得改成使用環境連線字串。
+import { fork } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import jwt from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import express from "express";
+import bcrypt from "bcryptjs";
+import { setTimeout as delay } from "node:timers/promises";
+import { adminWorksRouter } from "../src/modules/admin/admin-works.controller";
+import { memberAuthRouter } from "../src/modules/member/member-auth.controller";
+import { memberProfileRouter } from "../src/modules/member/member-profile.controller";
 import { z } from "zod";
 import { expect, it, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -16,16 +24,20 @@ import { prisma } from "../src/shared/db/prisma";
 const isolated = vi.hoisted(() => {
   if (process.env.YY_APPROVED_LOCAL_PG !== "AP-R10-disposable-only") throw Error("尚未核准真 PostgreSQL 驗收");
   for (const name of Object.keys(process.env)) if (name.startsWith("PG")) delete process.env[name];
+  const password = process.env.YY_R5_PG_PASSWORD;
+  if (!password || !/^[a-f0-9]{64}$/.test(password)) throw Error("缺少本次專用憑證");
+  delete process.env.YY_R5_PG_PASSWORD;
+  process.env.JWT_SECRET = crypto.randomUUID();
   const session = crypto.randomUUID();
   process.env.ADMIN_SECRET_KEY = session;
   process.env.RESEND_API_KEY = crypto.randomUUID();
   process.env.RESEND_FROM_EMAIL = "test-from@example.invalid";
   process.env.INQUIRY_NOTIFY_EMAIL = "test-studio@example.invalid";
   return {
-    url: "", failEvent: false, rejectConfirmation: false, session,
+    url: "", afterEvents: undefined as (() => Promise<void>) | undefined, failEvent: false, rejectConfirmation: false, session,
     connection: {
-      host: "127.0.0.1", port: 55432, user: "yy_r3_test", database: "yongyu_r3_acceptance",
-      password: crypto.randomUUID(), ssl: false, connectionTimeoutMillis: 3000,
+      host: "127.0.0.1", port: 54329, user: "yy_r5_test", database: "yongyu_r5_acceptance",
+      password, ssl: false, connectionTimeoutMillis: 3000,
     },
   };
 });
@@ -38,6 +50,7 @@ vi.mock("../src/shared/db/prisma", async () => {
   return { prisma: client.$extends({ query: { outboxEvent: {
     async createMany({ args, query }) {
       const written = await query(args);
+      await isolated.afterEvents?.();
       if (isolated.failEvent) throw Error("TEST_AFTER_OUTBOX_WRITE");
       return written;
     },
@@ -87,16 +100,31 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
   app.use("/limited", inquiryLimiter(false), inquiryRouter);
   app.use("/api/admin", adminLimiter(false));
   app.use("/api/admin/inquiries", adminInquiriesRouter);
+  app.use("/api/admin/works", adminWorksRouter);
+  app.use("/api/member", memberAuthRouter, memberProfileRouter);
+  const requestError: express.ErrorRequestHandler = (_error, _req, res, _next) => {
+    res.status(500).json({ code: "ACCEPTANCE_REQUEST_FAILED" });
+  };
+  app.use(requestError);
   const server = createServer(app);
   const reader = new PrismaClient({ adapter: new PrismaPg(isolated.connection) });
   try {
     const [guard] = await prisma.$queryRaw<{ ok: boolean }[]>`
-      SELECT current_database() = 'yongyu_r3_acceptance' AND current_user = 'yy_r3_test'
-        AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 55432 AS ok`;
-    if (!guard?.ok || await prisma.inquiry.count() || await prisma.outboxEvent.count()
-      || await prisma.work.count() !== 1 || !await prisma.work.findFirst({ where: { id: workId, status: "published" } })) {
+      SELECT current_database() = 'yongyu_r5_acceptance' AND current_user = 'yy_r5_test'
+        AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 54329 AS ok`;
+    if (!guard?.ok) throw Error("驗收庫連線條件不符");
+    const [tables] = await prisma.$queryRaw<{ works: boolean; members: boolean }[]>`
+      SELECT to_regclass('public.works') IS NOT NULL AS works,
+        to_regclass('public.members') IS NOT NULL AS members`;
+    if (!tables.works || !tables.members) throw Error("既有 migration 未建立 works／members，主驗收中止");
+    if (await prisma.inquiry.count() || await prisma.outboxEvent.count()
+      || await prisma.work.count() || await prisma.member.count()) {
       throw Error("驗收庫條件不符，拒絕寫入");
     }
+    await prisma.work.create({ data: {
+      id: workId, slug: workId, status: "published", titleZh: "AP-R10 合成作品",
+      descriptionZh: "本機驗收專用", categoryId: "test-ap-r10", materials: [], techniques: [],
+    } });
     isolated.url = await listen(sink);
     const base = await listen(server);
     const body = { name: "本機測試", email: "test-customer@example.invalid", message: "AP-R10 本機測試" };
@@ -114,6 +142,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(await reader.inquiry.count()).toBe(0);
     expect(await reader.outboxEvent.count()).toBe(0);
     isolated.failEvent = false;
+    console.log("PASS｜交易回滾：503，0 單／0 事件");
     const responses = await Promise.all(Array.from({ length: 8 }, () => post(key, { workId })));
     expect(responses.every(r => r.status === 201)).toBe(true);
     const receipt = z.object({ inquiryId: z.string().min(1) });
@@ -123,6 +152,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(await reader.inquiry.count()).toBe(1);
     expect(await reader.outboxEvent.count()).toBe(2);
     expect((await post(key, { workId, message: "測試另一需求" })).status).toBe(409);
+    console.log("PASS｜ID-01：8 個並行同鍵 201，1 單／2 事件；同鍵異內容 409");
     const original = await reader.inquiry.findUniqueOrThrow({ where: { id } });
     const patch = { status: "contacted", adminNote: "測試內部", updatedAt: original.updatedAt.toISOString() };
     expect((await admin("/" + id + "/status", { status: "closed", adminNote: "" })).status).toBe(400);
@@ -141,6 +171,28 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect((await fetch(base + "/api/inquiries/" + id)).status).toBe(404);
     expect((await fetch(base + "/api/admin/inquiries/" + id)).status).toBe(401);
     expect((await admin("/" + id)).status).toBe(200);
+    const memberPassword = randomUUID();
+    const email = "test-member@example.invalid";
+    await reader.member.create({ data: { email, passwordHash: await bcrypt.hash(memberPassword, 4), isVerified: true } });
+    const login = await fetch(base + "/api/member/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: memberPassword }),
+    });
+    expect(login.status).toBe(200);
+    const { token } = z.object({ token: z.string().min(1) }).parse(await login.json());
+    const memberHeaders = { Authorization: "Bearer " + token };
+    const history = await fetch(base + "/api/member/inquiries", { headers: memberHeaders });
+    expect(history.status).toBe(403);
+    expect(await history.json()).toEqual({ code: "INQUIRY_HISTORY_UNAVAILABLE" });
+    const validation = base + "/api/admin/works?limit=1";
+    expect((await fetch(validation, { headers: { "x-admin-key": randomUUID() } })).status).toBe(401);
+    expect((await fetch(validation, { headers: { "x-admin-key": isolated.session } })).status).toBe(200);
+    expect((await fetch(base + "/api/admin/inquiries", { headers: memberHeaders })).status).toBe(401);
+    expect((await fetch(base + "/api/admin/inquiries/" + id + "/status", {
+      headers: { ...memberHeaders, "Content-Type": "application/json" },
+      method: "PUT", body: JSON.stringify(patch),
+    })).status).toBe(401);
+    console.log("PASS｜登入後端、會員 JWT 與管理權限；公開 404、會員歷史 403、同版備註更新 200／409");
     isolated.rejectConfirmation = true;
     await Promise.all([processInquiryMail(), processInquiryMail()]);
     expect(inbox.length).toBe(1);
@@ -150,6 +202,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(inbox.length).toBe(2);
     expect(inbox[1].to === body.email && inbox[1].html.includes(id)).toBe(true);
     expect(await reader.outboxEvent.count({ where: { status: "processed" } })).toBe(2);
+    console.log("PASS｜單程序重疊輪詢與部分拒收；補寄後 2 筆 processed／2 封");
     const retry = randomUUID();
     discard = true;
     await expect(post(retry, { inquiryType: "custom", workId })).rejects.toThrow();
@@ -157,25 +210,221 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(await reader.inquiry.count()).toBe(2);
     expect((await post(retry, { inquiryType: "custom", workId })).status).toBe(201);
     expect(await reader.inquiry.count()).toBe(2);
+    const custom = await reader.inquiry.findFirstOrThrow({ where: { inquiryType: "custom", workId } });
+    expect(receipt.parse(await (await post(retry, { inquiryType: "custom", workId })).json()).inquiryId).toBe(custom.id);
+    console.log("PASS｜作品、客製；提交後斷回應，以同鍵重試維持同回執");
+    const ir04Key = randomUUID();
+    let entered!: () => void;
+    let release!: () => void;
+    const reached = new Promise<void>(resolve => { entered = resolve; });
+    const barrier = new Promise<void>(resolve => { release = resolve; });
+    isolated.afterEvents = async () => {
+      isolated.afterEvents = undefined;
+      entered();
+      await barrier;
+    };
+    const initial = post(ir04Key, { workId });
+    let concurrent: Promise<Response> | undefined;
+    let archive: Promise<unknown> | undefined;
+    try {
+      await Promise.race([reached, initial.then(() => { throw Error("交易未停在控制點"); })]);
+      concurrent = post(ir04Key, { workId });
+      // 第三連線讀取鎖的種類，不查詢或輸出請求內容。
+      async function waitForLock(type: string, event: string) {
+        const until = performance.now() + 1200;
+        do {
+          const [row] = await reader.$queryRaw<{ waiting: boolean }[]>`
+            SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = ${type} AND wait_event = ${event}) AS waiting`;
+          if (row.waiting) return;
+          await delay(15);
+        } while (performance.now() < until);
+        throw Error("未觀察到 PostgreSQL 等鎖：" + event);
+      }
+      await waitForLock("Lock", "advisory");
+      archive = reader.work.update({ where: { id: workId }, data: { status: "archived" } });
+      await waitForLock("Lock", "transactionid");
+    } finally {
+      release();
+      await Promise.allSettled([initial, concurrent, archive]);
+    }
+    expect((await initial).status).toBe(201);
+    const replay = await concurrent!;
+    expect(replay.status).toBe(201);
+    expect(receipt.parse(await replay.json())).toEqual(receipt.parse(await (await initial).json()));
+    expect((await post(ir04Key, { workId, message: "下架後異內容" })).status).toBe(409);
+    expect((await post(randomUUID(), { workId })).status).toBe(404);
+    expect(await reader.inquiry.count()).toBe(3);
+    expect(await reader.outboxEvent.count()).toBe(6);
+    console.log("PASS｜IR-04：實際 advisory 與 transactionid 等鎖；下架後同鍵 201、異內容 409、新單 404");
     for (let i = 0; i < 5; i++) expect((await post(randomUUID(), {}, "/limited")).status).toBe(201);
     expect((await post(randomUUID(), {}, "/limited")).status).toBe(429);
-    for (let i = 7; i < 105; i++) expect((await post(randomUUID())).status).toBe(201);
+    expect(await reader.inquiry.count({ where: { workId: null } })).toBe(5);
+    console.log("PASS｜一般詢價 5 筆；第 6 次 429");
+    for (let i = 8; i < 105; i++) expect((await post(randomUUID())).status).toBe(201);
     const seen = new Set<string>();
     const pageData = z.object({ items: z.array(z.object({ id: z.string() })), total: z.number() });
+    const pageStart = performance.now();
     for (let page = 1; page <= 6; page++) {
       const list = pageData.parse(await (await admin("?page=" + page)).json());
       expect(list.total).toBe(105);
       for (const item of list.items) seen.add(item.id);
     }
-    expect(seen.size).toBe(105);
+    expect(seen).toEqual(new Set((await reader.inquiry.findMany({ select: { id: true } })).map(row => row.id)));
+    console.log("PASS｜6 頁／105 單逐筆核對，" + Math.round(performance.now() - pageStart) + " ms");
+    const reviewStart = performance.now();
+    const queued = await reader.outboxEvent.findFirstOrThrow({ where: { status: "inquiry_queued" } });
+    await reader.outboxEvent.update({ where: { eventId: queued.eventId }, data: { status: "unknown" } });
+    expect(pageData.parse(await (await admin("?review=1")).json()).total).toBe(1);
+    console.log("PASS｜對帳找到 1 筆未知事件，" + Math.round(performance.now() - reviewStart) + " ms");
+    await reader.outboxEvent.update({ where: { eventId: queued.eventId }, data: { status: "inquiry_queued" } });
     expect(await reader.outboxEvent.count()).toBe(210);
     for (let n = 0; n < 22; n++) await processInquiryMail();
     expect(inbox.length).toBe(210);
     expect(inbox.every(mail => mail.subject && mail.html.includes("本機測試"))).toBe(true);
     expect(pageData.parse(await (await admin("?review=1")).json()).total).toBe(0);
+    console.log("PASS｜210 事件／210 封，待核對歸零");
   } finally {
     server.close();
     sink.close();
     await Promise.all([prisma.$disconnect(), reader.$disconnect()]);
   }
 });
+
+
+async function startMailWorker() {
+  const worker = fork(fileURLToPath(new URL("./mail-pg-worker.ts", import.meta.url)), {
+    execArgv: ["--import", "tsx"],
+    env: { ...process.env, YY_APPROVED_LOCAL_PG: "AP-R10-disposable-only" },
+    stdio: ["ignore", "ignore", "ignore", "ipc"],
+  });
+  const messages: unknown[] = [];
+  const closed = once(worker, "close");
+  try {
+    const nextMessage = () => Promise.race([
+      once(worker, "message", { signal: AbortSignal.timeout(15000) }).then(([message]) => message),
+      closed.then(() => { throw Error("郵件子程序提前退出"); }),
+    ]);
+    expect(await nextMessage()).toBe("waiting-for-credentials");
+    const ready = nextMessage();
+    worker.send(isolated.connection.password);
+    expect(await ready).toBe("ready");
+  } catch (error) {
+    worker.kill();
+    await closed;
+    throw error;
+  }
+  worker.on("message", message => messages.push(message));
+  return { worker, messages, closed };
+}
+
+it("既有 migration 結構不足時，複驗可獨立執行的路由和跨程序認領", async context => {
+  const reader = new PrismaClient({ adapter: new PrismaPg(isolated.connection) });
+  const app = express();
+  const server = createServer(app);
+  const workers: Awaited<ReturnType<typeof startMailWorker>>[] = [];
+  try {
+    const [guard] = await reader.$queryRaw<{ ok: boolean; drift: boolean }[]>`
+      SELECT current_database() = 'yongyu_r5_acceptance' AND current_user = 'yy_r5_test'
+        AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 54329 AS ok,
+        to_regclass('public.works') IS NULL AND to_regclass('public.members') IS NULL AS drift`;
+    if (!guard?.ok) throw Error("驗收庫連線條件不符");
+    if (!guard.drift) context.skip();
+    expect(await reader.inquiry.count()).toBe(0);
+    expect(await reader.outboxEvent.count()).toBe(0);
+    const columns = await reader.$queryRaw<{ name: string }[]>`
+      SELECT column_name AS name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'inquiries' ORDER BY ordinal_position`;
+    console.log("實庫 inquiries 欄位：" + columns.map(row => row.name).join(", "));
+    app.use(express.json());
+    app.use("/api/inquiries", inquiryRouter);
+    app.use("/limited", inquiryLimiter(false), inquiryRouter);
+    app.use("/api/member", memberAuthRouter, memberProfileRouter);
+    app.use("/api/admin/inquiries", adminInquiriesRouter);
+    app.use("/api/admin/works", adminWorksRouter);
+    const errorHandler: express.ErrorRequestHandler = (error, _req, res, _next) => {
+      const code = error?.code;
+      res.status(500).json({ code: code === "P2021" || code === "P2022" ? code : "OTHER" });
+    };
+    app.use(errorHandler);
+    const base = await listen(server);
+    const email = "test-member@example.invalid";
+    const id = randomUUID();
+    const token = jwt.sign({ memberId: id, email }, process.env.JWT_SECRET!, { expiresIn: "1m" });
+    const member = { Authorization: "Bearer " + token };
+    const admin = { "x-admin-key": isolated.session };
+    expect((await fetch(base + "/api/inquiries/" + id)).status).toBe(404);
+    const history = await fetch(base + "/api/member/inquiries", { headers: member });
+    expect(history.status).toBe(403);
+    expect(await history.json()).toEqual({ code: "INQUIRY_HISTORY_UNAVAILABLE" });
+    expect((await fetch(base + "/api/admin/inquiries", { headers: member })).status).toBe(401);
+    expect((await fetch(base + "/api/admin/works?limit=1", { headers: { "x-admin-key": randomUUID() } })).status).toBe(401);
+    console.log("PASS｜公開查單 404；合成 JWT 歷史 403；會員及錯誤管理憑證 401");
+
+    const validation = await fetch(base + "/api/admin/works?limit=1", { headers: admin });
+    expect(validation.status).toBe(500);
+    expect(await validation.json()).toEqual({ code: "P2021" });
+    const login = await fetch(base + "/api/member/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: randomUUID() }),
+    });
+    expect(login.status).toBe(500);
+    expect(await login.json()).toEqual({ code: "P2021" });
+    await reader.$executeRaw`
+      INSERT INTO inquiries (id, name, email, message, "updatedAt")
+      VALUES (${id}, 'AP-R10 合成', ${email}, '舊版結構驗收', CURRENT_TIMESTAMP)`;
+    for (const path of ["?page=1", "?review=1"]) {
+      const list = await fetch(base + "/api/admin/inquiries" + path, { headers: admin });
+      expect(list.status).toBe(500);
+      expect(await list.json()).toEqual({ code: "P2022" });
+    }
+    await reader.$executeRaw`DELETE FROM inquiries WHERE id = ${id}`;
+    console.log("FAIL｜管理登入驗證／會員登入 500 P2021；管理列表／對帳 500 P2022");
+    const post = () => fetch(base + "/limited", {
+      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": randomUUID() },
+      body: JSON.stringify({ name: "AP-R10 合成", email, message: "本機測試" }),
+    });
+    for (let i = 0; i < 5; i++) expect((await post()).status).toBe(503);
+    expect((await post()).status).toBe(429);
+    expect(await reader.inquiry.count()).toBe(0);
+    expect(await reader.outboxEvent.count()).toBe(0);
+    console.log("FAIL｜一般詢價 503，0 單／0 事件；PASS｜第 6 次限流 429");
+
+    // 只寫既有 outbox 表。沒有對應可用的 Inquiry，認領後會在實際查詢報錯。
+    const event = await reader.outboxEvent.create({ data: {
+      aggregateId: id, aggregateType: "inquiry", eventType: "INQUIRY_STUDIO",
+      correlationId: randomUUID(), payload: { version: 2 }, status: "inquiry_queued",
+    } });
+    for (let i = 0; i < 2; i++) workers.push(await startMailWorker());
+    const start = performance.now();
+    for (const { worker } of workers) worker.send("run");
+    for (const handle of workers) expect((await handle.closed)[0]).toBe(0);
+    const messages = workers.flatMap(handle => handle.messages);
+    expect(messages).toEqual(["unconfirmed"]);
+    const claim = await reader.outboxEvent.findUniqueOrThrow({ where: { eventId: event.eventId } });
+    expect(claim.status).toBe("inquiry_sending");
+    expect(claim.lastRetryAt).toBeInstanceOf(Date);
+    const claimMs = Math.round(performance.now() - start);
+    await reader.outboxEvent.update({
+      where: { eventId: event.eventId }, data: { lastRetryAt: new Date(Date.now() - 301_000) },
+    });
+    const restart = await startMailWorker();
+    workers.push(restart);
+    const recoveryStart = performance.now();
+    restart.worker.send("run");
+    expect((await restart.closed)[0]).toBe(0);
+    expect(restart.messages).toEqual([]);
+    const expired = await reader.outboxEvent.findUniqueOrThrow({ where: { eventId: event.eventId } });
+    expect(expired.status).toBe("unknown");
+    expect(expired.errorMessage).toBe("STALE_CLAIM");
+    expect(expired.retryCount).toBe(0);
+    console.log(`PASS（部分）｜兩程序認領一次 ${claimMs} ms；第三程序恢復為 unknown ${Math.round(performance.now() - recoveryStart)} ms，零投遞`);
+  } finally {
+    for (const { worker, closed } of workers) {
+      if (worker.exitCode === null && worker.signalCode === null) worker.kill();
+      await closed;
+    }
+    server.close();
+    await Promise.all([prisma.$disconnect(), reader.$disconnect()]);
+  }
+}, 45_000);
