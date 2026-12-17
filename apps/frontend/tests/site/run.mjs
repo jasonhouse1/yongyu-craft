@@ -43,6 +43,10 @@ const service = http.createServer(async (req, res) => {
   const url = new URL(req.url, origin(service.address().port))
   const route = url.pathname
   if (route === '/api/works' || route === '/api/member/favorites') return reply({ items: works.slice(0, 3), total: 3 })
+  if (route === '/api/works/test-429') return reply({}, 429)
+  if (route === '/api/works/test-503') return reply({}, 503)
+  if (route === '/api/works/test-envelope') return reply({ items: [work] })
+  if (route === '/api/works/test-malformed') { res.end('{'); return }
   if (route.startsWith('/api/works/')) {
     const target = works.find(w => w.id === route.split('/').pop() && w.status === 'published')
     return reply(target ?? {}, target ? 200 : 404)
@@ -101,7 +105,7 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member']
+    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail']
     for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : suites) {
       if (!suites.includes(suite)) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')

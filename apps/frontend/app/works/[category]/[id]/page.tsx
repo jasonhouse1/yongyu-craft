@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getWork } from "@/lib/api";
 import { categoryLabel } from "@/lib/categories";
 import { buildWorkMetadata } from "@/lib/workMetadata";
@@ -14,6 +15,15 @@ import "./work-detail.css";
 import "./gallery.css";
 import type { Metadata } from "next";
 
+const unavailableTitle = "作品暫時無法載入";
+const loadWorkDetail = cache(async (id: string) => {
+  try {
+    return { work: await getWork(id) };
+  } catch {
+    return { error: true };
+  }
+});
+
 // 每件作品獨立的 SEO／分享預覽：標題、描述、canonical 與 OG/Twitter 卡片。
 // 沒有這個時，每個作品頁都沿用全站通用的標題與預覽圖，分享到 LINE/IG 看不出是哪一件。
 export async function generateMetadata({
@@ -24,8 +34,8 @@ export async function generateMetadata({
   const { id } = await params;
   // canonical 與分享圖規則集中在 buildWorkMetadata（純函式、可隔離測試）：
   // 一律以查到的 work.categoryId/work.id 生成 canonical，不信任請求端 params。
-  const work = await getWork(id).catch(() => null);
-  return buildWorkMetadata(work);
+  const result = await loadWorkDetail(id);
+  return result.error ? { title: unavailableTitle, robots: { index: false } } : buildWorkMetadata(result.work ?? null);
 }
 
 export default async function WorkDetailPage({
@@ -36,7 +46,20 @@ export default async function WorkDetailPage({
   const { id } = await params;
   const t = messages;
 
-  const work = await getWork(id).catch(() => null);
+  const result = await loadWorkDetail(id);
+  if (result.error) {
+    return (
+      <main className="work-detail">
+        <InnerNav />
+        <div className="work-intro">
+          <h1>{unavailableTitle}</h1>
+          <form method="get"><button className="btn-cta-outline" type="submit">重新載入</button></form>
+          <Link className="btn-cta-outline" href="/inquiry">前往一般詢價</Link>
+        </div>
+      </main>
+    );
+  }
+  const work = result.work;
   if (!work) notFound();
 
   const images = workImagesFor(work);

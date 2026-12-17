@@ -58,13 +58,32 @@ export async function getWorks(params?: {
 }
 
 export async function getWork(id: string): Promise<WorkSnapshot | null> {
-  if (!id.trim() || id === "." || id === "..") return null;
+  if (!id.trim() || [".", "..", "featured", "search"].includes(id.toLowerCase())) {
+    throw new Error("Invalid work detail path");
+  }
   const res = await fetch(`${API_URL}/api/works/${encodeURIComponent(id)}`, {
     next: { revalidate: 300 },
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Failed to fetch work: ${res.status}`);
-  return res.json();
+  const work = await res.json();
+  if (!validWorkDetail(work)) throw new Error("Invalid work detail response");
+  return work;
+}
+
+function validWorkDetail(work: WorkSnapshot | null): work is WorkSnapshot {
+  if (!work || typeof work !== "object") return false;
+  const nonEmpty = (value: unknown) => typeof value === "string" && Boolean(value.trim());
+  const texts = (value: unknown) => Array.isArray(value) && value.every(item => typeof item === "string");
+  return nonEmpty(work.id) && nonEmpty(work.slug) && nonEmpty(work.categoryId) && nonEmpty(work.titleZh)
+    && typeof work.descriptionZh === "string" && typeof work.coverImage === "string"
+    && typeof work.currency === "string" && ["fixed", "range", "inquiry"].includes(work.priceType)
+    && typeof work.isAvailable === "boolean" && typeof work.isCustomizable === "boolean"
+    && texts(work.materials) && texts(work.techniques)
+    && [work.subtitleZh, work.storyZh, work.dimensions, work.weight, work.year, work.videoUrl]
+      .every(value => value === undefined || typeof value === "string")
+    && Array.isArray(work.images) && work.images.every(image => image && nonEmpty(image.url)
+      && (image.altZh === undefined || typeof image.altZh === "string"));
 }
 
 export async function getFeaturedWorks(): Promise<WorkSnapshot[]> {
