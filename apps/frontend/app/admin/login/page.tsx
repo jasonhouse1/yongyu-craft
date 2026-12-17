@@ -22,9 +22,20 @@ export default function AdminLoginPage() {
       const res = await fetch(`${apiUrl}/api/admin/works?limit=1`, {
         headers: { "x-admin-key": key.trim() },
       });
-      if (res.status === 401 || res.status === 503) {
-        setError("金鑰錯誤");
+      if (res.status === 401 || res.status === 403) {
+        setError("登入驗證未通過。");
         return;
+      }
+      if (res.status === 429) {
+        setError("嘗試次數過多，請稍後再試。");
+        return;
+      }
+      if (!res.ok) throw new Error("Admin verification unavailable");
+      const result = await res.json();
+      if (result?.page !== 1 || result.limit !== 1 || !Number.isSafeInteger(result.total) || result.total < 0
+        || !Array.isArray(result.items) || result.items.length !== Math.min(1, result.total)
+        || !result.items.every((item: { id?: unknown } | null) => typeof item?.id === "string" && item.id.trim())) {
+        throw new Error("Invalid admin verification response");
       }
       document.cookie = `admin_key=${encodeURIComponent(key.trim())}; path=/; max-age=86400; samesite=strict`;
       router.push("/admin");

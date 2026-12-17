@@ -62,7 +62,7 @@ function sandbox() {
   // 只複製展示所需的原始碼，不載入原專案環境檔、登入中介層或真實上傳服務。
   for (const item of ['package.json', 'tsconfig.json', 'postcss.config.mjs', 'messages', 'components', 'lib',
     'app/globals.css', 'app/layout.tsx', 'app/page.tsx', 'app/works', 'app/contact', 'app/inquiry', 'app/about',
-    'app/admin/layout.tsx', 'app/admin/inquiries', 'app/member/layout.tsx', 'app/member/favorites',
+    'app/admin/layout.tsx', 'app/admin/page.tsx', 'app/admin/login', 'app/admin/inquiries', 'app/member/layout.tsx', 'app/member/favorites',
     'app/member/page.tsx', 'app/member/inquiries',
     ...['main','angle-side','detail-1','detail-2'].map(name => 'public' + image(name))]) {
     fs.cpSync(path.join(frontend, item), path.join(dir, item), {
@@ -108,7 +108,7 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites']
+    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login']
     for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : suites) {
       if (!suites.includes(suite)) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')

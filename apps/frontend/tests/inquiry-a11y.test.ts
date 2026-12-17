@@ -23,7 +23,7 @@ const fail = async (): Promise<FetchResult> => ({ ok: false, status: 500, json: 
 
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/您的名字/), '王小明')
-  await user.type(screen.getByLabelText(/Email/), 'a@b.co')
+  await user.type(screen.getByLabelText(/Email/), 'a@example.test')
   await user.type(screen.getByLabelText(/需求說明/), '請問可以調整尺寸嗎？')
 }
 
@@ -37,7 +37,7 @@ test('需求說明與姓名不得只填空白，信箱格式交給後端判斷�
   render(createElement(InquiryForm))
   const submit = screen.getByRole('button', { name: '送出詢價' })
   await user.type(screen.getByLabelText(/您的名字/), '測試')
-  await user.type(screen.getByLabelText(/Email/), 'a@b.co')
+  await user.type(screen.getByLabelText(/Email/), 'a@example.test')
   await user.click(submit)
   const message = screen.getByLabelText<HTMLTextAreaElement>(/需求說明/)
   assert.equal(document.activeElement, message)
@@ -73,7 +73,7 @@ test('指定作品送出失敗後可直接重試，保留作品、類型與需�
   const user = userEvent.setup({ delay: null })
   render(createElement(InquiryForm, { workId: 'w-1', workTitle: '測試用作品' }))
   await user.type(screen.getByLabelText(/您的名字/), '  測試  ')
-  await user.type(screen.getByLabelText(/Email/), 'a@b.co')
+  await user.type(screen.getByLabelText(/Email/), 'a@example.test')
   await user.type(screen.getByLabelText(/需求說明/), '  請問價格？  ')
   await user.click(screen.getByRole('button', { name: '送出詢價' }))
   await screen.findByRole('alert')
@@ -81,7 +81,7 @@ test('指定作品送出失敗後可直接重試，保留作品、類型與需�
   await screen.findByRole('heading', { name: '詢價已送出' })
   assert.match(screen.getByRole('status').textContent ?? '', /測試用作品/)
   assert.deepEqual(bodies[0], {
-    name: '測試', email: 'a@b.co', workId: 'w-1', inquiryType: 'artwork', message: '請問價格？',
+    name: '測試', email: 'a@example.test', workId: 'w-1', inquiryType: 'artwork', message: '請問價格？',
   })
   assert.deepEqual(bodies, [bodies[0], bodies[0]])
 })
@@ -154,7 +154,7 @@ test('回應不完整不顯示成功，重整沿用識別，不保留表單個�
   await user.click(screen.getByRole('button'))
   await screen.findByRole('alert')
   assert.ok(attempts[0])
-  assert.doesNotMatch(JSON.stringify(window.sessionStorage), /王小明|a@b.co|調整尺寸/)
+  assert.doesNotMatch(JSON.stringify(window.sessionStorage), /王小明|a@example\.test|調整尺寸/)
   first.unmount()
   const second = render(createElement(InquiryForm))
   await screen.findByText(/上次送出結果尚未確認/)

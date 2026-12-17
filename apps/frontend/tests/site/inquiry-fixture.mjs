@@ -135,6 +135,7 @@ function inquiryFixture(works = []) {
   const app = express()
   const api = {
     app, rows, events, inbox, log, faults, request, poll: processInquiryMail,
+    fillAdminLogin: page => page.getByLabel("ADMIN KEY").fill(session),
     authorize: (page, url) => page.context().addCookies([{ name: 'admin_key', value: session, url }]),
   }
   app.use(express.json())
