@@ -11,7 +11,8 @@ test('測試收件器收到工作室與客人兩封信，後台查到同一筆�
   const id = result.body.inquiryId
   const list = await api.request('GET /', { query: { status: 'newInquiry' } })
   assert.equal(list.body.items[0].id, id)
-  assert.equal(list.body.items[0].message, body.message)
+  assert.equal(list.body.items[0].message, undefined)
+  assert.equal((await api.request('GET /:id', { params: { id } })).body.message, body.message)
   await api.poll()
   assert.equal(api.events[0].status, 'processed')
   assert.deepEqual(api.inbox.map(m => m.to), ['test-inbox@example.invalid', body.email])
@@ -20,7 +21,8 @@ test('測試收件器收到工作室與客人兩封信，後台查到同一筆�
   assert.doesNotMatch(api.inbox[1].html, /48 小時/)
   const update = await api.request('PUT /:id/status', { params: { id }, body: { status: 'contacted', adminNote: '測試聯絡' } })
   assert.equal(update.body.status, 'contacted')
-  assert.ok(update.body.repliedAt)
+  assert.equal(api.rows[0].repliedAt, undefined)
+  assert.equal(api.rows[0].adminNote, '測試聯絡')
   assert.equal((await api.request('GET /', { query: { status: 'newInquiry' } })).body.total, 0)
 })
 

@@ -10,7 +10,7 @@ import { inquiryFixture } from './inquiry-fixture.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const frontend = path.resolve(here, '../..')
-const out = path.resolve(frontend, '../../.hub/round-2-checks')
+const out = path.resolve(frontend, '../../.hub/round-3-checks')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, 'next-'))
 process.env.TEMP = process.env.TMP = process.env.TMPDIR = out
@@ -47,17 +47,7 @@ const service = http.createServer(async (req, res) => {
     return reply(target ?? {}, target ? 200 : 404)
   }
   if (route === '/api/campaigns/active') return reply({})
-  const action = route === '/api/inquiries' ? 'POST /' : route === '/api/admin/inquiries' ? 'GET /' :
-    /^\/api\/admin\/inquiries\/[^/]+\/status$/.test(route) ? 'PUT /:id/status' : null
-  if (!action || !action.startsWith(req.method + ' ')) return reply({}, 404)
-  let content = ''
-  for await (const chunk of req) content += chunk
-  const result = await api.request(action, {
-    body: content && JSON.parse(content), headers: req.headers, query: Object.fromEntries(url.searchParams),
-    params: { id: route.split('/')[4] },
-  })
-  if (req.method === 'POST' && api.delay) await new Promise(resolve => setTimeout(resolve, api.delay))
-  reply(result.body, result.status)
+  api.app(req, res)
 })
 
 function sandbox() {
@@ -109,8 +99,8 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : ['inquiry', 'gallery', 'regression']) {
-      if (!['inquiry', 'gallery', 'regression'].includes(suite)) throw Error('未知測試')
+    for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : ['inquiry', 'admin', 'gallery', 'regression']) {
+      if (!['inquiry', 'admin', 'gallery', 'regression'].includes(suite)) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')
       await check.default(context)
       console.log('通過', suite)
