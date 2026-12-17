@@ -45,6 +45,8 @@ export async function readInquiry(id: string): Promise<Result<Detail>> {
   if ("error" in result) return result;
   const row = result.data;
   return validSummary(row) && row.id === id && typeof row.message === "string" && typeof row.email === "string"
+    && (row.products === undefined || (Array.isArray(row.products)
+      && row.products.every(item => typeof item?.id === "string" && typeof item.name === "string")))
     && Number.isFinite(Date.parse(row.updatedAt)) && (row.work === null || row.work?.id === row.workId)
     ? result : { error: "error" };
 }

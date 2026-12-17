@@ -95,3 +95,19 @@ test('新送出拒絕無效、草稿或下架作品，舊客戶端仍可獨立�
   await api.request('POST /', { body })
   assert.equal(api.rows.length, 2)
 })
+
+test('來客品項只出現在管理詳情，舊空值相容並保留順序', async () => {
+  const api = inquiryFixture()
+  const products = [{ id: 'b', name: '合成品項乙' }, { id: 'a', name: '合成品項甲' }]
+  const headers = { 'idempotency-key': crypto.randomUUID() }
+  const result = await api.request('POST /', { body: { ...body, products }, headers })
+  assert.equal(result.status, 201)
+  const id = result.body.inquiryId
+  assert.deepEqual((await api.request('GET /:id', { params: { id } })).body.products, products)
+  assert.equal((await api.request('GET /')).body.items[0].products, undefined)
+  assert.equal((await api.request('POST /', { body: { ...body, products: [...products].reverse() }, headers })).status, 409)
+  for (const products of [[], undefined]) {
+    const legacy = await api.request('POST /', { body: { ...body, products } })
+    assert.deepEqual((await api.request('GET /:id', { params: { id: legacy.body.inquiryId } })).body.products, [])
+  }
+})

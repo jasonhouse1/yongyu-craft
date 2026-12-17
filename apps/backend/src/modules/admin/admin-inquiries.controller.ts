@@ -3,6 +3,7 @@ import type { Router as ExpressRouter } from "express";
 import { z } from "zod";
 import { prisma } from "../../shared/db/prisma";
 import { adminAuthMiddleware } from "../../shared/middleware/admin-auth.middleware";
+import { inquiryProducts } from "../inquiry/inquiry-products";
 import { orderBy, reviewPage, summary, withNotifications } from "./inquiry-reconciliation";
 
 export const adminInquiriesRouter: ExpressRouter = Router();
@@ -67,7 +68,7 @@ adminInquiriesRouter.get("/:id", async (req, res) => {
     select: {
       id: true, name: true, email: true, phone: true, lineId: true, whatsapp: true, country: true,
       inquiryType: true, message: true, budgetRange: true, purpose: true, needsShipping: true,
-      contactPreference: true, workId: true, status: true, adminNote: true, createdAt: true, updatedAt: true,
+      contactPreference: true, products: true, workId: true, status: true, adminNote: true, createdAt: true, updatedAt: true,
     },
   });
   if (!item) return res.status(404).json({ code: "INQUIRY_NOT_FOUND" });
@@ -75,7 +76,8 @@ adminInquiriesRouter.get("/:id", async (req, res) => {
     where: { id: item.workId, status: "published" },
     select: { id: true, titleZh: true, categoryId: true },
   }) : null;
-  const [detail] = await withNotifications(prisma, [{ ...item, work }]);
+  const products = inquiryProducts.safeParse(item.products);
+  const [detail] = await withNotifications(prisma, [{ ...item, work, products: products.success ? products.data : [] }]);
   res.json(detail);
 });
 

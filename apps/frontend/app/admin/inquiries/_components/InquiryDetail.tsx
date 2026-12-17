@@ -55,6 +55,16 @@ export default function InquiryDetail({ item, onBack, onDenied, reload }: Props)
           <section>
             <h2>客戶需求</h2>
             <p className="iq-message">{item.message}</p>
+            {!!item.products?.length && (
+              <>
+                <h3>來客填寫的品項</h3>
+                <ol>
+                  {item.products.map(({ id, name }, index) => (
+                    <li key={index}>{name}{id && <>（{id}）</>}</li>
+                  ))}
+                </ol>
+              </>
+            )}
             <dl>
               <dt>關聯作品</dt>
               <dd>{work ? <a href={`/works/${encodeURIComponent(work.categoryId)}/${encodeURIComponent(work.id)}`}

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { z } from "zod";
+import { inquiryProducts } from "./inquiry-products";
 import { InquiryService } from "./inquiry.service";
 import { InquiryRepository } from "./inquiry.repository";
 
@@ -24,14 +25,7 @@ const CreateInquirySchema = z.object({
   message: z.string().trim().min(1, "message is required"),
   needsShipping: z.coerce.boolean().optional(),
   contactPreference: z.string().optional(),
-  products: z
-    .array(
-      z.object({
-        id: z.string(),
-        name: z.string(),
-      })
-    )
-    .optional(),
+  products: inquiryProducts.optional(),
 });
 
 inquiryRouter.post("/", async (req: Request, res: Response) => {

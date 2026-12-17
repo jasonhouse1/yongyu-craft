@@ -34,6 +34,7 @@ export type Detail = Summary & {
   purpose: string | null;
   budgetRange: string | null;
   needsShipping: boolean;
+  products?: { id: string; name: string }[];
   work: { id: string; categoryId: string; titleZh: string } | null;
   adminNote: string | null;
   updatedAt: string;
