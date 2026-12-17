@@ -135,7 +135,7 @@ function inquiryFixture(works = []) {
   }
   function load(id) {
     if (modules.has(id)) return modules.get(id)
-    if (!/^(modules\/(inquiry\/inquiry(?:\.(controller|service|repository|events|subscribers)|-products|-mail-claim)|admin\/(admin-inquiries\.controller|inquiry-reconciliation))|shared\/(middleware\/(admin-auth\.middleware|inquiry-limits)|email\/email\.service|outbox\/outbox-processor))$/.test(id)) {
+    if (!/^(modules\/(inquiry\/inquiry(?:\.(controller|service|repository|events|subscribers)|-products|-mail-claim)|admin\/(admin-inquiries\.controller|inquiry-reconciliation))|shared\/(shutdown|middleware\/(admin-auth\.middleware|inquiry-limits)|email\/email\.service|outbox\/(outbox-processor|poll-loop)))$/.test(id)) {
       throw Error('未核准測試相依 ' + id)
     }
     const source = fs.readFileSync(path.join(root, id + '.ts'), 'utf8')

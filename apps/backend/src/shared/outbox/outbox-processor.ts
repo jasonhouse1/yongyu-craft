@@ -1,4 +1,5 @@
 ﻿// apps/backend/src/shared/outbox/outbox-processor.ts
+import { createPollLoop } from "./poll-loop";
 import { prisma } from "../db/prisma";
 
 type EventHandler = (event: {
@@ -12,13 +13,12 @@ type EventHandler = (event: {
 
 export class OutboxProcessor {
   private handlers: Map<string, EventHandler[]> = new Map();
-  private intervalId: ReturnType<typeof setInterval> | null = null;
-  private readonly pollIntervalMs: number;
+  private readonly loop: ReturnType<typeof createPollLoop>;
   private readonly maxRetries: number;
 
   constructor(options?: { pollIntervalMs?: number; maxRetries?: number }) {
-    this.pollIntervalMs = options?.pollIntervalMs ?? 3000;
     this.maxRetries = options?.maxRetries ?? 3;
+    this.loop = createPollLoop(shouldStop => this.processPending(shouldStop), options?.pollIntervalMs);
   }
 
   subscribe(eventType: string, handler: EventHandler): void {
@@ -27,23 +27,11 @@ export class OutboxProcessor {
     this.handlers.set(eventType, existing);
   }
 
-  start(): void {
-    if (this.intervalId) return;
-    this.intervalId = setInterval(() => {
-      this.processPending().catch(() =>
-        console.error("[OutboxProcessor] poll failed")
-      );
-    }, this.pollIntervalMs);
-    console.log("[OutboxProcessor] started");
-  }
+  start(): void { this.loop.start(); }
 
-  stop(): void {
-    if (this.intervalId) {
-      clearInterval(this.intervalId);
-      this.intervalId = null;
-      console.log("[OutboxProcessor] stopped");
-    }
-  }
+  stop(): void { this.loop.stopScheduling(); }
+
+  drain(): Promise<void> { return this.loop.drain(); }
 
   async publish(event: {
     topic?: string;
@@ -68,7 +56,7 @@ export class OutboxProcessor {
     });
   }
 
-  private async processPending(): Promise<void> {
+  private async processPending(shouldStop: () => boolean): Promise<void> {
     const events = await prisma.outboxEvent.findMany({
       where: {
         status: "pending",
@@ -80,6 +68,7 @@ export class OutboxProcessor {
     });
 
     for (const event of events) {
+      if (shouldStop()) break;
       const handlers = this.handlers.get(event.eventType) ?? [];
       try {
         for (const handler of handlers) {

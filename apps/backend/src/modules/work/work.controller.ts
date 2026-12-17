@@ -1,3 +1,4 @@
+import { trackHttp } from "../../shared/shutdown";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { WorkService } from "./work.service";
@@ -19,7 +20,7 @@ const QuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).default(20),
 });
 
-workRouter.get("/", async (req: Request, res: Response) => {
+workRouter.get("/", trackHttp(async (req: Request, res: Response) => {
   const query = QuerySchema.safeParse(req.query);
   if (!query.success) {
     return res.status(400).json({
@@ -30,16 +31,16 @@ workRouter.get("/", async (req: Request, res: Response) => {
   }
   const result = await workService.getWorks(query.data);
   res.json(result);
-});
+}));
 
 // featured — max 6, published, sorted by sortOrder
-workRouter.get("/featured", async (_req: Request, res: Response) => {
+workRouter.get("/featured", trackHttp(async (_req: Request, res: Response) => {
   const items = await workService.getFeaturedWorks(6);
   res.json({ items });
-});
+}));
 
 // B2: search?q= — must be before /:id
-workRouter.get("/search", async (req: Request, res: Response) => {
+workRouter.get("/search", trackHttp(async (req: Request, res: Response) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
   if (!q) {
     return res.json({ items: [] });
@@ -60,10 +61,10 @@ workRouter.get("/search", async (req: Request, res: Response) => {
   });
 
   res.json({ items });
-});
+}));
 
 // B1: id-or-slug lookup + viewCount increment + relatedWorks
-workRouter.get("/:id", async (req: Request, res: Response) => {
+workRouter.get("/:id", trackHttp(async (req: Request, res: Response) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
   if (!id) {
@@ -96,4 +97,4 @@ workRouter.get("/:id", async (req: Request, res: Response) => {
   });
 
   res.json({ ...snapshot, relatedWorks });
-});
+}));

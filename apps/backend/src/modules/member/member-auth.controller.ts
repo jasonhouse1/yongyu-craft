@@ -1,3 +1,4 @@
+import { trackHttp } from "../../shared/shutdown";
 import { inquiryLimits } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
@@ -31,7 +32,7 @@ const LoginSchema = z.object({
   password: z.string().min(1),
 });
 
-memberAuthRouter.post("/register", async (req: Request, res: Response) => {
+memberAuthRouter.post("/register", trackHttp(async (req: Request, res: Response) => {
   const body = RegisterSchema.safeParse(req.body);
   if (!body.success) {
     return res
@@ -69,9 +70,9 @@ memberAuthRouter.post("/register", async (req: Request, res: Response) => {
   }
 
   return res.status(201).json({ message: "請檢查信箱完成驗證" });
-});
+}));
 
-memberAuthRouter.post("/login", async (req: Request, res: Response) => {
+memberAuthRouter.post("/login", trackHttp(async (req: Request, res: Response) => {
   const body = LoginSchema.safeParse(req.body);
   if (!body.success) {
     return res
@@ -123,9 +124,9 @@ memberAuthRouter.post("/login", async (req: Request, res: Response) => {
     settle?.(invalid);
   }
 
-});
+}));
 
-memberAuthRouter.get("/verify", async (req: Request, res: Response) => {
+memberAuthRouter.get("/verify", trackHttp(async (req: Request, res: Response) => {
   const settle = inquiryLimits(req)?.failure(req, res, "verify");
   if (settle === null) return;
   let invalid = false;
@@ -159,11 +160,11 @@ memberAuthRouter.get("/verify", async (req: Request, res: Response) => {
     settle?.(invalid);
   }
 
-});
+}));
 
 memberAuthRouter.post(
   "/forgot-password",
-  async (req: Request, res: Response) => {
+  trackHttp(async (req: Request, res: Response) => {
     const body = z
       .object({ email: z.string().email() })
       .safeParse(req.body);
@@ -200,12 +201,12 @@ memberAuthRouter.post(
     }
 
     return res.json({ message: "重設密碼連結已寄出" });
-  }
+  })
 );
 
 memberAuthRouter.post(
   "/reset-password",
-  async (req: Request, res: Response) => {
+  trackHttp(async (req: Request, res: Response) => {
     const body = z
       .object({ token: z.string(), password: z.string().min(8) })
       .safeParse(req.body);
@@ -240,5 +241,5 @@ memberAuthRouter.post(
       settle?.(invalid);
     }
 
-  }
+  })
 );

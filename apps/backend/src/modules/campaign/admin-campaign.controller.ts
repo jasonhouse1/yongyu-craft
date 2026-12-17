@@ -1,3 +1,4 @@
+import { trackHttp } from "../../shared/shutdown";
 import { adminOperation } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
@@ -21,35 +22,35 @@ const CampaignSchema = z.object({
 });
 
 // GET /api/admin/campaigns
-adminCampaignRouter.get("/", async (_req: Request, res: Response) => {
+adminCampaignRouter.get("/", trackHttp(async (_req: Request, res: Response) => {
   const items = await prisma.campaign.findMany({
     orderBy: { createdAt: "desc" },
   });
   res.json({ items });
-});
+}));
 
 // POST /api/admin/campaigns
-adminCampaignRouter.post("/", async (req: Request, res: Response) => {
+adminCampaignRouter.post("/", trackHttp(async (req: Request, res: Response) => {
   const body = CampaignSchema.safeParse(req.body);
   if (!body.success) {
     return res.status(400).json({ code: "VALIDATION_ERROR", details: body.error.flatten() });
   }
   const campaign = await prisma.campaign.create({ data: body.data });
   res.status(201).json(campaign);
-});
+}));
 
 // GET /api/admin/campaigns/:id
-adminCampaignRouter.get("/:id", async (req: Request, res: Response) => {
+adminCampaignRouter.get("/:id", trackHttp(async (req: Request, res: Response) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const campaign = await prisma.campaign.findUnique({ where: { id } });
   if (!campaign) {
     return res.status(404).json({ code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found" });
   }
   res.json(campaign);
-});
+}));
 
 // PUT /api/admin/campaigns/:id
-adminCampaignRouter.put("/:id", async (req: Request, res: Response) => {
+adminCampaignRouter.put("/:id", trackHttp(async (req: Request, res: Response) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const body = CampaignSchema.partial().safeParse(req.body);
   if (!body.success) {
@@ -61,10 +62,10 @@ adminCampaignRouter.put("/:id", async (req: Request, res: Response) => {
   }
   const campaign = await prisma.campaign.update({ where: { id }, data: body.data });
   res.json(campaign);
-});
+}));
 
 // DELETE /api/admin/campaigns/:id
-adminCampaignRouter.delete("/:id", async (req: Request, res: Response) => {
+adminCampaignRouter.delete("/:id", trackHttp(async (req: Request, res: Response) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const existing = await prisma.campaign.findUnique({ where: { id } });
   if (!existing) {
@@ -72,4 +73,4 @@ adminCampaignRouter.delete("/:id", async (req: Request, res: Response) => {
   }
   await prisma.campaign.delete({ where: { id } });
   res.json({ success: true });
-});
+}));

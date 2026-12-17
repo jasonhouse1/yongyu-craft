@@ -1,3 +1,4 @@
+import { trackHttp } from "../../shared/shutdown";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
@@ -11,7 +12,7 @@ memberProfileRouter.use(["/inquiries", "/favorites"], (_req, res, next) => {
 });
 memberProfileRouter.use(memberAuthMiddleware);
 
-memberProfileRouter.get("/me", async (req: Request, res: Response) => {
+memberProfileRouter.get("/me", trackHttp(async (req: Request, res: Response) => {
   const memberId = (req as MemberRequest).member.memberId;
   const member = await prisma.member.findUnique({
     where: { id: memberId },
@@ -31,9 +32,9 @@ memberProfileRouter.get("/me", async (req: Request, res: Response) => {
       .json({ code: "MEMBER_NOT_FOUND", message: "會員不存在" });
   }
   return res.json(member);
-});
+}));
 
-memberProfileRouter.put("/me", async (req: Request, res: Response) => {
+memberProfileRouter.put("/me", trackHttp(async (req: Request, res: Response) => {
   const memberId = (req as MemberRequest).member.memberId;
   const body = z
     .object({
@@ -52,11 +53,11 @@ memberProfileRouter.put("/me", async (req: Request, res: Response) => {
     select: { id: true, email: true, name: true, phone: true },
   });
   return res.json(member);
-});
+}));
 
 memberProfileRouter.put(
   "/change-password",
-  async (req: Request, res: Response) => {
+  trackHttp(async (req: Request, res: Response) => {
     const memberId = (req as MemberRequest).member.memberId;
     const body = z
       .object({
@@ -90,12 +91,12 @@ memberProfileRouter.put(
       data: { passwordHash },
     });
     return res.json({ message: "密碼已更新" });
-  }
+  })
 );
 
 memberProfileRouter.get(
   "/favorites",
-  async (req: Request, res: Response) => {
+  trackHttp(async (req: Request, res: Response) => {
     const memberId = (req as MemberRequest).member.memberId;
     const favs = await prisma.favorite.findMany({
       where: { memberId, work: { status: "published" } },
@@ -113,12 +114,12 @@ memberProfileRouter.get(
       orderBy: { createdAt: "desc" },
     });
     return res.json({ items: favs.map(({ work }) => ({ ...work, images: Array.isArray(work.images) ? work.images : [] })) });
-  }
+  })
 );
 
 memberProfileRouter.post(
   "/favorites/:workId",
-  async (req: Request, res: Response) => {
+  trackHttp(async (req: Request, res: Response) => {
     const memberId = (req as MemberRequest).member.memberId;
     const workId = req.params.workId as string;
     const work = await prisma.work.findFirst({
@@ -136,17 +137,17 @@ memberProfileRouter.post(
       update: {},
     });
     return res.json({ success: true });
-  }
+  })
 );
 
 memberProfileRouter.delete(
   "/favorites/:workId",
-  async (req: Request, res: Response) => {
+  trackHttp(async (req: Request, res: Response) => {
     const memberId = (req as MemberRequest).member.memberId;
     const workId = req.params.workId as string;
     await prisma.favorite.deleteMany({ where: { memberId, workId } });
     return res.json({ success: true });
-  }
+  })
 );
 
 memberProfileRouter.get("/inquiries", (_req, res) => {

@@ -7,12 +7,21 @@ import type { MailCandidate } from "./inquiry.events";
 
 const scope = { aggregateType: "inquiry", eventType: { in: [studio, customer] } };
 
-async function dispatch(event: MailCandidate) {
-  const claim = await claimIfUnique(event).catch(() => console.error("MAIL_GROUP_UNCONFIRMED"));
+async function dispatch(event: MailCandidate, shouldStop: () => boolean) {
+  const claim = await claimIfUnique(event, shouldStop).catch(() => console.error("MAIL_GROUP_UNCONFIRMED"));
   if (!claim) return;
   const { aggregateId, eventType, retryCount } = claim;
   const where = claimWhere(claim);
+  async function stopBeforeSend() {
+    if (!shouldStop()) return false;
+    await prisma.outboxEvent.updateMany({
+      where, data: { status: "unknown", errorMessage: "STOP_BEFORE_SEND" },
+    });
+    return true;
+  }
+  if (shouldStop()) return stopBeforeSend();
   const inquiry = await prisma.inquiry.findUnique({ where: { id: aggregateId } });
+  if (shouldStop()) return stopBeforeSend();
   if (!inquiry) {
     await prisma.outboxEvent.updateMany({ where, data: { status: "failed", errorMessage: "MISSING_INQUIRY" } });
     return;
@@ -20,6 +29,7 @@ async function dispatch(event: MailCandidate) {
 
   const authorized = await authorizeDelivery(claim).catch(() => console.error("MAIL_GROUP_UNCONFIRMED"));
   if (!authorized) return;
+  if (shouldStop()) return stopBeforeSend();
 
   const { id: inquiryId, name, email, message, phone, workId, inquiryType, budgetRange } = inquiry;
   try {
@@ -49,18 +59,21 @@ async function dispatch(event: MailCandidate) {
   });
 }
 
-export async function processInquiryMail() {
+export async function processInquiryMail(shouldStop = () => false) {
+  if (shouldStop()) return;
   // 包含寄送中斷線、程序重啟、成功後回寫失敗。不能由時間推定未寄出。
   await prisma.outboxEvent.updateMany({
     where: { ...scope, status: sending, lastRetryAt: { lt: new Date(Date.now() - 5 * 60_000) } },
     data: { status: "unknown", errorMessage: "STALE_CLAIM" },
   });
+  if (shouldStop()) return;
   const batch = await prisma.outboxEvent.findMany({
     where: { ...scope, status: queued, retryCount: { gte: 0, lt: attempts } },
     select: { eventId: true, aggregateId: true, eventType: true, retryCount: true },
     orderBy: [{ createdAt: "asc" }, { eventId: "asc" }], take: 10,
   });
   for (const event of batch) {
-    await dispatch(event).catch(() => console.error("[Inquiry] notification state unconfirmed"));
+    if (shouldStop()) break;
+    await dispatch(event, shouldStop).catch(() => console.error("[Inquiry] notification state unconfirmed"));
   }
 }

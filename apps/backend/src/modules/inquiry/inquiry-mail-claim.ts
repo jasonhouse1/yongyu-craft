@@ -38,10 +38,10 @@ async function inspect(tx: Prisma.TransactionClient, aggregateId: string) {
 
 const transactionOptions = { isolationLevel: "ReadCommitted" } as const;
 
-export function claimIfUnique(event: MailCandidate) {
+export function claimIfUnique(event: MailCandidate, shouldStop: () => boolean) {
   return prisma.$transaction(async tx => {
     const group = await inspect(tx, event.aggregateId);
-    if (group.reason(event.eventType) || group.legacyEvents.length) return;
+    if (shouldStop() || group.reason(event.eventType) || group.legacyEvents.length) return;
     const claimedAt = new Date();
     const row = await tx.outboxEvent.updateMany({
       where: { ...identity(event), status: queued },

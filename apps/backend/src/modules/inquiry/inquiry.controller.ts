@@ -1,3 +1,4 @@
+import { trackHttp } from "../../shared/shutdown";
 import { inquiryLimits } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
@@ -29,7 +30,7 @@ const CreateInquirySchema = z.object({
   products: inquiryProducts.optional(),
 });
 
-inquiryRouter.post("/", async (req: Request, res: Response) => {
+inquiryRouter.post("/", trackHttp(async (req: Request, res: Response) => {
   const release = inquiryLimits(req)?.submit(req, res);
   if (release === null) return;
   try {
@@ -66,7 +67,7 @@ inquiryRouter.post("/", async (req: Request, res: Response) => {
     release?.();
   }
 
-});
+}));
 
 // 收件識別僅用於重試。公開入口一律不查資料，避免洩露個資、內部備註或單據是否存在。
 inquiryRouter.get("/:id", (_req, res) => {

@@ -1,3 +1,4 @@
+import { trackHttp } from "../../shared/shutdown";
 import { adminOperation } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
@@ -54,7 +55,7 @@ const QuerySchema = z.object({
 });
 
 // GET /api/admin/works
-adminWorksRouter.get("/", async (req: Request, res: Response) => {
+adminWorksRouter.get("/", trackHttp(async (req: Request, res: Response) => {
   const query = QuerySchema.safeParse(req.query);
   if (!query.success) {
     return res.status(400).json({
@@ -78,10 +79,10 @@ adminWorksRouter.get("/", async (req: Request, res: Response) => {
   ]);
 
   res.json({ items, total, page, limit });
-});
+}));
 
 // POST /api/admin/works
-adminWorksRouter.post("/", async (req: Request, res: Response) => {
+adminWorksRouter.post("/", trackHttp(async (req: Request, res: Response) => {
   const body = WorkSchema.safeParse(req.body);
   if (!body.success) {
     return res.status(400).json({
@@ -92,20 +93,20 @@ adminWorksRouter.post("/", async (req: Request, res: Response) => {
 
   const work = await prisma.work.create({ data: body.data });
   res.status(201).json(work);
-});
+}));
 
 // GET /api/admin/works/:id
-adminWorksRouter.get("/:id", async (req: Request, res: Response) => {
+adminWorksRouter.get("/:id", trackHttp(async (req: Request, res: Response) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const work = await prisma.work.findUnique({ where: { id } });
   if (!work) {
     return res.status(404).json({ code: "WORK_NOT_FOUND", message: "Work not found" });
   }
   res.json(work);
-});
+}));
 
 // PUT /api/admin/works/:id
-adminWorksRouter.put("/:id", async (req: Request, res: Response) => {
+adminWorksRouter.put("/:id", trackHttp(async (req: Request, res: Response) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const body = WorkSchema.partial().safeParse(req.body);
   if (!body.success) {
@@ -122,10 +123,10 @@ adminWorksRouter.put("/:id", async (req: Request, res: Response) => {
 
   const work = await prisma.work.update({ where: { id }, data: body.data });
   res.json(work);
-});
+}));
 
 // DELETE /api/admin/works/:id — soft delete
-adminWorksRouter.delete("/:id", async (req: Request, res: Response) => {
+adminWorksRouter.delete("/:id", trackHttp(async (req: Request, res: Response) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
   const existing = await prisma.work.findUnique({ where: { id } });
@@ -138,4 +139,4 @@ adminWorksRouter.delete("/:id", async (req: Request, res: Response) => {
     data: { status: "archived" },
   });
   res.json(work);
-});
+}));

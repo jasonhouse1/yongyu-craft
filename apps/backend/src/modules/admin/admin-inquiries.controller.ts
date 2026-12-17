@@ -1,3 +1,4 @@
+import { trackHttp } from "../../shared/shutdown";
 import { inquiryLimits, adminOperation } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
@@ -38,7 +39,7 @@ const UpdateStatusSchema = z.object({
 });
 
 // GET /api/admin/inquiries
-adminInquiriesRouter.get("/", async (req: Request, res: Response) => {
+adminInquiriesRouter.get("/", trackHttp(async (req: Request, res: Response) => {
   const query = QuerySchema.safeParse(req.query);
   if (!query.success) {
     return res.status(400).json({
@@ -68,9 +69,9 @@ adminInquiriesRouter.get("/", async (req: Request, res: Response) => {
     release?.();
   }
 
-});
+}));
 
-adminInquiriesRouter.get("/:id", adminOperation, async (req: Request<{ id: string }>, res) => {
+adminInquiriesRouter.get("/:id", adminOperation, trackHttp(async (req: Request<{ id: string }>, res) => {
   const item = await prisma.inquiry.findUnique({
     where: { id: req.params.id },
     select: {
@@ -87,10 +88,10 @@ adminInquiriesRouter.get("/:id", adminOperation, async (req: Request<{ id: strin
   const products = inquiryProducts.safeParse(item.products);
   const [detail] = await withNotifications(prisma, [{ ...item, work, products: products.success ? products.data : [] }]);
   res.json(detail);
-});
+}));
 
 // 業務狀態只代表人工標記。沒有寄件、通話或回覆時間的證據。
-adminInquiriesRouter.put("/:id/status", adminOperation, async (req: Request<{ id: string }>, res) => {
+adminInquiriesRouter.put("/:id/status", adminOperation, trackHttp(async (req: Request<{ id: string }>, res) => {
   const body = UpdateStatusSchema.safeParse(req.body);
   if (!body.success || (body.data.adminNote !== undefined && body.data.updatedAt === undefined)) {
     return res.status(400).json({ code: "VALIDATION_ERROR" });
@@ -109,4 +110,4 @@ adminInquiriesRouter.put("/:id/status", adminOperation, async (req: Request<{ id
     return res.status(exists ? 409 : 404).json({ code: exists ? "INQUIRY_CHANGED" : "INQUIRY_NOT_FOUND" });
   }
   res.json({ id, status });
-});
+}));
