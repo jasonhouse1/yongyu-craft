@@ -172,3 +172,32 @@ test('回應不完整不顯示成功，重整沿用識別，不保留表單個�
 // 註：螢幕報讀器實際播報、以及 375/390px 視覺斷點，jsdom 無版面與 AT，標記為未在此驗證。
 // NOT_RUN: screen-reader actual announcement (requires real AT).
 // NOT_RUN: 375/390px responsive layout (jsdom has no layout engine).
+
+test('多位元 JSON 依上限攔截，413 保留草稿，縮短後可送', async () => {
+  const { INQUIRY_BODY_LIMIT, submitInquiry } = await import('../lib/api')
+  const body = { name: '測試', email: 'test@example.invalid', message: '' }
+  const available = INQUIRY_BODY_LIMIT - new TextEncoder().encode(JSON.stringify(body)).length
+  const exact = '詢'.repeat(Math.floor(available / 3)) + 'a'.repeat(available % 3)
+  let calls = 0
+  nextFetch = async () => { calls++; return ok() }
+  await assert.rejects(submitInquiry({ ...body, message: exact + '詢' }, 'test'), { message: 'size' })
+  assert.equal(calls, 0)
+  await submitInquiry({ ...body, message: exact }, 'test')
+  assert.equal(calls, 1)
+
+  nextFetch = async () => ({ ok: false, status: 413, json: async () => ({}) })
+  const user = userEvent.setup({ delay: null })
+  render(createElement(InquiryForm))
+  await fillRequired(user)
+  const message = screen.getByLabelText<HTMLTextAreaElement>(/需求說明/)
+  const original = message.value
+  const button = screen.getByRole('button', { name: '送出詢價' })
+  await user.click(button)
+  assert.match((await screen.findByRole('alert')).textContent ?? '', /請縮短/)
+  assert.equal(message.value, original)
+  await user.clear(message)
+  await user.type(message, '詢問尺寸')
+  nextFetch = ok
+  await user.click(button)
+  await screen.findByRole('heading', { name: '詢價已送出' })
+})

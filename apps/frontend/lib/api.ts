@@ -95,8 +95,11 @@ export async function getFeaturedWorks(): Promise<WorkSnapshot[]> {
   return data.items ?? [];
 }
 
+// 與後端 express.json 的 100 KiB 請求上限一致。
+export const INQUIRY_BODY_LIMIT = 102_400;
+
 export class InquiryError extends Error {
-  constructor(public readonly code: "email" | "work" | "conflict" | "limit" | "unknown") {
+  constructor(public readonly code: "email" | "work" | "conflict" | "limit" | "size" | "unknown") {
     super(code);
   }
 }
@@ -115,10 +118,12 @@ export async function submitInquiry(data: {
   needsShipping?: boolean;
   contactPreference?: string;
 }, attempt: string): Promise<{ inquiryId: string; createdAt: string }> {
+  const body = JSON.stringify(data);
+  if (new TextEncoder().encode(body).length > INQUIRY_BODY_LIMIT) throw new InquiryError("size");
   const res = await fetch(`${API_URL}/api/inquiries`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Idempotency-Key": attempt },
-    body: JSON.stringify(data),
+    body,
     cache: "no-store",
     signal: AbortSignal.timeout(15000),
   });
@@ -127,6 +132,7 @@ export async function submitInquiry(data: {
     if (res.status === 400 && result?.details?.fieldErrors?.email?.length) throw new InquiryError("email");
     if (result?.code === "WORK_UNAVAILABLE") throw new InquiryError("work");
     if (result?.code === "ATTEMPT_CONFLICT") throw new InquiryError("conflict");
+    if (res.status === 413) throw new InquiryError("size");
     if (res.status === 429) throw new InquiryError("limit");
     throw new InquiryError("unknown");
   }
