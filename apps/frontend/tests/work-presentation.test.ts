@@ -60,3 +60,27 @@ test("不可購買不等於已售出，僅在可客製時預選客製詢價", ()
     summary: "暫不販售 · 可客製", action: "洽詢客製", inquiryType: "custom",
   });
 });
+
+test("無供應資料不推斷暫不販售、已售或有庫存，客製亦需明示", () => {
+  for (const isAvailable of [undefined, null, 0, "false", "true"]) {
+    const input = { ...offer, isAvailable } as unknown as Parameters<typeof workOffer>[0];
+    assert.deepEqual(workOffer(input), {
+      summary: "供應狀態待確認", action: "詢問作品細節", inquiryType: "artwork",
+    });
+    assert.equal(workOffer({ ...input, isCustomizable: true }).summary, "供應狀態待確認 · 可客製");
+  }
+});
+
+test("未知三碼幣別、空值與不可報的金額不應顯示數字", () => {
+  for (const currency of [undefined, "", "   ", "ZZZ", "XXX", "ABC", "NT$", "US"]) {
+    assert.equal(workOffer({ ...offer, currency }).summary, "洽詢價格");
+    assert.equal(workOffer({ ...offer, currency, priceType: "range", priceMin: 1, priceMax: 2 }).summary, "洽詢價格");
+  }
+  for (const price of [-1, 0.001, 1.999, Infinity, -Infinity, NaN, 1e10, undefined]) {
+    assert.equal(workOffer({ ...offer, price }).summary, "洽詢價格");
+    assert.equal(workOffer({ ...offer, priceType: "range", priceMin: 1, priceMax: price }).summary, "洽詢價格");
+  }
+  assert.equal(workOffer({ ...offer, price: 9999999999.99, currency: " twd " }).summary, "NT$ 9,999,999,999.99");
+  assert.equal(workOffer({ ...offer, currency: "usd", priceType: "range", priceMin: 0.01, priceMax: 1500.25 }).summary,
+    "USD 0.01 – 1,500.25");
+});
