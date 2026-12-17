@@ -3,13 +3,18 @@ import { Resend } from "resend";
 const FROM = process.env.RESEND_FROM_EMAIL?.trim();
 const NOTIFY_EMAIL = process.env.INQUIRY_NOTIFY_EMAIL?.trim();
 
+export class MailRejected extends Error {}
+
 async function deliver(to: string | undefined, subject: string, html: string) {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey || !FROM || !to) throw new Error("Inquiry mail is not configured");
+  if (!apiKey || !FROM || !to) throw new MailRejected("NOT_CONFIGURED");
 
   const { data, error } = await new Resend(apiKey).emails.send({ from: FROM, to, subject, html });
-  // 服務商也可能以正常回傳的 error 表示拒收。只記錄分類，避免把信件內容寫進日誌。
-  if (error || !data?.id) throw new Error("Inquiry mail was not accepted");
+  // 網路錯誤、逾時、5xx、缺識別或互斥的回應都不能證明服務商未接單。
+  if (!data?.id && error?.statusCode && [400, 401, 403, 404, 422, 429].includes(error.statusCode)) {
+    throw new MailRejected("REJECTED");
+  }
+  if (error || !data?.id) throw new Error("UNCONFIRMED");
 }
 
 function escapeHtml(text: string) {

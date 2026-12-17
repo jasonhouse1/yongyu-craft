@@ -12,7 +12,7 @@ import { adminCampaignRouter } from "./modules/campaign/admin-campaign.controlle
 import { memberAuthRouter } from "./modules/member/member-auth.controller";
 import { memberProfileRouter } from "./modules/member/member-profile.controller";
 import { outboxProcessor } from "./shared/outbox/outbox-processor";
-import { registerInquirySubscribers } from "./modules/inquiry/inquiry.subscribers";
+import { processInquiryMail } from "./modules/inquiry/inquiry.subscribers";
 import { prisma } from "./shared/db/prisma";
 
 const app = express();
@@ -84,13 +84,17 @@ app.use("/api/admin/campaigns", adminCampaignRouter);
 app.use("/api/member", memberAuthRouter);
 app.use("/api/member", memberProfileRouter);
 
+let mailTimer: ReturnType<typeof setInterval>;
 const server = app.listen(PORT, () => {
   console.log(`Backend running at http://localhost:${PORT}`);
-  registerInquirySubscribers();
+  mailTimer = setInterval(() => {
+    processInquiryMail().catch(() => console.error("[Inquiry] notification poll failed"));
+  }, 3000);
   outboxProcessor.start();
 });
 
 process.on("SIGTERM", () => {
+  clearInterval(mailTimer);
   outboxProcessor.stop();
   server.close(() => process.exit(0));
 });

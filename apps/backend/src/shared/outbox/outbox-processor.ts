@@ -30,8 +30,8 @@ export class OutboxProcessor {
   start(): void {
     if (this.intervalId) return;
     this.intervalId = setInterval(() => {
-      this.processPending().catch((err) =>
-        console.error("[OutboxProcessor] poll error:", err)
+      this.processPending().catch(() =>
+        console.error("[OutboxProcessor] poll failed")
       );
     }, this.pollIntervalMs);
     console.log("[OutboxProcessor] started");
@@ -72,6 +72,7 @@ export class OutboxProcessor {
     const events = await prisma.outboxEvent.findMany({
       where: {
         status: "pending",
+        aggregateType: { not: "inquiry" },
         retryCount: { lt: this.maxRetries },
       },
       orderBy: { createdAt: "asc" },
