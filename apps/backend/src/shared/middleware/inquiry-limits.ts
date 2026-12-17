@@ -1,5 +1,14 @@
 import rateLimit from "express-rate-limit";
 
+export function generalApiLimiter(isDev: boolean) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 100,
+    skip: () => isDev,
+    message: { code: "TOO_MANY_REQUESTS", message: "請求過於頻繁" },
+  });
+}
+
 export function inquiryLimiter(isDev: boolean) {
   return rateLimit({
     windowMs: 60 * 60 * 1000,

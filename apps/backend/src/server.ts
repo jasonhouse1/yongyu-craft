@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
-import { adminLimiter, inquiryLimiter } from "./shared/middleware/inquiry-limits";
+import { adminLimiter, generalApiLimiter, inquiryLimiter } from "./shared/middleware/inquiry-limits";
 import { workRouter } from "./modules/work/work.controller";
 import { inquiryRouter } from "./modules/inquiry/inquiry.controller";
 import { adminWorksRouter } from "./modules/admin/admin-works.controller";
@@ -33,13 +33,6 @@ app.use(cors({
 
 app.use(express.json());
 
-const generalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  skip: () => isDev,
-  message: { code: 'TOO_MANY_REQUESTS', message: '請求過於頻繁' },
-});
-
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
@@ -47,7 +40,7 @@ const authLimiter = rateLimit({
   message: { code: 'TOO_MANY_REQUESTS', message: '嘗試次數過多' },
 });
 
-app.use('/api', generalLimiter);
+app.use('/api', generalApiLimiter(isDev));
 app.use('/api/inquiries', inquiryLimiter(isDev));
 app.use('/api/admin', adminLimiter(isDev));
 app.use('/api/member/login', authLimiter);
