@@ -19,7 +19,12 @@ export default async function ({ site, makePage, shot }) {
   }
   const page = await makePage(390, 844, true)
   await page.goto(site + '/member')
+  await page.goto(site + '/')
+  await expect(page.locator('.craft-row')).toHaveText(['台灣金工', '手工珠寶', '客製詢價'])
+  await page.goto(site + '/works')
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', '瀏覽永裕工藝珠寶作品集，探索款式並洽詢作品與客製需求。')
   let historyRequests = 0
+  await page.goto(site + '/member')
   page.on('request', request => {
     if (new URL(request.url()).pathname === '/api/member/inquiries') historyRequests++
   })

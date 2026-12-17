@@ -7,9 +7,9 @@ import { gsap, ScrollTrigger } from '@/lib/gsap'
 gsap.registerPlugin(ScrollTrigger)
 
 const ITEMS = [
-  { text: '十八克拉', dir: 'left' as const },
-  { text: '三週鍛造', dir: 'right' as const },
-  { text: '一件傳世', dir: 'left' as const },
+  { text: '台灣金工', dir: 'left' as const },
+  { text: '手工珠寶', dir: 'right' as const },
+  { text: '客製詢價', dir: 'left' as const },
 ]
 
 export default function CraftSection() {

@@ -86,7 +86,7 @@ export default async function HomePage() {
               marginBottom: "2rem",
               maxWidth: "42ch",
             }}>
-              每一件手工金工作品都在細細打磨中。歡迎先瀏覽完整作品集，或與我們談談您心中的那一件。
+              歡迎瀏覽永裕工藝的珠寶作品，或與我們談談您想詢問的款式。
             </p>
             <Link
               href="/works"
