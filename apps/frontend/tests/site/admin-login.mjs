@@ -15,8 +15,10 @@ export default async function ({ api, site, makePage }) {
   })
   const submit = page.getByRole('button', { name: '登入', exact: true })
   const alert = page.locator('main').getByText(/登入驗證未通過|嘗試次數過多|連線失敗/)
+  // 首次開啟後台路由可能觸發隔離 Next 開發伺服器編譯。
+  const routeReady = { timeout: 60000 }
   await page.goto(site + '/admin/inquiries')
-  await expect(page.getByText(/權限不足/)).toBeVisible({ timeout: 20000 })
+  await expect(page.getByText(/權限不足/)).toBeVisible(routeReady)
   for (const code of [401, 403, 429, 500, 503, 200, 0]) {
     status = code
     json = code === 200 ? { items: {}, page: 1, limit: 1, total: 1 } : {}
@@ -30,8 +32,8 @@ export default async function ({ api, site, makePage }) {
   status = 200
   json = { items: [], page: 1, limit: 1, total: 0 }
   await submit.click()
-  await expect(page.getByRole('heading', { name: '控制台' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '控制台' })).toBeVisible(routeReady)
   await page.getByRole('link', { name: /詢價管理/ }).click()
-  await expect(page.getByText('尚無詢價').or(page.getByRole('button', { name: '下一頁' }))).toBeVisible()
+  await expect(page.getByText('尚無詢價').or(page.getByRole('button', { name: '下一頁' }))).toBeVisible(routeReady)
   await page.close()
 }
