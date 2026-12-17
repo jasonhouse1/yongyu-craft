@@ -62,7 +62,7 @@ function sandbox() {
   for (const item of ['package.json', 'tsconfig.json', 'postcss.config.mjs', 'messages', 'components', 'lib',
     'app/globals.css', 'app/layout.tsx', 'app/page.tsx', 'app/works', 'app/contact', 'app/inquiry',
     'app/admin/layout.tsx', 'app/admin/inquiries', 'app/member/layout.tsx', 'app/member/favorites',
-    ...['main','angle-side','detail-1'].map(name => 'public' + image(name))]) {
+    ...['main','angle-side','detail-1','detail-2'].map(name => 'public' + image(name))]) {
     fs.cpSync(path.join(frontend, item), path.join(dir, item), {
       recursive: true, filter: file => !path.basename(file).startsWith('.') && path.basename(file) !== 'server',
     })

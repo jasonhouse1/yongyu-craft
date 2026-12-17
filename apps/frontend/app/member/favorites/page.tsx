@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import WorkThumbnail from '@/components/works/WorkThumbnail'
+import { categoryLabel } from '@/lib/categories'
 import { useMember } from '@/lib/member-context'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
@@ -41,7 +42,7 @@ export default function MemberFavoritesPage() {
   }
 
   return (
-    <main style={{ padding: '3rem' }}>
+    <main style={{ padding: 'clamp(1.5rem, 5vw, 3rem)', overflowWrap: 'anywhere' }}>
       <p style={{ fontSize: '0.65rem', letterSpacing: '0.4em', color: 'rgba(196,154,90,0.6)', marginBottom: '1rem' }}>
         FAVOURITES
       </p>
@@ -57,7 +58,7 @@ export default function MemberFavoritesPage() {
           </Link>
         </div>
       )}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '2rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 220px), 1fr))', gap: '2rem' }}>
         {works.map(work => (
           <div key={work.id} style={{ position: 'relative' }}>
             <Link href={`/works/${work.categoryId}/${work.id}`} style={{ display: 'block', textDecoration: 'none' }}>
@@ -71,7 +72,7 @@ export default function MemberFavoritesPage() {
                 {work.titleZh}
               </p>
               <p style={{ fontSize: '0.7rem', color: '#A8A39D', letterSpacing: '0.08em' }}>
-                {work.categoryId}
+                {categoryLabel(work.categoryId)}
               </p>
             </Link>
             <button
@@ -79,9 +80,10 @@ export default function MemberFavoritesPage() {
               style={{
                 position: 'absolute', top: '0.75rem', right: '0.75rem',
                 background: 'rgba(8,7,6,0.7)', border: 'none', color: '#C49A5A',
-                fontSize: '1.1rem', cursor: 'pointer', padding: '4px 8px', lineHeight: 1,
+                fontSize: '1.1rem', cursor: 'pointer', minWidth: 44, minHeight: 44, lineHeight: 1,
               }}
               title="取消收藏"
+              aria-label={`取消收藏「${work.titleZh}」`}
             >
               ♥
             </button>

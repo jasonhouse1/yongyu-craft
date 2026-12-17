@@ -53,9 +53,10 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#080706' }}>
-      <nav style={{
+      <nav aria-label="會員導覽" style={{
         position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50,
-        padding: '1.25rem 3rem',
+        padding: '0.65rem clamp(0.875rem, 4vw, 3rem)',
+        whiteSpace: 'nowrap',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         backgroundColor: 'rgba(8,7,6,0.92)', backdropFilter: 'blur(12px)',
         borderBottom: '1px solid rgba(196,154,90,0.08)',
@@ -66,9 +67,10 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
         }}>
           YY
         </Link>
-        <div style={{ display: 'flex', gap: '2rem', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 'clamp(0.625rem, 3.25vw, 2rem)', alignItems: 'center' }}>
           {navLinks.map(l => (
             <Link key={l.href} href={l.href} style={{
+              display: 'inline-flex', alignItems: 'center', minHeight: 44,
               fontSize: '0.75rem', letterSpacing: '0.12em',
               color: pathname === l.href ? '#C49A5A' : 'rgba(232,236,240,0.6)',
               fontWeight: 300,
@@ -81,7 +83,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
             style={{
               background: 'none', border: 'none',
               fontSize: '0.75rem', letterSpacing: '0.12em',
-              color: 'rgba(232,236,240,0.5)',
+              color: 'var(--color-text-secondary)', minHeight: 44,
               cursor: 'pointer', fontFamily: 'inherit',
             }}
           >
@@ -91,7 +93,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
       </nav>
       <div style={{ paddingTop: '4.5rem', minHeight: '100vh', color: '#E8ECF0' }}>
         {member && (
-          <div style={{ padding: '2rem 3rem 0', fontSize: '0.75rem', color: 'rgba(196,154,90,0.75)', letterSpacing: '0.1em' }}>
+          <div style={{ padding: '1.5rem clamp(1.5rem, 5vw, 3rem) 0', overflowWrap: 'anywhere', fontSize: '0.875rem', color: 'var(--color-gold)', letterSpacing: '0.1em' }}>
             {member.name ?? member.email}
           </div>
         )}
