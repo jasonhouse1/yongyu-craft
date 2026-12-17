@@ -34,7 +34,7 @@ const isolated = vi.hoisted(() => {
   process.env.RESEND_FROM_EMAIL = "test-from@example.invalid";
   process.env.INQUIRY_NOTIFY_EMAIL = "test-studio@example.invalid";
   return {
-    url: "", afterEvents: undefined as (() => Promise<void>) | undefined, failEvent: false, rejectConfirmation: false, session,
+    url: "", beforeReviewScan: undefined as (() => Promise<void>) | undefined, afterEvents: undefined as (() => Promise<void>) | undefined, failEvent: false, rejectConfirmation: false, session,
     connection: {
       host: "127.0.0.1", port: 54329, user: "yy_r5_test", database: "yongyu_r5_acceptance",
       password, ssl: false, connectionTimeoutMillis: 3000,
@@ -47,7 +47,12 @@ vi.mock("../src/shared/db/prisma", async () => {
   const { PrismaPg } = await import("@prisma/adapter-pg");
   const { PrismaClient } = await import("../generated/prisma/client");
   const client = new PrismaClient({ adapter: new PrismaPg(isolated.connection) });
-  return { prisma: client.$extends({ query: { outboxEvent: {
+  return { prisma: client.$extends({ query: { inquiry: {
+    async findMany({ args, query }) {
+      if (args.select?.id === true && Object.keys(args.select).length === 1) await isolated.beforeReviewScan?.();
+      return query(args);
+    },
+  }, outboxEvent: {
     async createMany({ args, query }) {
       const written = await query(args);
       await isolated.afterEvents?.();
@@ -289,13 +294,13 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
 
     const { mailEvents } = await import("../src/modules/inquiry/inquiry.events");
     const accepted = await reader.outboxEvent.findMany({ where: { aggregateId: id } });
-    const original = await reader.outboxEvent.create({ data: {
+    const wrongTopic = await reader.outboxEvent.create({ data: {
       aggregateId: id, aggregateType: "inquiry", eventType: "INQUIRY_STUDIO",
       correlationId: randomUUID(), payload: { version: 2 }, status: "inquiry_queued",
     } });
     const sameTopic = await reader.outboxEvent.create({ data: mailEvents(id)[0] });
     const workers: Awaited<ReturnType<typeof startMailWorker>>[] = [];
-    async function race(expectedCalls: number) {
+    async function race(expectedCalls?: number) {
       const pair = [];
       for (let i = 0; i < 2; i++) {
         const handle = await startMailWorker(true);
@@ -304,7 +309,10 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
       }
       for (const { worker } of pair) worker.send("run");
       for (const handle of pair) expect((await handle.closed)[0]).toBe(0);
-      expect(pair.flatMap(handle => handle.messages)).toEqual(Array(expectedCalls).fill("mail-attempt"));
+      const messages = pair.flatMap(handle => handle.messages);
+      expect(messages.every(message => message === "mail-attempt")).toBe(true);
+      if (expectedCalls !== undefined) expect(messages).toHaveLength(expectedCalls);
+      return messages.length;
     }
     async function isolatedInquiry() {
       const source = await reader.inquiry.findUniqueOrThrow({ where: { id } });
@@ -316,7 +324,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
       for (const event of accepted) {
         expect(await reader.outboxEvent.findUnique({ where: { eventId: event.eventId } })).toEqual(event);
       }
-      for (const event of [original, sameTopic]) {
+      for (const event of [wrongTopic, sameTopic]) {
         expect(await reader.outboxEvent.findUnique({ where: { eventId: event.eventId } }))
           .toMatchObject({ status: "unknown", errorMessage: "DUPLICATE_EVENT", retryCount: 0 });
       }
@@ -327,6 +335,64 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
       await race(1);
       expect(await reader.outboxEvent.findUnique({ where: { eventId: probe.eventId } }))
         .toMatchObject({ status: "processed", retryCount: 0 });
+
+      // 前十筆候選均屬有歧義的一側。合法另一側須能在後續輪次前進。
+      const crowded = await isolatedInquiry();
+      const [crowdedStudio, crowdedCustomer] = mailEvents(crowded.id);
+      const queuedDuplicates = Array.from({ length: 11 }, () => ({ ...crowdedStudio, createdAt: new Date(0) }));
+      await reader.outboxEvent.createMany({ data: [...queuedDuplicates, crowdedCustomer] });
+      const crowdedCalls = (await race()) + (await race());
+      expect(crowdedCalls).toBe(1);
+      await race(0);
+      expect(await reader.outboxEvent.count({
+        where: { aggregateId: crowded.id, status: "unknown", errorMessage: "DUPLICATE_EVENT", retryCount: 0 },
+      })).toBe(11);
+
+      for (const state of ["unknown", "failed", "inquiry_sending", "legacy"] as const) {
+        const inquiry = await isolatedInquiry();
+        const [queuedStudio, queuedCustomer] = mailEvents(inquiry.id);
+        const historical = await reader.outboxEvent.create({ data: {
+          ...queuedStudio, status: state === "legacy" ? "processed" : state,
+          eventType: state === "legacy" ? "INQUIRY_SUBMITTED" : queuedStudio.eventType,
+          lastRetryAt: new Date(),
+        } });
+        const duplicate = await reader.outboxEvent.create({ data: queuedStudio });
+        await reader.outboxEvent.create({ data: queuedCustomer });
+        await race(state === "legacy" ? 0 : 1);
+        await race(0);
+        expect(await reader.outboxEvent.findUnique({ where: { eventId: historical.eventId } })).toEqual(historical);
+        expect(await reader.outboxEvent.findUnique({ where: { eventId: duplicate.eventId } })).toMatchObject({
+          status: "unknown", errorMessage: state === "legacy" ? "LEGACY_MIXED" : "DUPLICATE_EVENT", retryCount: 0,
+        });
+        expect(await (await admin("/" + inquiry.id)).json())
+          .toMatchObject({ notifications: { studio: "duplicate", review: true } });
+      }
+
+      for (const expire of [false, true]) {
+        const inquiry = await isolatedInquiry();
+        const [candidate] = mailEvents(inquiry.id);
+        const event = await reader.outboxEvent.create({ data: candidate });
+        const paused = await startMailWorker(true, true);
+        workers.push(paused);
+        const reached = once(paused.worker, "message", { signal: AbortSignal.timeout(15_000) });
+        paused.worker.send("run");
+        expect((await reached)[0]).toBe("before-inquiry-read");
+        if (expire) {
+          await reader.outboxEvent.update({
+            where: { eventId: event.eventId }, data: { lastRetryAt: new Date(0) },
+          });
+          await race(0);
+        } else {
+          await reader.outboxEvent.create({ data: candidate });
+        }
+        paused.worker.send("resume");
+        expect((await paused.closed)[0]).toBe(0);
+        expect(paused.messages).toEqual(expire ? ["before-inquiry-read", "claim-lost"] : ["before-inquiry-read"]);
+        expect(await reader.outboxEvent.findUnique({ where: { eventId: event.eventId } })).toMatchObject({
+          status: "unknown", errorMessage: expire ? "STALE_CLAIM" : "DUPLICATE_EVENT", retryCount: 0,
+        });
+        await race(0);
+      }
 
       const staleInquiry = await isolatedInquiry();
       const stale = await reader.outboxEvent.create({ data: {
@@ -348,6 +414,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
         await closed;
       }
     }
+    await checkReviewSlots(id);
     await checkAdminBrowser();
   } finally {
     server.close();
@@ -363,6 +430,53 @@ function limitedInquiryApp() {
   app.locals.inquiryLimits = limits;
   app.use(limits.general, inquiryRouter);
   return app;
+}
+
+async function checkReviewSlots(id: string) {
+  const rule = (max: number) => ({ max, windowMs: 60_000 });
+  const limits = createInquiryLimits({
+    operations: { ADMIN_READ: rule(12), ADMIN_WRITE: rule(4), REVIEW_RATE: rule(2) },
+    reviewParallel: 1, submitParallel: 1, submitTotal: rule(20), authTotal: rule(30), loginAccount: rule(5),
+  });
+  const app = express();
+  app.locals.inquiryLimits = limits;
+  app.use(express.json());
+  app.use("/api", limits.general);
+  app.use("/api/admin/inquiries", adminInquiriesRouter);
+  const server = createServer(app);
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let reached!: () => void;
+  const started = new Promise<void>(resolve => { reached = resolve; });
+  let scans = 0;
+  isolated.beforeReviewScan = async () => {
+    scans++;
+    reached();
+    await waiting;
+  };
+  let first: Promise<Response> | undefined;
+  try {
+    const base = await listen(server) + "/api/admin/inquiries";
+    const headers = { "x-admin-key": isolated.session, "content-type": "application/json" };
+    first = fetch(base + "?review=1", { headers });
+    await Promise.race([started, first.then(() => { throw Error("對帳未到掃描控制點"); })]);
+    expect((await fetch(base + "?review=1", { headers })).status).toBe(429);
+    expect(scans).toBe(1);
+    expect((await fetch(base, { headers })).status).toBe(200);
+    expect((await fetch(base + "/" + id + "/status", {
+      headers, method: "PUT", body: JSON.stringify({ status: "contacted" }),
+    })).status).toBe(200);
+    release();
+    expect((await first).status).toBe(200);
+    expect((await fetch(base + "?review=1", { headers })).status).toBe(200);
+    expect((await fetch(base + "?review=1", { headers })).status).toBe(429);
+    console.log("PASS｜一筆對帳占槽時拒絕啟動第二筆掃描，管理讀寫仍可用");
+  } finally {
+    release();
+    isolated.beforeReviewScan = undefined;
+    await first?.catch(() => {});
+    server.close();
+  }
 }
 
 async function checkAdminBrowser() {
@@ -417,7 +531,7 @@ async function checkAdminBrowser() {
   }
 }
 
-async function startMailWorker(acceptMail = false) {
+async function startMailWorker(acceptMail = false, pauseRead = false) {
   const worker = fork(fileURLToPath(new URL("./mail-pg-worker.ts", import.meta.url)), {
     execArgv: ["--import", "tsx"],
     env: { ...process.env, YY_APPROVED_LOCAL_PG: "AP-R10-disposable-only" },
@@ -432,7 +546,7 @@ async function startMailWorker(acceptMail = false) {
     ]);
     expect(await nextMessage()).toBe("waiting-for-credentials");
     const ready = nextMessage();
-    worker.send({ password: isolated.connection.password, acceptMail });
+    worker.send({ password: isolated.connection.password, acceptMail, pauseRead });
     expect(await ready).toBe("ready");
   } catch (error) {
     worker.kill();

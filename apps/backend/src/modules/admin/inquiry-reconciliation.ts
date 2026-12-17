@@ -1,5 +1,5 @@
 import type { Prisma, InquiryStatus } from "../../../generated/prisma/client";
-import { attempts, classifyMailGroup, customer, legacy, queued, sending, studio } from "../inquiry/inquiry.events";
+import { attempts, classifyMailGroup, customer, leaseMs, legacy, queued, sending, studio } from "../inquiry/inquiry.events";
 
 type Reader = Pick<Prisma.TransactionClient, "outboxEvent">;
 type Event = {
@@ -17,7 +17,7 @@ function channel(events: Event[], now: number) {
   const [event] = events;
   if (event.status === "processed") return "accepted";
   if (event.status === "failed") return "failed";
-  if (event.status === sending && event.lastRetryAt && now - +event.lastRetryAt < 300_000) return "sending";
+  if (event.status === sending && event.lastRetryAt && now - +event.lastRetryAt < leaseMs) return "sending";
   if (event.status === queued) {
     if (event.retryCount < 0 || event.retryCount >= attempts) return "failed";
     if (now - +event.createdAt >= 600_000) return "delayed";

@@ -8,13 +8,23 @@ async function main() {
     throw Error("WORKER_NOT_APPROVED");
   }
   const [message] = await once(process, "message");
-  const { password, acceptMail } = message ?? {};
+  const { password, acceptMail, pauseRead } = message ?? {};
   if (typeof password !== "string" || !/^[a-f0-9]{64}$/.test(password)) throw Error("WORKER_CREDENTIAL");
   const client = new PrismaClient({ adapter: new PrismaPg({
     host: "127.0.0.1", port: 54329, user: "yy_r5_test", database: "yongyu_r5_acceptance",
     password, ssl: false, connectionTimeoutMillis: 3000,
   }) });
-  Object.assign(globalThis, { prisma: client });
+  const controlled = client.$extends({ query: { inquiry: {
+    async findUnique({ args, query }) {
+      if (pauseRead === true) {
+        const resume = once(process, "message", { signal: AbortSignal.timeout(15_000) });
+        process.send?.("before-inquiry-read");
+        if ((await resume)[0] !== "resume") throw Error("WORKER_COMMAND");
+      }
+      return query(args);
+    },
+  } } });
+  Object.assign(globalThis, { prisma: controlled });
   globalThis.fetch = async () => {
     if (acceptMail === true) {
       process.send?.("mail-attempt");
@@ -34,7 +44,8 @@ async function main() {
     process.send("ready");
     if ((await start)[0] !== "run") throw Error("WORKER_COMMAND");
     console.error = (message: string) => {
-      if (message === "[Inquiry] notification state unconfirmed") process.send?.("unconfirmed");
+      if (["MAIL_GROUP_UNCONFIRMED", "ACK_UNCONFIRMED"].includes(message)) process.send?.("unconfirmed");
+      if (message === "CLAIM_LOST") process.send?.("claim-lost");
     };
     await processInquiryMail();
   } finally {

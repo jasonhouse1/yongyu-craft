@@ -64,7 +64,7 @@ test('接單後回寫中斷，逾時改為未確認，不重寄或寫入識別',
   await api.poll()
   assert.deepEqual(api.events.map(e => e.status), ['unknown', 'unknown'])
   assert.equal(api.inbox.length, 2)
-  assert.ok(api.log.every(args => args.length === 1 && args[0] === '[Inquiry] notification state unconfirmed'))
+  assert.ok(api.log.every(args => args.length === 1 && args[0] === 'ACK_UNCONFIRMED'))
 })
 
 for (const side of [0, 1]) {
@@ -91,3 +91,53 @@ for (const side of [0, 1]) {
     })
   }
 }
+
+test('認領後讀單期間新增同目的事件，兩個待核對、另一封仍可寄', async () => {
+  const api = inquiryFixture()
+  await api.request('POST /', { body })
+  api.faults.beforeReadInquiry = () => {
+    delete api.faults.beforeReadInquiry
+    const [claimed] = api.events.filter(event => event.status === 'inquiry_sending')
+    api.events.push({ ...claimed, eventId: crypto.randomUUID(), status: 'inquiry_queued', lastRetryAt: null })
+  }
+  await api.poll()
+  await api.poll()
+  assert.equal(api.events.filter(event => event.errorMessage === 'DUPLICATE_EVENT').length, 2)
+  assert.equal(api.inbox.length, 1)
+})
+
+test('讀單期間停止，已領交班，另一封保留在佇列', async () => {
+  const api = inquiryFixture()
+  await api.request('POST /', { body })
+  let stopping = false
+  api.faults.beforeReadInquiry = () => { stopping = true }
+  await api.poll(() => stopping)
+  assert.equal(api.inbox.length, 0)
+  assert.equal(api.events.filter(event => event.errorMessage === 'STOP_BEFORE_SEND').length, 1)
+  assert.equal(api.events.filter(event => event.status === 'inquiry_queued').length, 1)
+})
+
+test('空認領時間直接待核對，不補寄', async () => {
+  const api = inquiryFixture()
+  await api.request('POST /', { body })
+  Object.assign(api.events[0], { status: 'inquiry_sending', lastRetryAt: null })
+  await api.poll()
+  await api.poll()
+  assert.equal(api.events[0].errorMessage, 'INVALID_CLAIM')
+  assert.equal(api.events[0].retryCount, 0)
+  assert.equal(api.inbox.length, 1)
+})
+
+test('認領後讀單期間持有時間被替換，舊工作不投遞或覆寫', async () => {
+  const api = inquiryFixture()
+  await api.request('POST /', { body })
+  api.faults.beforeReadInquiry = () => {
+    delete api.faults.beforeReadInquiry
+    api.events[0].lastRetryAt = new Date(+api.events[0].lastRetryAt + 1000)
+  }
+  await api.poll()
+  assert.equal(api.events[0].status, 'inquiry_sending')
+  assert.equal(api.events[0].retryCount, 0)
+  assert.deepEqual(api.inbox.map(mail => mail.to), [body.email])
+  assert.deepEqual(api.log, [['CLAIM_LOST']])
+})

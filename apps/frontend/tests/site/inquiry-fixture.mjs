@@ -30,7 +30,13 @@ function inquiryFixture(works = []) {
             await faults.afterInquiryLock?.(key)
             return 1
           },
-          async $queryRaw(strings, id) {
+          async $queryRaw(strings, id, aggregateId, eventType, retryCount, status, lastRetryAt) {
+            if (strings.join('?').includes('clock_timestamp()')) return [{ now: new Date() }]
+            if (strings.join('?').includes('FROM "outbox_events"')) {
+              return events.filter(event => matches(event, {
+                eventId: id, aggregateId, eventType, retryCount, aggregateType: 'inquiry', status, lastRetryAt,
+              })).map(event => ({ eventId: event.eventId }))
+            }
             if (!strings.join('?').includes('WHERE "id" = ? AND "status" = \'published\' FOR SHARE')) {
               throw Error('TEST inquiry work lock contract')
             }
@@ -58,7 +64,10 @@ function inquiryFixture(works = []) {
         rows.unshift(row)
         return row
       },
-      async findUnique({ where, select }) { return project(rows.find(row => row.id === where.id) ?? null, select) },
+      async findUnique({ where, select }) {
+        await faults.beforeReadInquiry?.()
+        return project(rows.find(row => row.id === where.id) ?? null, select)
+      },
       async findMany({ where, skip = 0, take = rows.length, select, cursor }) {
         const ordered = rows.filter(row => matches(row, where))
           .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
@@ -84,6 +93,11 @@ function inquiryFixture(works = []) {
       async findMany({ where, take = events.length, select }) {
         return events.filter(event => matches(event, where)).slice(0, take).map(row => project(row, select))
       },
+      async updateManyAndReturn({ where, data, select }) {
+        const found = events.filter(event => matches(event, where))
+        await this.updateMany({ where, data })
+        return found.map(event => project(event, select))
+      },
       async updateMany({ where, data }) {
         if (faults.ack && data.status === 'processed') throw Error('TEST ack unavailable')
         const found = events.filter(event => matches(event, where))
@@ -100,6 +114,8 @@ function inquiryFixture(works = []) {
     return Object.entries(where).every(([key, value]) => {
       if (value?.in) return value.in.includes(row[key])
       if (value?.lt !== undefined) return row[key] < value.lt && (value.gte === undefined || row[key] >= value.gte)
+      if (value?.lte !== undefined) return row[key] != null && row[key] <= value.lte
+      if (value === null) return row[key] == null
       if (value instanceof Date) return +row[key] === +value
       if (value === undefined) return true
       return value === row[key]

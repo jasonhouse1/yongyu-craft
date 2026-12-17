@@ -126,3 +126,24 @@ export const emailService = {
 </html>`);
   },
 };
+const activeInquiryTransport = new Set<Promise<void>>();
+
+export function drainInquiryTransport() {
+  return Promise.allSettled(activeInquiryTransport);
+}
+
+export async function awaitInquiryDelivery(send: () => Promise<void>, timeoutMs: number) {
+  const task = send();
+  activeInquiryTransport.add(task);
+  const settled = () => { activeInquiryTransport.delete(task); };
+  void task.then(settled, settled);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(Error("UNCONFIRMED")), timeoutMs);
+    });
+    await Promise.race([task, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
