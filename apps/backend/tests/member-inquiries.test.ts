@@ -58,12 +58,12 @@ it("收藏查詢與新增限公開作品，下架後仍可移除", async () => {
       "http://127.0.0.1:" + address.port + "/api/member/favorites" + path,
       { method, headers: { Authorization: "Bearer " + jwt.sign(claims, test.signing) } },
     );
-    const row = { id: "ring", titleZh: "合成戒指", categoryId: "ring", coverImage: "/ring.webp" };
+    const row = { id: "ring", titleZh: "合成戒指", categoryId: "ring", coverImage: "/ring.webp", images: [] };
     const statuses = new Map([["ring", "published"], ["draft", "draft"]]);
     test.work.mockImplementation(async ({ where }) => statuses.get(where.id) === where.status ? row : null);
     test.favorites.mockImplementation(async ({ where, select }) => {
       expect(where).toEqual({ memberId, work: { status: "published" } });
-      expect(select).toEqual({ work: { select: { id: true, titleZh: true, categoryId: true, coverImage: true } } });
+      expect(select).toEqual({ work: { select: { id: true, titleZh: true, categoryId: true, coverImage: true, images: true } } });
       return statuses.get("ring") === where.work.status ? [{ work: row }] : [];
     });
     expect((await request("POST", "/ring")).status).toBe(200);

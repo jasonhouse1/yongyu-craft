@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import WorkThumbnail from '@/components/works/WorkThumbnail'
+import type { WorkSnapshot } from '@/lib/api'
 import { categoryLabel } from '@/lib/categories'
 import { useMember } from '@/lib/member-context'
 
@@ -13,6 +14,7 @@ interface Work {
   titleZh: string
   categoryId: string
   coverImage: string
+  images?: WorkSnapshot["images"]
 }
 
 export default function MemberFavoritesPage() {

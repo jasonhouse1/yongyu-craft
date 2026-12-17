@@ -106,12 +106,13 @@ memberProfileRouter.get(
             titleZh: true,
             categoryId: true,
             coverImage: true,
+            images: true,
           },
         },
       },
       orderBy: { createdAt: "desc" },
     });
-    return res.json({ items: favs.map(f => f.work) });
+    return res.json({ items: favs.map(({ work }) => ({ ...work, images: Array.isArray(work.images) ? work.images : [] })) });
   }
 );
 
