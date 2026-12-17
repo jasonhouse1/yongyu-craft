@@ -4,6 +4,8 @@
 
 ## 目前來源
 
+第 3 輪仍有 9 張圖片與 1 支影片待查。未取得新授權，未把這批素材列為可販售作品實拍。後台詢價詳情只顯示已關聯的作品編號和目前公開品名連結，不以待查照片代替原作品。第 4 輪若規劃工藝頁，須另確認工序、拍攝者、人物肖像與場地的公開用途。
+
 | 來源 | 數量或結構 | 目前用途與限制 |
 | --- | --- | --- |
 | `public/images/works/` 舊概念圖 | 4 個 PNG。liuguang-ring、xinggui-necklace、shanlan-bracelet、shuidi-earring | [前端篩選](../../apps/frontend/lib/standInImages.ts)比對解碼後檔名，涵蓋絕對網址、查詢參數及大小寫。改名、重傳為 UUID 或另做裁切都會失去辨識能力。 |
