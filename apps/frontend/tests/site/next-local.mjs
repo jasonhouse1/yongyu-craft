@@ -1,6 +1,6 @@
-// 由 run.cjs 的隔離目錄啟動，僅接受 loopback。禁止 Next 開發模式查詢版本或下載字型。
-const net = require('node:net')
-const http = require('node:http')
+// 由 run.mjs 的隔離目錄啟動，僅接受 loopback。禁止 Next 開發模式查詢版本或下載字型。
+import net from 'node:net'
+import http from 'node:http'
 const connect = net.Socket.prototype.connect
 net.Socket.prototype.connect = function (...args) {
   const opts = Array.isArray(args[0]) ? args[0][0] : args[0]
@@ -9,7 +9,7 @@ net.Socket.prototype.connect = function (...args) {
   return connect.apply(this, args)
 }
 
-const next = require('next')
+const { default: next } = await import('next')
 const host = '127.0.0.1'
 const app = next({ dev: true, dir: process.cwd(), hostname: host, webpack: true })
 const handle = app.getRequestHandler()

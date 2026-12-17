@@ -1,6 +1,6 @@
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const { inquiryFixture } = require('./inquiry-fixture.cjs')
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { inquiryFixture } from './inquiry-fixture.mjs'
 
 const body = { name: '測試客戶', email: 'test@example.invalid', message: '測試 <尺寸> & 工法' }
 

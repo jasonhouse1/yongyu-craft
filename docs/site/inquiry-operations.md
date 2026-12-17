@@ -25,4 +25,4 @@
 - [後台列表讀取](../../apps/frontend/app/admin/inquiries/page.tsx)及[狀態操作](../../apps/frontend/app/admin/inquiries/_components/InquiriesTable.tsx)
 - [管理 API](../../apps/backend/src/modules/admin/admin-inquiries.controller.ts)、[詢價路由](../../apps/backend/src/modules/inquiry/inquiry.controller.ts)及[資料模型](../../apps/backend/prisma/schema.prisma)
 - [通知訂閱](../../apps/backend/src/modules/inquiry/inquiry.subscribers.ts)、[事件處理](../../apps/backend/src/shared/outbox/outbox-processor.ts)及[會員詢價](../../apps/frontend/app/member/inquiries/page.tsx)
-- [本機驗證腳本](../../apps/frontend/tests/site/inquiry.cjs)。使用記憶體資料、權限替身和測試收件器，不能證明正式收件、登入或實際資料庫可用。
+- [本機驗證腳本](../../apps/frontend/tests/site/inquiry.mjs)。使用記憶體資料、權限替身和測試收件器，不能證明正式收件、登入或實際資料庫可用。

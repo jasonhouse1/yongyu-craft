@@ -1,9 +1,9 @@
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const { expect } = require('@playwright/test')
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { expect } from '@playwright/test'
 
-module.exports = async function ({ site, api, works, out, makePage, shot }) {
+export default async function ({ site, api, works, out, makePage, shot }) {
   const page = await makePage(390, 844, true)
   const submit = page.locator('button[type=submit]')
   const heading = page.getByRole('heading', { name: '詢價已送出' })
@@ -16,7 +16,8 @@ module.exports = async function ({ site, api, works, out, makePage, shot }) {
 
   await page.goto(site + '/works/ring/test-ring')
   await page.locator('.work-summary .btn-cta-outline').tap()
-  await expect(page.locator('.inquiry-work')).toContainText('測試用戒指')
+  // 第一次站內切頁需等待隔離 Next 開發伺服器編譯詢價頁。
+  await expect(page.locator('.inquiry-work')).toContainText('測試用戒指', { timeout: 30000 })
   await expect(page.locator('#f-type')).toHaveValue('artwork')
   await submit.tap()
   await expect(page.locator('#f-name')).toBeFocused()

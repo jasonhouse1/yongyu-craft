@@ -1,5 +1,5 @@
-const assert = require('node:assert/strict')
-const { expect } = require('@playwright/test')
+import assert from 'node:assert/strict'
+import { expect } from '@playwright/test'
 
 async function swipe(page, cdp, selector, direction) {
   const { x, y, width, height } = await page.locator(selector).boundingBox()
@@ -13,7 +13,7 @@ async function swipe(page, cdp, selector, direction) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 
-module.exports = async function ({ site, makePage, shot }) {
+export default async function ({ site, makePage, shot }) {
   const route = site + '/works/ring/'
   for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1280, 800]]) {
     const mobile = width <= 768

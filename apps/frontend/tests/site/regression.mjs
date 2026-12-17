@@ -1,9 +1,9 @@
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const { expect } = require('@playwright/test')
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { expect } from '@playwright/test'
 
-module.exports = async function ({ site, makePage, shot, out }) {
+export default async function ({ site, makePage, shot, out }) {
   const results = []
   for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1280, 800]]) {
     const page = await makePage(width, height, width < 800)

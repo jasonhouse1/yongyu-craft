@@ -1,16 +1,19 @@
-// 在 apps/frontend 執行 node tests/site/run.cjs。只使用本機 Next、Edge 與合成資料。
-const fs = require('node:fs')
-const path = require('node:path')
-const http = require('node:http')
-const { fork } = require('node:child_process')
-const { once } = require('node:events')
-const { chromium } = require('@playwright/test')
-const { inquiryFixture } = require('./inquiry-fixture.cjs')
+import { fileURLToPath } from 'node:url'
+// 在 apps/frontend 執行 node tests/site/run.mjs。只使用本機 Next、Edge 與合成資料。
+import fs from 'node:fs'
+import path from 'node:path'
+import http from 'node:http'
+import { fork } from 'node:child_process'
+import { once } from 'node:events'
+import { chromium } from '@playwright/test'
+import { inquiryFixture } from './inquiry-fixture.mjs'
 
-const frontend = path.resolve(__dirname, '../..')
+const here = path.dirname(fileURLToPath(import.meta.url))
+const frontend = path.resolve(here, '../..')
 const out = path.resolve(frontend, '../../.hub/round-2-checks')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, 'next-'))
+process.env.TEMP = process.env.TMP = process.env.TMPDIR = out
 const host = '127.0.0.1'
 const origin = port => 'http://' + host + ':' + port
 const image = name => '/images/works/lumiere-ring/' + name + '.png'
@@ -83,7 +86,7 @@ async function run() {
   for (const k of ['SystemRoot','PATH','COMSPEC','PATHEXT','WINDIR','ProgramFiles','ProgramFiles(x86)']) {
     if (process.env[k]) env[k] = process.env[k]
   }
-  const child = fork(path.join(__dirname, 'next-local.cjs'), [], { cwd: dir, env, windowsHide: true })
+  const child = fork(path.join(here, 'next-local.mjs'), [], { cwd: dir, env, windowsHide: true })
   let browser
   try {
     const [port] = await Promise.race([once(child, 'message'), once(child, 'exit').then(() => { throw Error('Next 已停止') })])
@@ -106,19 +109,27 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : ['inquiry']) {
+    for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : ['inquiry', 'gallery', 'regression']) {
       if (!['inquiry', 'gallery', 'regression'].includes(suite)) throw Error('未知測試')
-      await require('./' + suite + '.cjs')(context)
+      const check = await import('./' + suite + '.mjs')
+      await check.default(context)
       console.log('通過', suite)
     }
     if (errors.length) throw Error(errors.join('\n'))
   } finally {
     await browser?.close()
-    child.kill()
+    if (child.exitCode === null && child.signalCode === null) {
+      const stopped = once(child, 'exit')
+      child.kill()
+      await stopped
+    }
     service.closeAllConnections()
     service.close()
-    // 只解開本次建立的連結，絕不遞迴穿越 node_modules。
-    fs.unlinkSync(path.join(dir, 'node_modules'))
+    // 只清除本次建立且路徑核對無誤的副本。先解開連結，絕不穿越 node_modules。
+    const resolved = fs.realpathSync(dir)
+    if (resolved !== dir || path.dirname(resolved) !== fs.realpathSync(out)) throw Error('拒絕清理非本次測試路徑')
+    fs.unlinkSync(path.join(resolved, 'node_modules'))
+    fs.rmSync(resolved, { recursive: true, maxRetries: 3 })
   }
 }
 run().catch(error => { console.error(error); process.exitCode = 1 })

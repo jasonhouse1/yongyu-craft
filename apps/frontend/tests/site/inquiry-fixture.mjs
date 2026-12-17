@@ -1,9 +1,12 @@
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 // 僅供離線測試。執行後端原始碼，依賴採白名單，絕不載入 server、DB 或郵件 SDK。
-const fs = require('node:fs')
-const path = require('node:path')
-const ts = require('typescript')
-const crypto = require('node:crypto')
-const root = path.resolve(__dirname, '../../../backend/src')
+import fs from 'node:fs'
+import path from 'node:path'
+import ts from 'typescript'
+import crypto from 'node:crypto'
+const loadPackage = createRequire(import.meta.url)
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend/src')
 
 function inquiryFixture(works = []) {
   const rows = [], events = [], inbox = [], log = []
@@ -60,7 +63,7 @@ function inquiryFixture(works = []) {
       put(route, fn) { this['PUT ' + route] = fn },
     }) }],
     ['zod', fs.existsSync(path.join(root, '../node_modules/zod/package.json'))
-      ? require(path.join(root, '../node_modules/zod')) : require('next/dist/compiled/zod')],
+      ? loadPackage(path.join(root, '../node_modules/zod')) : loadPackage('next/dist/compiled/zod')],
     ['node:crypto', crypto],
     ['resend', { Resend: class { emails = transport } }],
     ['shared/db/prisma', { prisma }],
@@ -104,4 +107,4 @@ function inquiryFixture(works = []) {
   return { rows, events, inbox, log, faults, request, poll: () => outboxProcessor.processPending() }
 }
 
-module.exports = { inquiryFixture }
+export { inquiryFixture }
