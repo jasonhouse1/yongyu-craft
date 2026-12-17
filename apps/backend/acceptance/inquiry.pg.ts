@@ -328,6 +328,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
         expect(await reader.outboxEvent.findUnique({ where: { eventId: event.eventId } }))
           .toMatchObject({ status: "unknown", errorMessage: "DUPLICATE_EVENT", retryCount: 0 });
       }
+      console.log("PASS｜IR-09 已接受加原錯 topic 與同 topic 重複：兩程序 3 輪 0 次新呼叫，原 processed 逐列不變，兩筆隔離 DUPLICATE_EVENT");
       const clean = await isolatedInquiry();
       const [studioMail, confirmationMail] = mailEvents(clean.id);
       const probe = await reader.outboxEvent.create({ data: studioMail });
@@ -335,6 +336,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
       await race(1);
       expect(await reader.outboxEvent.findUnique({ where: { eventId: probe.eventId } }))
         .toMatchObject({ status: "processed", retryCount: 0 });
+      console.log("PASS｜IR-09 乾淨正例：另一側已完成，兩程序合計 1 次呼叫並 processed");
 
       // 前十筆候選均屬有歧義的一側。合法另一側須能在後續輪次前進。
       const crowded = await isolatedInquiry();
@@ -347,6 +349,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
       expect(await reader.outboxEvent.count({
         where: { aggregateId: crowded.id, status: "unknown", errorMessage: "DUPLICATE_EVENT", retryCount: 0 },
       })).toBe(11);
+      console.log("PASS｜IR-09 跨批次：前 11 筆同目的異常全隔離，後方合法客戶確認 1 次，再跑 0 次");
 
       for (const state of ["unknown", "failed", "inquiry_sending", "legacy"] as const) {
         const inquiry = await isolatedInquiry();
@@ -366,6 +369,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
         });
         expect(await (await admin("/" + inquiry.id)).json())
           .toMatchObject({ notifications: { studio: "duplicate", review: true } });
+        console.log(`PASS｜IR-09 ${state} 加排隊：異常側 0 次、合法側 ${state === "legacy" ? 0 : 1} 次，歷史列不變，管理 API duplicate／待核對`);
       }
 
       for (const expire of [false, true]) {
@@ -392,6 +396,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
           status: "unknown", errorMessage: expire ? "STALE_CLAIM" : "DUPLICATE_EVENT", retryCount: 0,
         });
         await race(0);
+        console.log(`PASS｜IR-0${expire ? "8" : "9"} 認領後讀單暫停${expire ? "並逾期" : "再插重複"}：恢復後 0 次投遞，${expire ? "STALE_CLAIM" : "DUPLICATE_EVENT"}`);
       }
 
       const staleInquiry = await isolatedInquiry();
