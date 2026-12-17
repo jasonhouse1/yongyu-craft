@@ -61,26 +61,7 @@ inquiryRouter.post("/", async (req: Request, res: Response) => {
   res.status(201).json(result);
 });
 
-inquiryRouter.get("/:id", async (req: Request, res: Response) => {
-  const id = Array.isArray(req.params.id)
-    ? req.params.id[0]
-    : req.params.id;
-
-  if (!id) {
-    return res.status(400).json({
-      code: "INVALID_ID",
-      message: "Invalid inquiry id",
-    });
-  }
-
-  const inquiry = await inquiryService.getInquiry(id);
-
-  if (!inquiry) {
-    return res.status(404).json({
-      code: "INQUIRY_NOT_FOUND",
-      message: "Inquiry not found",
-    });
-  }
-
-  res.json(inquiry);
+// 收件識別僅用於重試。公開入口一律不查資料，避免洩露個資、內部備註或單據是否存在。
+inquiryRouter.get("/:id", (_req, res) => {
+  res.set("Cache-Control", "no-store").status(404).json({ code: "NOT_FOUND" });
 });

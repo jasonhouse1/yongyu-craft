@@ -8,13 +8,6 @@ export type InquiryTypeValue =
   | "corporate"
   | "international";
 
-export type InquiryStatusValue =
-  | "newInquiry"
-  | "contacted"
-  | "negotiating"
-  | "completed"
-  | "closed";
-
 export interface CreateInquiryInput {
   name: string;
   email: string;
@@ -90,44 +83,5 @@ export class InquiryRepository {
 
   async findById(id: string) {
     return prisma.inquiry.findUnique({ where: { id } });
-  }
-
-  async findAll(options?: {
-    status?: InquiryStatusValue;
-    page?: number;
-    limit?: number;
-  }) {
-    const page = options?.page ?? 1;
-    const limit = options?.limit ?? 20;
-    const skip = (page - 1) * limit;
-
-    const where = options?.status ? { status: options.status } : {};
-
-    const [items, total] = await Promise.all([
-      prisma.inquiry.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip,
-        take: limit,
-      }),
-      prisma.inquiry.count({ where }),
-    ]);
-
-    return { items, total, page, limit };
-  }
-
-  async updateStatus(
-    id: string,
-    status: InquiryStatusValue,
-    adminNote?: string
-  ) {
-    return prisma.inquiry.update({
-      where: { id },
-      data: {
-        status,
-        adminNote: adminNote ?? undefined,
-        repliedAt: status === "contacted" ? new Date() : undefined,
-      },
-    });
   }
 }

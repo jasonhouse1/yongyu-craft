@@ -5,6 +5,10 @@ import { prisma } from "../../shared/db/prisma";
 import { adminAuthMiddleware } from "../../shared/middleware/admin-auth.middleware";
 
 export const adminInquiriesRouter: ExpressRouter = Router();
+adminInquiriesRouter.use((_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 adminInquiriesRouter.use(adminAuthMiddleware);
 
 const INQUIRY_STATUSES = [
@@ -19,13 +23,14 @@ const INQUIRY_STATUSES = [
 
 const QuerySchema = z.object({
   status: z.enum(INQUIRY_STATUSES).optional(),
-  page: z.coerce.number().int().positive().default(1),
+  page: z.coerce.number().int().positive().max(20_000_000).default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
 });
 
 const UpdateStatusSchema = z.object({
   status: z.enum(INQUIRY_STATUSES),
-  adminNote: z.string().optional(),
+  adminNote: z.string().max(4000).optional(),
+  updatedAt: z.string().datetime().optional(),
 });
 
 // GET /api/admin/inquiries
@@ -42,48 +47,48 @@ adminInquiriesRouter.get("/", async (req: Request, res: Response) => {
   const skip = (page - 1) * limit;
   const where = status ? { status } : {};
 
-  const [items, total] = await Promise.all([
-    prisma.inquiry.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      skip,
-      take: limit,
-    }),
-    prisma.inquiry.count({ where }),
-  ]);
-
-  res.json({ items, total, page, limit });
+  // 同一頁的資料和筆數使用同一份快照。時間相同時仍有固定順序。
+  const result = await prisma.$transaction(async tx => {
+    const items = await tx.inquiry.findMany({
+      where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: limit,
+      select: { id: true, name: true, inquiryType: true, workId: true, createdAt: true, status: true },
+    });
+    const total = await tx.inquiry.count({ where });
+    return { items, total, page, limit };
+  }, { isolationLevel: "RepeatableRead" });
+  res.json(result);
 });
 
-// PUT /api/admin/inquiries/:id/status
-adminInquiriesRouter.put("/:id/status", async (req: Request, res: Response) => {
-  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const body = UpdateStatusSchema.safeParse(req.body);
-  if (!body.success) {
-    return res.status(400).json({
-      code: "VALIDATION_ERROR",
-      details: body.error.flatten(),
-    });
-  }
-
-  const existing = await prisma.inquiry.findUnique({ where: { id: id! } });
-  if (!existing) {
-    return res.status(404).json({
-      code: "INQUIRY_NOT_FOUND",
-      message: "Inquiry not found",
-    });
-  }
-
-  const { status, adminNote } = body.data;
-  const inquiry = await prisma.inquiry.update({
-    where: { id: id! },
-    data: {
-      status,
-      adminNote: adminNote ?? undefined,
-      repliedAt:
-        status === "replied" || status === "contacted" ? new Date() : undefined,
+adminInquiriesRouter.get("/:id", async (req, res) => {
+  const item = await prisma.inquiry.findUnique({
+    where: { id: req.params.id },
+    select: {
+      id: true, name: true, email: true, phone: true, lineId: true, whatsapp: true, country: true,
+      inquiryType: true, message: true, budgetRange: true, purpose: true, needsShipping: true,
+      contactPreference: true, workId: true, status: true, adminNote: true, createdAt: true, updatedAt: true,
     },
   });
+  if (!item) return res.status(404).json({ code: "INQUIRY_NOT_FOUND" });
+  const work = item.workId ? await prisma.work.findFirst({
+    where: { id: item.workId, status: "published" },
+    select: { id: true, titleZh: true, categoryId: true },
+  }) : null;
+  res.json({ ...item, work });
+});
 
-  res.json(inquiry);
+// 業務狀態只代表人工標記。沒有寄件、通話或回覆時間的證據。
+adminInquiriesRouter.put("/:id/status", async (req, res) => {
+  const body = UpdateStatusSchema.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ code: "VALIDATION_ERROR" });
+  const { status, adminNote, updatedAt } = body.data;
+  const id = req.params.id;
+  const result = await prisma.inquiry.updateMany({
+    where: { id, ...(updatedAt && { updatedAt: new Date(updatedAt) }) },
+    data: { status, ...(adminNote !== undefined && { adminNote }) },
+  });
+  if (result.count === 0) {
+    const exists = await prisma.inquiry.findUnique({ where: { id }, select: { id: true } });
+    return res.status(exists ? 409 : 404).json({ code: exists ? "INQUIRY_CHANGED" : "INQUIRY_NOT_FOUND" });
+  }
+  res.json({ id, status });
 });

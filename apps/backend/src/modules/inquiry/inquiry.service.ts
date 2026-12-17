@@ -36,8 +36,4 @@ export class InquiryService {
 
     return receipt;
   }
-
-  async getInquiry(id: string) {
-    return this.repo.findById(id);
-  }
 }
