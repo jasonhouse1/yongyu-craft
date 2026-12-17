@@ -2,13 +2,13 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "../../shared/db/prisma";
-import { memberAuthMiddleware } from "../../shared/middleware/member-auth.middleware";
+import { memberAuthMiddleware, type MemberRequest } from "../../shared/middleware/member-auth.middleware";
 
 export const memberProfileRouter = Router();
 memberProfileRouter.use(memberAuthMiddleware);
 
 memberProfileRouter.get("/me", async (req: Request, res: Response) => {
-  const memberId = (req as any).member.memberId as string;
+  const memberId = (req as MemberRequest).member.memberId;
   const member = await prisma.member.findUnique({
     where: { id: memberId },
     select: {
@@ -30,7 +30,7 @@ memberProfileRouter.get("/me", async (req: Request, res: Response) => {
 });
 
 memberProfileRouter.put("/me", async (req: Request, res: Response) => {
-  const memberId = (req as any).member.memberId as string;
+  const memberId = (req as MemberRequest).member.memberId;
   const body = z
     .object({
       name: z.string().min(1).optional(),
@@ -53,7 +53,7 @@ memberProfileRouter.put("/me", async (req: Request, res: Response) => {
 memberProfileRouter.put(
   "/change-password",
   async (req: Request, res: Response) => {
-    const memberId = (req as any).member.memberId as string;
+    const memberId = (req as MemberRequest).member.memberId;
     const body = z
       .object({
         currentPassword: z.string().min(1),
@@ -92,7 +92,7 @@ memberProfileRouter.put(
 memberProfileRouter.get(
   "/favorites",
   async (req: Request, res: Response) => {
-    const memberId = (req as any).member.memberId as string;
+    const memberId = (req as MemberRequest).member.memberId;
     const favs = await prisma.favorite.findMany({
       where: { memberId },
       include: {
@@ -117,7 +117,7 @@ memberProfileRouter.get(
 memberProfileRouter.post(
   "/favorites/:workId",
   async (req: Request, res: Response) => {
-    const memberId = (req as any).member.memberId as string;
+    const memberId = (req as MemberRequest).member.memberId;
     const workId = req.params.workId as string;
     const work = await prisma.work.findUnique({ where: { id: workId } });
     if (!work) {
@@ -137,7 +137,7 @@ memberProfileRouter.post(
 memberProfileRouter.delete(
   "/favorites/:workId",
   async (req: Request, res: Response) => {
-    const memberId = (req as any).member.memberId as string;
+    const memberId = (req as MemberRequest).member.memberId;
     const workId = req.params.workId as string;
     await prisma.favorite.deleteMany({ where: { memberId, workId } });
     return res.json({ success: true });
@@ -147,7 +147,7 @@ memberProfileRouter.delete(
 memberProfileRouter.get(
   "/inquiries",
   async (req: Request, res: Response) => {
-    const email = (req as any).member.email as string;
+    const email = (req as MemberRequest).member.email;
     const inquiries = await prisma.inquiry.findMany({
       where: { email },
       orderBy: { createdAt: "desc" },
