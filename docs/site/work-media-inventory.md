@@ -17,6 +17,7 @@
 - [圖片管理器](../../apps/frontend/components/admin/WorkImagesManager.tsx)可多選上傳、貼網址、左右移動、設封面、移除。第一張可自動成為封面。編輯畫面可顯示既有替代文字，未提供逐圖編輯替代文字或來源核准的控制。
 - [後台寫入契約](../../apps/backend/src/modules/admin/admin-works.controller.ts)的圖片物件有 id、url、altZh、sortOrder。沒有來源分類、權利人、使用期限或核准欄位。Work 有 videoUrl 且公開快照可讀，這份管理 API 和現行表單沒有對應影片編輯入口。
 - 首頁、型錄與收藏用 [WorkThumbnail](../../apps/frontend/components/works/WorkThumbnail.tsx)，與詳情共用圖片篩選。收藏 API 若只回封面就沒有次圖可替補。分享預覽依 [workMetadata](../../apps/frontend/lib/workMetadata.ts)維持純文字。
+- [首頁工藝段落](../../apps/frontend/components/hero/CraftSection.tsx)另有固定使用 detail-2.png 作低透明度背景的舊設定，未經作品 API。這一輪未動首頁開場或該段素材，後續需確認背景授權及替換方式。
 - 前端仍會顯示後台提供且未命中排除規則的圖片。這是已知限制，上架前須逐件查核，沒有建立「上傳等於實拍」的判斷。
 
 ## 建議規劃，尚未變更 schema
