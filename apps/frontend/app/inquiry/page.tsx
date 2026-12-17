@@ -37,8 +37,9 @@ export default async function InquiryPage({
         ) : null}
       </header>
       <InquiryForm
-        key={work?.id}
+        key={JSON.stringify([work?.id, workId])}
         workId={work?.id}
+        unresolvedWorkId={!work && typeof workId === "string" ? workId : undefined}
         workTitle={work?.titleZh}
         initialType={work ? workOffer(work).inquiryType : "artwork"}
       />

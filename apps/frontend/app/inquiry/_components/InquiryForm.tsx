@@ -8,6 +8,7 @@ import { readAttempt, saveAttempt } from "./attempt";
 
 interface Props {
   workId?: string;
+  unresolvedWorkId?: string;
   workTitle?: string;
   initialType?: "artwork" | "custom";
 }
@@ -24,7 +25,7 @@ const errors = {
 
 type Problem = keyof typeof errors;
 
-export default function InquiryForm({ workId, workTitle, initialType = "artwork" }: Props) {
+export default function InquiryForm({ workId, unresolvedWorkId, workTitle, initialType = "artwork" }: Props) {
   const t = messages.inquiry;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -38,18 +39,23 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
   const locked = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
-  const scope = "yyc-inquiry:" + (workId ? "work:" + workId : "general");
+  const [recovering, setRecovering] = useState(false);
+  const linkedId = workId ?? (recovering ? unresolvedWorkId : undefined);
+  const scope = "yyc-inquiry:" + (linkedId ? "work:" + linkedId : "general");
   const sending = status === "sending";
   const received = status === "success" || status === "previous";
 
   useEffect(() => {
-    const saved = readAttempt(scope);
+    // 逾時後重整可能遇到作品下架。只有本站先前保存的同作品紀錄才可恢復關聯。
+    const previous = unresolvedWorkId && readAttempt("yyc-inquiry:work:" + unresolvedWorkId);
+    const saved = previous || readAttempt("yyc-inquiry:" + (workId ? "work:" + workId : "general"));
+    setRecovering(!!previous);
     if (saved === "done") setStatus("previous");
     else if (saved) {
       attempt.current = saved;
       setStatus("pending");
     }
-  }, [scope]);
+  }, [workId, unresolvedWorkId]);
 
   useEffect(() => {
     if (received) {
@@ -66,6 +72,7 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
     setStatus("idle");
     setProblem(undefined);
     setDetached(false);
+    setRecovering(false);
     setName("");
     setEmail("");
     setPhone("");
@@ -84,7 +91,7 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
       return;
     }
     locked.current = true;
-    const withoutWork = detached || problem === "work";
+    const withoutWork = detached || problem === "work" || (recovering && problem === "conflict");
     if (problem === "conflict" || problem === "work") attempt.current = undefined;
     setDetached(withoutWork);
     setProblem(undefined);
@@ -95,7 +102,7 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
       await submitInquiry({
         name: name.trim(), email: email.trim(), phone: phone.trim() || undefined,
         inquiryType: withoutWork ? "artwork" : inquiryType,
-        workId: withoutWork ? undefined : workId,
+        workId: withoutWork ? undefined : linkedId,
         message: message.trim(),
       }, attempt.current);
       saveAttempt(scope, "done");
@@ -104,7 +111,7 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
       locked.current = false;
       setStatus("idle");
       const reason = error instanceof InquiryError ? error.code : "unknown";
-      if (reason === "email" || reason === "work") saveAttempt(scope);
+      if (reason === "work") saveAttempt(scope);
       setProblem(reason);
     }
   }
@@ -138,6 +145,7 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
       {status === "pending" && (
         <p role="status">上次送出結果尚未確認。為保護隱私，本頁未儲存填寫內容。重新填入相同內容送出即可核對，無需另開分頁。</p>
       )}
+      {recovering && !detached && <p>原作品目前無法顯示。請選擇上次的詢價類型，系統會沿用原作品編號核對。</p>}
       <fieldset disabled={sending} aria-busy={sending}>
         <div>
           <label htmlFor="f-name">您的名字 *</label>
@@ -169,7 +177,7 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
           <select id="f-type" value={detached ? "artwork" : inquiryType} disabled={detached}
             onChange={e => setInquiryType(e.target.value)}>
             {Object.entries(t.inquiryTypes).map(([key, label]) => (
-              <option key={key} value={key}>{key === "artwork" && (!workId || detached) ? "一般詢價" : label}</option>
+              <option key={key} value={key}>{key === "artwork" && (!linkedId || detached) ? "一般詢價" : label}</option>
             ))}
           </select>
         </div>
@@ -190,7 +198,7 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
       <button type="submit" className="btn-cta-outline" disabled={sending} aria-busy={sending}
         aria-describedby={problem ? "inquiry-submit-error" : undefined}>
         {sending ? t.submitting : problem === "work" ? "改用一般詢價送出" :
-          problem === "conflict" ? "將新內容另送一筆" : t.submit}
+          problem === "conflict" ? recovering ? "改用一般詢價另送一筆" : "將新內容另送一筆" : t.submit}
       </button>
     </form>
   );

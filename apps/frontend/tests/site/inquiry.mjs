@@ -67,8 +67,12 @@ export default async function ({ site, api, works, out, makePage, shot }) {
   await expect(page.locator('#inquiry-submit-error')).toBeVisible({ timeout: 23000 })
   api.delay = 0
   assert.equal(api.rows.length, 3)
+  works[1].status = 'archived'
   await page.reload()
   await expect(page.getByText(/上次送出結果尚未確認/)).toBeVisible()
+  await expect(page.getByText(/沿用原作品編號核對/)).toBeVisible()
+  await page.locator('#f-type').selectOption('custom')
+  await shot(page, 'inquiry-retry-archived')
   await fill('客製')
   await submit.tap()
   await expect(heading).toBeVisible()
@@ -77,6 +81,9 @@ export default async function ({ site, api, works, out, makePage, shot }) {
   assert.equal(api.rows[0].workId, 'test-custom')
   await api.poll()
 
+  works[1].status = 'published'
+  await page.reload()
+  await expect(page.getByText(/稍早已送出/)).toBeVisible()
   await another.tap()
   await fill('中途下架')
   works[1].status = 'archived'
