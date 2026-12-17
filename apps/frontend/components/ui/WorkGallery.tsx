@@ -31,9 +31,11 @@ export default function WorkGallery({ images, title, video }: Props) {
   const hasPhotos = count > 0;
   const onVideoFail = useCallback(() => { setWatching(false); setVideoFailed(true); }, []);
 
-  function select(i: number) {
+  function select(i: number, focusThumb = false) {
+    const next = (i + count) % count;
     setWatching(false);
-    setSelected(photos[(i + count) % count].url);
+    setSelected(photos[next].url);
+    if (focusThumb) strip.current?.querySelectorAll<HTMLButtonElement>("button[data-photo-thumb]")[next]?.focus({ preventScroll: true });
   }
 
   useEffect(() => {
@@ -75,10 +77,11 @@ export default function WorkGallery({ images, title, video }: Props) {
   return (
     <div className="work-media" role="group" aria-label={title + "作品圖廊"}
       onKeyDown={e => {
-        if (watching || count < 2 || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (watching || count < 2 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
-          select(index + (e.key === "ArrowLeft" ? -1 : 1));
+          const thumb = (e.target as HTMLElement).closest("button[data-photo-thumb]");
+          select(index + (e.key === "ArrowLeft" ? -1 : 1), !!thumb);
         }
       }}>
       <div className="work-stage" ref={stage}>
@@ -90,7 +93,7 @@ export default function WorkGallery({ images, title, video }: Props) {
         <div className="work-filmstrip">
           <div className="work-thumbs" ref={strip}>
             {photos.map((image, i) => (
-              <button key={image.url} type="button" aria-label={`查看第 ${i + 1} 張：${image.altZh ?? title}`}
+              <button key={image.url} type="button" data-photo-thumb aria-label={`查看第 ${i + 1} 張：${image.altZh ?? title}`}
                 aria-pressed={!watching && index === i} onClick={() => select(i)}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={image.url} alt="" loading="lazy" onError={() => markFailed(image.url)}

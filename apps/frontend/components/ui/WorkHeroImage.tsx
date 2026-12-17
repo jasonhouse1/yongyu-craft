@@ -14,6 +14,10 @@ interface Props {
 }
 
 const magnification = 2.5;
+const keyboardPan = new Map([
+  ["ArrowLeft", { x: 32, y: 0 }], ["ArrowRight", { x: -32, y: 0 }],
+  ["ArrowUp", { x: 0, y: 32 }], ["ArrowDown", { x: 0, y: -32 }],
+]);
 const center = { x: 0, y: 0 };
 const clamp = (offset: number, limit: number) => Math.max(-limit, Math.min(offset, limit));
 
@@ -89,6 +93,14 @@ export default function WorkHeroImage({ src, alt, label, full, onOpen, onStep, o
   return (
     <button type="button" className="work-photo" aria-label={full ? (zoom ? "縮回原圖" : "放大照片") : label}
       style={{ touchAction: full && zoom ? "none" : "pan-y pinch-zoom", cursor: full && zoom ? "zoom-out" : "zoom-in" }}
+      onKeyDown={e => {
+        if (!full || !zoom || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const offset = keyboardPan.get(e.key);
+        if (!offset) return;
+        e.preventDefault();
+        e.stopPropagation();
+        panTo(pan.x + offset.x, pan.y + offset.y);
+      }}
       onPointerDown={e => {
         if (!e.isPrimary || e.button !== 0) return;
         suppressClick.current = false;

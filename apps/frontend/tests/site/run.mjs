@@ -29,7 +29,8 @@ const work = {
 }
 const works = [work, { ...work, id: 'test-custom', titleZh: '測試用客製戒指', isAvailable: false, isCustomizable: true },
   { ...work, id: 'test-empty', titleZh: '測試用缺圖作品', coverImage: '', images: [] },
-  { ...work, id: 'test-broken', titleZh: '測試用損壞圖片', coverImage: '/missing.png', images: [] }]
+  { ...work, id: 'test-broken', titleZh: '測試用損壞圖片', coverImage: '/missing.png', images: [] },
+  { ...work, id: 'test-single', coverImage: image('angle-side'), images: [] }]
 const api = inquiryFixture(works)
 let site
 const service = http.createServer(async (req, res) => {
