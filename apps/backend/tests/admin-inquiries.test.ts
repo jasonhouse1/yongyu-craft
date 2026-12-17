@@ -96,4 +96,29 @@ describe("實際 Express 與管理中介層，資料庫替身", () => {
     });
     expect((await request("/admin/test/status", session, patch)).status).toBe(409);
   });
+  it("空字串也能以版本檢查清除備註，無效版本不寫入", async () => {
+    expect((await request("/admin/test/status", session, {
+      status: "contacted", adminNote: "", updatedAt: "",
+    })).status).toBe(400);
+    expect(db.inquiry.updateMany).not.toHaveBeenCalled();
+    const updatedAt = new Date().toISOString();
+    db.inquiry.updateMany.mockResolvedValueOnce({ count: 1 });
+    expect((await request("/admin/test/status", session, {
+      status: "contacted", adminNote: "", updatedAt,
+    })).status).toBe(200);
+    expect(db.inquiry.updateMany).toHaveBeenCalledWith({
+      where: { id: "test", updatedAt: new Date(updatedAt) },
+      data: { status: "contacted", adminNote: "" },
+    });
+  });
+  it("舊客戶端未提供版本仍沿用相容的更新方式", async () => {
+    db.inquiry.updateMany.mockResolvedValueOnce({ count: 1 });
+    expect((await request("/admin/test/status", session, {
+      status: "contacted", adminNote: "測試相容性",
+    })).status).toBe(200);
+    expect(db.inquiry.updateMany).toHaveBeenCalledWith({
+      where: { id: "test" },
+      data: { status: "contacted", adminNote: "測試相容性" },
+    });
+  });
 });
