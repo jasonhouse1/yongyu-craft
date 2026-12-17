@@ -5,6 +5,10 @@ import { prisma } from "../../shared/db/prisma";
 import { memberAuthMiddleware, type MemberRequest } from "../../shared/middleware/member-auth.middleware";
 
 export const memberProfileRouter = Router();
+memberProfileRouter.use("/inquiries", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 memberProfileRouter.use(memberAuthMiddleware);
 
 memberProfileRouter.get("/me", async (req: Request, res: Response) => {

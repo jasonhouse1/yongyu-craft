@@ -21,11 +21,15 @@ it("會員清單使用已驗證的身分，不以查詢參數換人，也不選�
     const get = (claims: object) => fetch(path, {
       headers: { Authorization: "Bearer " + jwt.sign(claims, test.signing, { expiresIn: "1m" }) },
     });
-    expect((await fetch(path)).status).toBe(401);
+    const denied = await fetch(path);
+    expect(denied.status).toBe(401);
+    expect(denied.headers.get("cache-control")).toBe("private, no-store");
     expect((await get({ memberId: randomUUID() })).status).toBe(401);
     expect(test.findMany).not.toHaveBeenCalled();
     const email = "test-member@example.invalid";
-    expect((await get({ memberId: randomUUID(), email })).status).toBe(200);
+    const response = await get({ memberId: randomUUID(), email });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(test.findMany).toHaveBeenCalledWith({
       where: { email }, orderBy: { createdAt: "desc" },
       select: { id: true, inquiryType: true, status: true, message: true, createdAt: true },

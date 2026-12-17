@@ -1,21 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { useMember } from '@/lib/member-context'
 import Link from 'next/link'
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
-
-interface Inquiry {
-  id: string
-  inquiryType: string
-  status: string
-  message: string
-  createdAt: string
-}
+import { useInquiries } from '../use-inquiries'
 
 const STATUS_LABEL: Record<string, string> = {
-  new: '新詢價', pending: '處理中', replied: '已回覆',
+  newInquiry: '新詢價', new: '新詢價', pending: '處理中', replied: '已回覆',
   contacted: '已聯繫', negotiating: '洽談中', completed: '已完成', closed: '已關閉',
 }
 
@@ -26,19 +16,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 export default function MemberInquiriesPage() {
   const { token } = useMember()
-  const [items, setItems] = useState<Inquiry[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    if (!token) return
-    fetch(`${API_URL}/api/member/inquiries`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(r => r.json())
-      .then(data => setItems(data.items ?? []))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+  const items = useInquiries(token)
 
   return (
     <main style={{ padding: '3rem' }}>
@@ -48,8 +26,9 @@ export default function MemberInquiriesPage() {
       <h1 style={{ fontFamily: 'var(--font-noto-serif-tc)', fontSize: 'clamp(1.5rem, 3vw, 2.5rem)', fontWeight: 300, color: '#E8ECF0', letterSpacing: '0.06em', marginBottom: '3rem' }}>
         詢價記錄
       </h1>
-      {loading && <p style={{ color: '#A8A39D', fontSize: '0.85rem' }}>載入中...</p>}
-      {!loading && items.length === 0 && (
+      {items === undefined && <p role="status">載入中…</p>}
+      {items === null && <p role="alert">暫時無法取得詢價記錄。請重新整理頁面，若登入已失效請重新登入。</p>}
+      {items?.length === 0 && (
         <div style={{ textAlign: 'center', padding: '4rem 0' }}>
           <p style={{ color: '#A8A39D', fontSize: '0.875rem', marginBottom: '1.5rem' }}>尚無詢價記錄</p>
           <Link href="/inquiry" style={{ fontSize: '0.75rem', letterSpacing: '0.15em', color: 'rgba(196,154,90,0.6)' }}>
@@ -58,7 +37,7 @@ export default function MemberInquiriesPage() {
         </div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {items.map(item => (
+        {items?.map(item => (
           <div key={item.id} style={{
             padding: '1.5rem 2rem',
             border: '1px solid rgba(196,154,90,0.08)',
@@ -70,7 +49,7 @@ export default function MemberInquiriesPage() {
                   {TYPE_LABEL[item.inquiryType] ?? item.inquiryType}
                 </span>
                 <span style={{ fontSize: '0.7rem', letterSpacing: '0.08em', color: '#9A9590' }}>
-                  {STATUS_LABEL[item.status] ?? item.status}
+                  {STATUS_LABEL[item.status] ?? '處理狀態待確認'}
                 </span>
               </div>
               <span style={{ fontSize: '0.7rem', color: '#A8A39D' }}>

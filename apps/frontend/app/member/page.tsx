@@ -4,37 +4,29 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useMember } from '@/lib/member-context'
+import { useInquiries } from './use-inquiries'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
-
-interface Stats {
-  favoritesCount: number
-  inquiriesCount: number
-}
 
 export default function MemberDashboardPage() {
   const { member, token } = useMember()
   const searchParams = useSearchParams()
   const verified = searchParams.get('verified') === 'true'
-  const [stats, setStats] = useState<Stats>({ favoritesCount: 0, inquiriesCount: 0 })
+  const [favoritesCount, setFavoritesCount] = useState(0)
+  const inquiries = useInquiries(token)
 
   useEffect(() => {
     if (!token) return
     const headers = { Authorization: `Bearer ${token}` }
-    Promise.all([
-      fetch(`${API_URL}/api/member/favorites`, { headers }).then(r => r.json()).catch(() => ({ items: [] })),
-      fetch(`${API_URL}/api/member/inquiries`, { headers }).then(r => r.json()).catch(() => ({ items: [] })),
-    ]).then(([favs, inqs]) => {
-      setStats({
-        favoritesCount: favs.items?.length ?? 0,
-        inquiriesCount: inqs.items?.length ?? 0,
-      })
-    })
+    fetch(`${API_URL}/api/member/favorites`, { headers })
+      .then(r => r.json())
+      .then(data => setFavoritesCount(data.items?.length ?? 0))
+      .catch(() => setFavoritesCount(0))
   }, [token])
 
   const cards = [
-    { href: '/member/favorites', label: '收藏作品', value: stats.favoritesCount, unit: '件' },
-    { href: '/member/inquiries', label: '詢價記錄', value: stats.inquiriesCount, unit: '則' },
+    { href: '/member/favorites', label: '收藏作品', value: favoritesCount, unit: '件' },
+    { href: '/member/inquiries', label: '詢價記錄', value: inquiries?.length ?? null, unit: '則' },
     { href: '/member/settings', label: '帳號設定', value: null, unit: '' },
   ]
 
@@ -75,6 +67,7 @@ export default function MemberDashboardPage() {
             <p style={{ fontSize: '0.75rem', letterSpacing: '0.15em', color: '#9A9590' }}>
               {card.label}
             </p>
+            {card.href === '/member/inquiries' && inquiries === null && <p>暫時無法取得筆數</p>}
           </Link>
         ))}
       </div>
