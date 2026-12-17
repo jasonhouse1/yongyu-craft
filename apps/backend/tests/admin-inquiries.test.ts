@@ -67,7 +67,7 @@ describe("實際 Express 與管理中介層，資料庫替身", () => {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
     expect(Object.keys(args.select).sort()).toEqual(["createdAt", "id", "inquiryType", "name", "status", "workId"]);
     expect(db.inquiry.count).toHaveBeenCalledWith({ where: args.where });
-    expect(db.$transaction.mock.calls[0][1]).toEqual({ isolationLevel: "RepeatableRead" });
+    expect(db.$transaction.mock.calls[0][1]).toMatchObject({ isolationLevel: "RepeatableRead" });
   });
   it("無效分頁與狀態回 400", async () => {
     for (const q of ["page=0", "limit=101", "status=new", "page=99999999999"]) {

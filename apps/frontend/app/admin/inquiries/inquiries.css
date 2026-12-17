@@ -17,6 +17,9 @@
 .iq h2 { font-size: 17px; font-weight: 500; margin-bottom: 10px; }
 .iq :is(p, small, dt, time, thead, nav) { color: var(--muted); font-size: 14px; }
 .iq small { display: block; }
+.iq .iq-review { color: #ffc19e; font-size: 13px; margin: 4px 0; }
+.iq button[aria-pressed="true"] { border-color: var(--action); color: var(--action); }
+.iq section small { margin-top: 10px; }
 .iq :is(a, strong, [data-status="newInquiry"]) { color: var(--action); }
 .iq a { text-decoration: underline; text-underline-offset: 4px; }
 .iq [role="alert"] { color: #ff9999; margin: 12px 0; }

@@ -29,9 +29,10 @@ function validId(id: string) {
   return typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 }
 
-export async function listInquiries(page: number, status: Status | ""): Promise<Result<Page>> {
+export async function listInquiries(page: number, status: Status | "", review: boolean): Promise<Result<Page>> {
   if (!Number.isSafeInteger(page) || page < 1 || (status !== "" && !statuses.includes(status))) return { error: "error" };
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (review) params.set("review", "1");
   if (status) params.set("status", status);
   const result = await request<Page>("?" + params);
   if ("error" in result) return result;

@@ -102,6 +102,8 @@ export default async function ({ site, api, works, out, makePage, shot }) {
   await shot(admin, 'admin-new')
   const row = admin.locator('tr').filter({ hasText: '測試客戶・中途下架' })
   await row.getByRole('button').click()
+  await expect(admin.getByText('寄送失敗')).toHaveCount(2)
+  await shot(admin, 'admin-notification-failed')
   await admin.getByLabel('處理狀態', { exact: true }).selectOption('contacted')
   await admin.getByRole('button', { name: '標記已聯繫' }).click()
   await expect(row.locator('span')).toHaveText('已聯繫')

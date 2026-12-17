@@ -41,6 +41,13 @@ export default async function ({ site, api, makePage, shot }) {
   await button('重試').click()
   await visible(/共 105 筆/)
   await shot(page, 'admin-list-1280')
+  await page.getByLabel('依處理狀態篩選').selectOption('pending')
+  await visible(/沒有符合此狀態/)
+  await button('查看全部').click()
+  await visible(/共 105 筆/)
+  await button('只看通知待核對').click()
+  await expect(button(/只看通知待核對/)).toHaveAttribute('aria-pressed', 'true')
+  await visible(/共 105 筆/)
   const names = []
   for (let p = 1; p <= 6; p++) {
     if (p > 1) await button('下一頁').click()
@@ -52,6 +59,7 @@ export default async function ({ site, api, makePage, shot }) {
   await shot(page, 'admin-page-6')
   await button(/查看 測試客戶 001/).click()
   await visible(/想了解戒圍/)
+  await expect(page.getByText('缺少事件')).toHaveCount(2)
   await expect(page.getByRole('link', { name: /測試用戒指/ })).toHaveAttribute('href', '/works/ring/test-ring')
   await shot(page, 'admin-detail-1280')
   await page.getByLabel(/內部備註/).fill('測試紀錄，未實際寄出')

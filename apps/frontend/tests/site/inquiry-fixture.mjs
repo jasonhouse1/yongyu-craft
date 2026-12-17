@@ -41,10 +41,11 @@ function inquiryFixture(works = []) {
         return row
       },
       async findUnique({ where, select }) { return project(rows.find(row => row.id === where.id) ?? null, select) },
-      async findMany({ where, skip = 0, take = rows.length, select }) {
-        return rows.filter(row => !where.status || row.status === where.status)
+      async findMany({ where, skip = 0, take = rows.length, select, cursor }) {
+        const ordered = rows.filter(row => matches(row, where))
           .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
-          .slice(skip, skip + take).map(row => project(row, select))
+        const start = skip + (cursor ? ordered.findIndex(r => r.id === cursor.id) : 0)
+        return ordered.slice(start, start + take).map(row => project(row, select))
       },
       async count({ where }) { return (await this.findMany({ where })).length },
       async updateMany({ where, data }) {
@@ -113,7 +114,7 @@ function inquiryFixture(works = []) {
   }
   function load(id) {
     if (modules.has(id)) return modules.get(id)
-    if (!/^(modules\/(inquiry\/inquiry\.(controller|service|repository|events|subscribers)|admin\/admin-inquiries\.controller)|shared\/(middleware\/admin-auth\.middleware|email\/email\.service|outbox\/outbox-processor))$/.test(id)) {
+    if (!/^(modules\/(inquiry\/inquiry\.(controller|service|repository|events|subscribers)|admin\/(admin-inquiries\.controller|inquiry-reconciliation))|shared\/(middleware\/admin-auth\.middleware|email\/email\.service|outbox\/outbox-processor))$/.test(id)) {
       throw Error('未核准測試相依 ' + id)
     }
     const source = fs.readFileSync(path.join(root, id + '.ts'), 'utf8')

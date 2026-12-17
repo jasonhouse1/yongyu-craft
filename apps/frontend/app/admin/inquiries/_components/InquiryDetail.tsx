@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { markInquiry } from "../actions";
-import { labels, localDate, statuses, typeLabel, type Detail, type Failure, type Status } from "../model";
+import { mailLabels, labels, localDate, statuses, typeLabel, type Detail, type Failure, type Status } from "../model";
 
 type Props = {
   item: Detail;
@@ -71,6 +71,15 @@ export default function InquiryDetail({ item, onBack, onDenied, reload }: Props)
           </section>
         </div>
         <div>
+          <section>
+            <h2>收件通知</h2>
+            <dl>
+              <dt>工作室</dt><dd>{mailLabels[item.notifications.studio]}</dd>
+              <dt>客戶確認</dt><dd>{mailLabels[item.notifications.customer]}</dd>
+            </dl>
+            {item.notifications.review && <p className="iq-review">請逐封核對寄件紀錄，保留原詢價，勿直接補寄。</p>}
+            <small>服務商接受寄件後仍可能退信。確認信不代表工作室已回覆。</small>
+          </section>
           <section>
             <h2>處理紀錄</h2>
             <p>請先透過工作室核准的管道回覆客戶，再標記進度。這裡只儲存紀錄，不會寄信。</p>

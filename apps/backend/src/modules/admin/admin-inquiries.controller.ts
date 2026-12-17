@@ -3,6 +3,7 @@ import type { Router as ExpressRouter } from "express";
 import { z } from "zod";
 import { prisma } from "../../shared/db/prisma";
 import { adminAuthMiddleware } from "../../shared/middleware/admin-auth.middleware";
+import { orderBy, reviewPage, summary, withNotifications } from "./inquiry-reconciliation";
 
 export const adminInquiriesRouter: ExpressRouter = Router();
 adminInquiriesRouter.use((_req, res, next) => {
@@ -22,6 +23,7 @@ const INQUIRY_STATUSES = [
 ] as const;
 
 const QuerySchema = z.object({
+  review: z.literal("1").optional(),
   status: z.enum(INQUIRY_STATUSES).optional(),
   page: z.coerce.number().int().positive().max(20_000_000).default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
@@ -49,13 +51,13 @@ adminInquiriesRouter.get("/", async (req: Request, res: Response) => {
 
   // 同一頁的資料和筆數使用同一份快照。時間相同時仍有固定順序。
   const result = await prisma.$transaction(async tx => {
+    if (query.data.review) return reviewPage(tx, where, page, limit);
     const items = await tx.inquiry.findMany({
-      where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: limit,
-      select: { id: true, name: true, inquiryType: true, workId: true, createdAt: true, status: true },
+      where, orderBy, skip, take: limit, select: summary,
     });
     const total = await tx.inquiry.count({ where });
-    return { items, total, page, limit };
-  }, { isolationLevel: "RepeatableRead" });
+    return { items: await withNotifications(tx, items), total, page, limit };
+  }, { isolationLevel: "RepeatableRead", timeout: 10000 });
   res.json(result);
 });
 
@@ -73,7 +75,8 @@ adminInquiriesRouter.get("/:id", async (req, res) => {
     where: { id: item.workId, status: "published" },
     select: { id: true, titleZh: true, categoryId: true },
   }) : null;
-  res.json({ ...item, work });
+  const [detail] = await withNotifications(prisma, [{ ...item, work }]);
+  res.json(detail);
 });
 
 // 業務狀態只代表人工標記。沒有寄件、通話或回覆時間的證據。

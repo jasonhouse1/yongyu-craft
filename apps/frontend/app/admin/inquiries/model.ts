@@ -8,7 +8,14 @@ export const types = {
   artwork: "作品詢價", custom: "客製需求", appointment: "預約", corporate: "企業合作", international: "海外詢問",
 };
 
+export const mailLabels = {
+  queued: "等待寄送", sending: "寄送中", accepted: "服務商已接受", failed: "寄送失敗", unknown: "結果不明",
+  retrying: "等待重試", delayed: "排程延遲", missing: "缺少事件", duplicate: "事件重複",
+  legacy: "舊版合併處理", legacyReview: "舊版待核對",
+};
+
 export type Summary = {
+  notifications: { studio: keyof typeof mailLabels; customer: keyof typeof mailLabels; review: boolean };
   id: string;
   name: string;
   inquiryType: keyof typeof types;
@@ -49,6 +56,8 @@ export function localDate(value: string) {
 
 export function validSummary(row: Summary) {
   return typeof row?.id === "string" && !!row.id.trim() && typeof row.name === "string"
+    && typeof row.notifications?.review === "boolean"
+    && Object.hasOwn(mailLabels, row.notifications.studio) && Object.hasOwn(mailLabels, row.notifications.customer)
     && statuses.includes(row.status) && Object.hasOwn(types, row.inquiryType)
     && (row.workId === null || typeof row.workId === "string") && Number.isFinite(Date.parse(row.createdAt));
 }
