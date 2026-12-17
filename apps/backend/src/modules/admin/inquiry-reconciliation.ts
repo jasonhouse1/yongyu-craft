@@ -1,5 +1,5 @@
 import type { Prisma, InquiryStatus } from "../../../generated/prisma/client";
-import { attempts, customer, legacy, queued, sending, studio } from "../inquiry/inquiry.events";
+import { attempts, classifyMailGroup, customer, legacy, queued, sending, studio } from "../inquiry/inquiry.events";
 
 type Reader = Pick<Prisma.TransactionClient, "outboxEvent">;
 type Event = {
@@ -19,7 +19,7 @@ function channel(events: Event[], now: number) {
   if (event.status === "failed") return "failed";
   if (event.status === sending && event.lastRetryAt && now - +event.lastRetryAt < 300_000) return "sending";
   if (event.status === queued) {
-    if (event.retryCount >= attempts) return "failed";
+    if (event.retryCount < 0 || event.retryCount >= attempts) return "failed";
     if (now - +event.createdAt >= 600_000) return "delayed";
     return event.retryCount ? "retrying" : "queued";
   }
@@ -27,15 +27,15 @@ function channel(events: Event[], now: number) {
 }
 
 export function reconcile(events: Event[], now: number) {
-  const old = events.filter(e => e.eventType === legacy);
+  const { studioEvents, customerEvents, legacyEvents: old, reason } = classifyMailGroup(events);
   if (old.length) {
     // 舊事件只有一個合併結果，不能推定其中任一封的收件情形。
-    const combined = events.length > 1 ? "duplicate" : old[0].status === "processed" ? "legacy" : "legacyReview";
+    const combined = reason(studio) ? "duplicate" : old[0].status === "processed" ? "legacy" : "legacyReview";
     return { studio: combined, customer: combined, review: combined !== "legacy" };
   }
   const result = {
-    studio: channel(events.filter(e => e.eventType === studio), now),
-    customer: channel(events.filter(e => e.eventType === customer), now),
+    studio: channel(studioEvents, now),
+    customer: channel(customerEvents, now),
   };
   return { ...result, review: Object.values(result).some(s => !["queued", "sending", "accepted"].includes(s)) };
 }

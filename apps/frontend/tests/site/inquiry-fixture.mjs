@@ -99,7 +99,9 @@ function inquiryFixture(works = []) {
   function matches(row, where) {
     return Object.entries(where).every(([key, value]) => {
       if (value?.in) return value.in.includes(row[key])
-      if (value?.lt !== undefined) return row[key] < value.lt
+      if (value?.lt !== undefined) return row[key] < value.lt && (value.gte === undefined || row[key] >= value.gte)
+      if (value instanceof Date) return +row[key] === +value
+      if (value === undefined) return true
       return value === row[key]
     })
   }
@@ -132,7 +134,7 @@ function inquiryFixture(works = []) {
   }
   function load(id) {
     if (modules.has(id)) return modules.get(id)
-    if (!/^(modules\/(inquiry\/inquiry(?:\.(controller|service|repository|events|subscribers)|-products)|admin\/(admin-inquiries\.controller|inquiry-reconciliation))|shared\/(middleware\/admin-auth\.middleware|email\/email\.service|outbox\/outbox-processor))$/.test(id)) {
+    if (!/^(modules\/(inquiry\/inquiry(?:\.(controller|service|repository|events|subscribers)|-products|-mail-claim)|admin\/(admin-inquiries\.controller|inquiry-reconciliation))|shared\/(middleware\/admin-auth\.middleware|email\/email\.service|outbox\/outbox-processor))$/.test(id)) {
       throw Error('未核准測試相依 ' + id)
     }
     const source = fs.readFileSync(path.join(root, id + '.ts'), 'utf8')

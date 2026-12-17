@@ -66,3 +66,28 @@ test('接單後回寫中斷，逾時改為未確認，不重寄或寫入識別',
   assert.equal(api.inbox.length, 2)
   assert.ok(api.log.every(args => args.length === 1 && args[0] === '[Inquiry] notification state unconfirmed'))
 })
+
+for (const side of [0, 1]) {
+  for (const state of ['processed', 'unknown', 'failed', 'inquiry_sending', 'inquiry_queued', 'legacy']) {
+    test(`重複分封只隔離有歧義的目的，目的=${side}，狀態=${state}`, async () => {
+      const api = inquiryFixture()
+      await api.request('POST /', { body })
+      const original = api.events[side]
+      const duplicate = { ...original, eventId: crypto.randomUUID(), status: state, lastRetryAt: new Date() }
+      if (state === 'legacy') duplicate.eventType = 'INQUIRY_SUBMITTED'
+      api.events.push(duplicate)
+      const before = structuredClone(api.events)
+      const detail = await api.request('GET /:id', { params: { id: api.rows[0].id } })
+      assert.equal(detail.body.notifications[side === 0 ? 'studio' : 'customer'], 'duplicate')
+      assert.deepEqual(api.events, before)
+      assert.equal(api.inbox.length, 0)
+      await Promise.all([api.poll(), api.poll()])
+      await api.poll()
+      assert.equal(api.events.length, 3)
+      assert.equal(original.status, 'unknown')
+      assert.equal(original.errorMessage, state === 'legacy' ? 'LEGACY_MIXED' : 'DUPLICATE_EVENT')
+      assert.equal(duplicate.status, state === 'inquiry_queued' ? 'unknown' : state)
+      assert.equal(api.inbox.length, state === 'legacy' ? 0 : 1)
+    })
+  }
+}

@@ -2,24 +2,24 @@ import { prisma } from "../../shared/db/prisma";
 import { emailService, MailRejected } from "../../shared/email/email.service";
 import { attempts, customer, queued, sending, studio } from "./inquiry.events";
 
-type MailEvent = { eventId: string; aggregateId: string; eventType: string; retryCount: number };
+import { authorizeDelivery, claimIfUnique, claimWhere } from "./inquiry-mail-claim";
+import type { MailCandidate } from "./inquiry.events";
+
 const scope = { aggregateType: "inquiry", eventType: { in: [studio, customer] } };
 
-async function dispatch(event: MailEvent) {
-  const { eventId, aggregateId, eventType, retryCount } = event;
-  // 每封信在呼叫外部服務前先獨佔。舊輪詢的快照不得領走已重試或已完成的事件。
-  const claim = await prisma.outboxEvent.updateMany({
-    where: { eventId, status: queued, retryCount },
-    data: { status: sending, lastRetryAt: new Date() },
-  });
-  if (claim.count !== 1) return;
-
-  const where = { eventId, status: sending };
+async function dispatch(event: MailCandidate) {
+  const claim = await claimIfUnique(event).catch(() => console.error("MAIL_GROUP_UNCONFIRMED"));
+  if (!claim) return;
+  const { aggregateId, eventType, retryCount } = claim;
+  const where = claimWhere(claim);
   const inquiry = await prisma.inquiry.findUnique({ where: { id: aggregateId } });
   if (!inquiry) {
     await prisma.outboxEvent.updateMany({ where, data: { status: "failed", errorMessage: "MISSING_INQUIRY" } });
     return;
   }
+
+  const authorized = await authorizeDelivery(claim).catch(() => console.error("MAIL_GROUP_UNCONFIRMED"));
+  if (!authorized) return;
 
   const { id: inquiryId, name, email, message, phone, workId, inquiryType, budgetRange } = inquiry;
   try {
@@ -56,7 +56,7 @@ export async function processInquiryMail() {
     data: { status: "unknown", errorMessage: "STALE_CLAIM" },
   });
   const batch = await prisma.outboxEvent.findMany({
-    where: { ...scope, status: queued, retryCount: { lt: attempts } },
+    where: { ...scope, status: queued, retryCount: { gte: 0, lt: attempts } },
     select: { eventId: true, aggregateId: true, eventType: true, retryCount: true },
     orderBy: [{ createdAt: "asc" }, { eventId: "asc" }], take: 10,
   });

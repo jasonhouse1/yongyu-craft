@@ -288,24 +288,50 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(pageData.parse(await (await admin("?review=1")).json()).total).toBe(0);
     console.log("PASS｜210 事件／210 封，待核對歸零");
 
-    const probe = await reader.outboxEvent.create({ data: {
+    const { mailEvents } = await import("../src/modules/inquiry/inquiry.events");
+    const accepted = await reader.outboxEvent.findMany({ where: { aggregateId: id } });
+    const original = await reader.outboxEvent.create({ data: {
       aggregateId: id, aggregateType: "inquiry", eventType: "INQUIRY_STUDIO",
       correlationId: randomUUID(), payload: { version: 2 }, status: "inquiry_queued",
     } });
+    const sameTopic = await reader.outboxEvent.create({ data: mailEvents(id)[0] });
     const workers: Awaited<ReturnType<typeof startMailWorker>>[] = [];
+    async function race(expectedCalls: number) {
+      const pair = [];
+      for (let i = 0; i < 2; i++) {
+        const handle = await startMailWorker(true);
+        pair.push(handle);
+        workers.push(handle);
+      }
+      for (const { worker } of pair) worker.send("run");
+      for (const handle of pair) expect((await handle.closed)[0]).toBe(0);
+      expect(pair.flatMap(handle => handle.messages)).toEqual(Array(expectedCalls).fill("mail-attempt"));
+    }
+    async function isolatedInquiry() {
+      const source = await reader.inquiry.findUniqueOrThrow({ where: { id } });
+      const { id: _id, ...data } = source;
+      return reader.inquiry.create({ data: { ...data, products: [] } });
+    }
     try {
-      for (let i = 0; i < 2; i++) workers.push(await startMailWorker(true));
-      const claimStart = performance.now();
-      for (const { worker } of workers) worker.send("run");
-      for (const handle of workers) expect((await handle.closed)[0]).toBe(0);
-      expect(workers.flatMap(handle => handle.messages)).toEqual(["mail-attempt"]);
+      for (let i = 0; i < 3; i++) await race(0);
+      for (const event of accepted) {
+        expect(await reader.outboxEvent.findUnique({ where: { eventId: event.eventId } })).toEqual(event);
+      }
+      for (const event of [original, sameTopic]) {
+        expect(await reader.outboxEvent.findUnique({ where: { eventId: event.eventId } }))
+          .toMatchObject({ status: "unknown", errorMessage: "DUPLICATE_EVENT", retryCount: 0 });
+      }
+      const clean = await isolatedInquiry();
+      const [studioMail, confirmationMail] = mailEvents(clean.id);
+      const probe = await reader.outboxEvent.create({ data: studioMail });
+      await reader.outboxEvent.create({ data: { ...confirmationMail, status: "processed", processedAt: new Date() } });
+      await race(1);
       expect(await reader.outboxEvent.findUnique({ where: { eventId: probe.eventId } }))
         .toMatchObject({ status: "processed", retryCount: 0 });
-      console.log("PASS｜IR-07 兩個獨立程序只寄送一次，" + Math.round(performance.now() - claimStart) + " ms");
 
+      const staleInquiry = await isolatedInquiry();
       const stale = await reader.outboxEvent.create({ data: {
-        aggregateId: id, aggregateType: "inquiry", eventType: "INQUIRY_CONFIRMATION",
-        correlationId: randomUUID(), payload: { version: 2 }, status: "inquiry_sending",
+        ...mailEvents(staleInquiry.id)[1], status: "inquiry_sending",
         lastRetryAt: new Date(Date.now() - 301_000),
       } });
       const restart = await startMailWorker(true);
