@@ -1,71 +1,31 @@
-'use client'
+"use client";
 
-import { useEffect, useRef, useState } from 'react'
-import WorkHeroImage from './WorkHeroImage'
+import { useEffect, useRef } from "react";
 
 interface Props {
-  src: string
-  poster?: string
-  alt?: string
+  src: string;
+  poster: string;
+  alt: string;
+  onFail: () => void;
 }
 
-/**
- * Full-bleed looping hero background video, mirroring WorkHeroImage's cover
- * treatment. Muted + autoplay + loop so it plays as an ambient background.
- * Respects prefers-reduced-motion: when the viewer asks for less motion we
- * show the poster still instead of playing the loop.
- */
-export default function WorkHeroVideo({ src, poster, alt }: Props) {
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const [loaded, setLoaded] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const [reduced, setReduced] = useState(false)
+export default function WorkHeroVideo({ src, poster, alt, onFail }: Props) {
+  const video = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    setReduced(mq.matches)
-    const onChange = () => setReduced(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
+    const element = video.current;
+    if (!element) return;
+    // 由客人主動選擇影片。檔案逾時、拒絕播放或格式不支援都回到照片。
+    const timer = window.setTimeout(() => {
+      if (element.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) onFail();
+    }, 10000);
+    let active = true;
+    element.play().catch(() => { if (active) onFail(); });
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [src, onFail]);
 
-  useEffect(() => {
-    const v = videoRef.current
-    if (!v) return
-    if (reduced) v.pause()
-    else v.play().catch(() => {})
-  }, [reduced, loaded])
-
-  if ((reduced || failed) && poster) {
-    return <WorkHeroImage src={poster} alt={alt ?? ''} />
-  }
-
-  return (
-    <>
-      {!loaded && poster && <WorkHeroImage src={poster} alt={alt ?? ''} />}
-      <video
-        ref={videoRef}
-        src={src}
-        poster={poster}
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        aria-hidden
-        onLoadedData={() => setLoaded(true)}
-        onError={() => setFailed(true)}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          zIndex: 0,
-          opacity: loaded ? 1 : 0,
-          transition: 'opacity 0.6s ease',
-        }}
-      />
-    </>
-  )
+  return <video ref={video} src={src} poster={poster} aria-label={alt} controls muted playsInline onError={onFail} />;
 }

@@ -9,13 +9,8 @@
   border-bottom: 1px solid var(--yyc-border);
 }
 
-.work-media {
-  position: relative;
-  flex: 0 0 55%;
-  min-height: 75svh;
-}
-
 .work-summary {
+  min-width: 0;
   width: 100%;
   max-width: 48rem;
   margin: auto;
@@ -101,7 +96,6 @@
 
 @media (max-width: 768px) {
   .work-intro { flex-direction: column; }
-  .work-media { flex: none; min-height: 36svh; }
   .work-summary { padding: 1.5rem; }
   .work-summary h1 { margin-top: 0.75rem; }
   .work-offer { margin: 1rem 0; }

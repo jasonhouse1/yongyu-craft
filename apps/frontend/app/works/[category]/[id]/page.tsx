@@ -6,13 +6,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import InnerNav from "@/components/ui/InnerNav";
 import FavoriteButton from "@/components/ui/FavoriteButton";
-import WorkHeroImage from "@/components/ui/WorkHeroImage";
-import WorkHeroVideo from "@/components/ui/WorkHeroVideo";
 import WorkGallery from "@/components/ui/WorkGallery";
 import { heroVideoFor } from "@/lib/heroVideos";
 import { workImagesFor } from "@/lib/standInImages";
 import { workOffer } from "@/lib/workOffer";
 import "./work-detail.css";
+import "./gallery.css";
 import type { Metadata } from "next";
 
 // 每件作品獨立的 SEO／分享預覽：標題、描述、canonical 與 OG/Twitter 卡片。
@@ -42,7 +41,7 @@ export default async function WorkDetailPage({
 
   const images = workImagesFor(work);
   const cover = images[0]?.url;
-  const heroVideo = heroVideoFor(cover);
+  const heroVideo = work.videoUrl?.trim() || heroVideoFor(cover);
   const offer = workOffer(work);
   const inquiryHref = `/inquiry?workId=${encodeURIComponent(work.id)}`;
   const specs = [
@@ -60,15 +59,7 @@ export default async function WorkDetailPage({
       </InnerNav>
 
       <header className="work-intro">
-        {cover && (
-          <div className="work-media">
-            {heroVideo ? (
-              <WorkHeroVideo src={heroVideo} poster={cover} alt={work.titleZh} />
-            ) : (
-              <WorkHeroImage src={cover} alt={work.titleZh} />
-            )}
-          </div>
-        )}
+        {cover && <WorkGallery key={work.id} images={images} title={work.titleZh} video={heroVideo} />}
         <div className="work-summary">
           <Link className="work-category" href={`/works?category=${encodeURIComponent(work.categoryId)}`}>
             ← {categoryLabel(work.categoryId)}
@@ -91,8 +82,6 @@ export default async function WorkDetailPage({
           )}
         </div>
       </header>
-
-      <WorkGallery images={images} title={work.titleZh} eyebrow={images.length > 1 ? "多視角" : "放大檢視"} />
 
       {(work.descriptionZh || work.storyZh) && (
         <section className="work-story">
