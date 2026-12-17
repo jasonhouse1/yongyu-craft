@@ -52,7 +52,10 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
   }, [scope]);
 
   useEffect(() => {
-    if (received) heading.current?.focus();
+    if (received) {
+      heading.current?.focus();
+      heading.current?.scrollIntoView?.({ block: "center" });
+    }
     else if (problem) (document.getElementById("f-" + problem) ?? alert.current)?.focus();
   }, [received, problem]);
 
@@ -100,7 +103,9 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
     } catch (error) {
       locked.current = false;
       setStatus("idle");
-      setProblem(error instanceof InquiryError ? error.code : "unknown");
+      const reason = error instanceof InquiryError ? error.code : "unknown";
+      if (reason === "email" || reason === "work") saveAttempt(scope);
+      setProblem(reason);
     }
   }
 
@@ -123,6 +128,9 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
     "aria-invalid": problem === field || undefined,
     "aria-describedby": problem === field ? "inquiry-submit-error" : undefined,
   });
+  const errorMessage = problem && (
+    <p ref={alert} id="inquiry-submit-error" role="alert" tabIndex={-1}>{errors[problem]}</p>
+  );
 
   return (
     <form className="inquiry-form" onSubmit={handleSubmit} noValidate>
@@ -139,6 +147,7 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
               setName(currentTarget.value);
               if (problem === "name") setProblem(undefined);
             }} />
+          {problem === "name" && errorMessage}
         </div>
         <div>
           <label htmlFor="f-email">聯絡方式（Email）*</label>
@@ -149,6 +158,7 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
               setEmail(e.target.value);
               if (problem === "email") setProblem(undefined);
             }} />
+          {problem === "email" && errorMessage}
         </div>
         <div>
           <label htmlFor="f-phone">電話（選填）</label>
@@ -172,11 +182,10 @@ export default function InquiryForm({ workId, workTitle, initialType = "artwork"
               setMessage(currentTarget.value);
               if (problem === "message") setProblem(undefined);
             }} />
+          {problem === "message" && errorMessage}
         </div>
       </fieldset>
-      {problem && (
-        <p ref={alert} id="inquiry-submit-error" role="alert" tabIndex={-1}>{errors[problem]}</p>
-      )}
+      {problem && !["name", "email", "message"].includes(problem) && errorMessage}
       <div role="status" aria-live="polite" className="sr-only">{sending ? t.submitting : ""}</div>
       <button type="submit" className="btn-cta-outline" disabled={sending} aria-busy={sending}
         aria-describedby={problem ? "inquiry-submit-error" : undefined}>

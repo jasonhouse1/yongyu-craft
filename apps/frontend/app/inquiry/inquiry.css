@@ -62,7 +62,8 @@
 
 .inquiry-form select { padding-right: 2rem; }
 .inquiry-form option { background: var(--color-bg-secondary); }
-.inquiry-form [role="alert"] { color: #f87171; }
+.inquiry-form [role="alert"] { color: #f87171; font-size: 0.9375rem; }
+.inquiry-form fieldset [role="alert"] { margin-top: 0.7rem; }
 .inquiry-form button, .inquiry-receipt :is(button, a) {
   justify-self: start;
   min-height: 48px;

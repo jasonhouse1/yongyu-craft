@@ -61,12 +61,10 @@ module.exports = async function ({ site, api, works, out, makePage, shot }) {
   await expect(page.locator('#f-type')).toHaveValue('custom')
   await fill('客製')
   // API 完成建單後才遺失回應，重整、重填與重送仍只新增一筆。
-  await page.route('**/api/inquiries', async route => {
-    await route.fetch()
-    await route.abort('timedout')
-  }, { times: 1 })
+  api.delay = 16000
   await submit.tap()
-  await expect(page.locator('#inquiry-submit-error')).toBeVisible()
+  await expect(page.locator('#inquiry-submit-error')).toBeVisible({ timeout: 23000 })
+  api.delay = 0
   assert.equal(api.rows.length, 3)
   await page.reload()
   await expect(page.getByText(/上次送出結果尚未確認/)).toBeVisible()
