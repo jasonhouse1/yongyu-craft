@@ -16,8 +16,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  // 從作品頁進來時（帶 workId 或作品名稱）預設為「指定作品」，而非落回「客製化」
-  const [inquiryType, setInquiryType] = useState(workId || workTitle ? "artwork" : "custom");
+  const [inquiryType, setInquiryType] = useState(workId ? "artwork" : "custom");
   const [message, setMessage] = useState("");
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const successHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -27,11 +26,18 @@ export default function InquiryForm({ workId, workTitle }: Props) {
     if (status === "success") successHeadingRef.current?.focus();
   }, [status]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (status === "submitting") return;
     setStatus("submitting");
     try {
-      await submitInquiry({ name, email, phone, inquiryType, workId, message });
+      await submitInquiry({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim() || undefined,
+        inquiryType, workId,
+        message: message.trim(),
+      });
       setStatus("success");
     } catch {
       setStatus("error");
@@ -41,9 +47,9 @@ export default function InquiryForm({ workId, workTitle }: Props) {
   const fieldStyle = (id: string): React.CSSProperties => ({
     border: "none",
     borderBottom: `1px solid ${focusedField === id ? "#C49A5A" : "#5A5550"}`,
-    background: "transparent",
+    backgroundColor: "transparent",
     color: "#E8ECF0",
-    padding: "16px 0",
+    padding: id === "f-type" ? "12px 28px 12px 0" : "12px 0",
     fontSize: "1rem",
     width: "100%",
     fontFamily: "var(--font-noto-sans-tc)",
@@ -55,18 +61,17 @@ export default function InquiryForm({ workId, workTitle }: Props) {
 
   const labelStyle: React.CSSProperties = {
     display: "block",
-    fontSize: "0.6875rem",
-    letterSpacing: "0.18em",
+    fontSize: "0.875rem",
+    letterSpacing: "0.08em",
     color: "#A8A39D",
     marginBottom: "0",
-    textTransform: "uppercase",
     fontWeight: 300,
   };
 
   if (status === "success") {
     return (
       <div role="status" aria-live="polite" style={{
-        padding: "6rem 3rem 10rem",
+        padding: "1rem 0 4rem",
         maxWidth: "560px",
         display: "flex",
         flexDirection: "column",
@@ -85,7 +90,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
           color: "#E8ECF0",
           outline: "none",
         }}>
-          感謝您的信任
+          {t.inquiry.successTitle}
         </h2>
         <p style={{
           fontSize: "0.9375rem",
@@ -93,7 +98,8 @@ export default function InquiryForm({ workId, workTitle }: Props) {
           letterSpacing: "0.05em",
           lineHeight: 1.9,
         }}>
-          師傅將在 48 小時內親自回覆您。
+          {workTitle ? `已收到您對「${workTitle}」的詢問。` : "已收到您的詢問。"}
+          請留意您填寫的電子郵件。
         </p>
         <Link
           href="/works"
@@ -101,7 +107,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
             marginTop: "1rem",
             fontSize: "0.75rem",
             letterSpacing: "0.15em",
-            color: "rgba(196,154,90,0.6)",
+            color: "var(--color-gold)",
           }}
         >
           ← {t.works.backToWorks}
@@ -114,31 +120,13 @@ export default function InquiryForm({ workId, workTitle }: Props) {
     <form
       onSubmit={handleSubmit}
       style={{
-        padding: "4rem 3rem 8rem",
+        padding: "0 0 2rem",
         maxWidth: "560px",
         display: "flex",
         flexDirection: "column",
-        gap: "3rem",
+        gap: "1.75rem",
       }}
     >
-      {/* Related work badge */}
-      {workTitle && (
-        <div style={{
-          borderBottom: "1px solid rgba(196,154,90,0.15)",
-          paddingBottom: "1rem",
-          display: "flex",
-          gap: "1rem",
-          alignItems: "baseline",
-        }}>
-          <span style={{ fontSize: "0.6875rem", letterSpacing: "0.15em", color: "#A8A39D" }}>
-            {t.inquiry.relatedWork}
-          </span>
-          <span style={{ fontSize: "0.9375rem", color: "rgba(232,236,240,0.8)", letterSpacing: "0.03em" }}>
-            {workTitle}
-          </span>
-        </div>
-      )}
-
       {/* Name */}
       <div>
         <label htmlFor="f-name" style={labelStyle}>您的名字 *</label>
@@ -147,7 +135,10 @@ export default function InquiryForm({ workId, workTitle }: Props) {
           type="text"
           required
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={({ currentTarget }) => {
+            currentTarget.setCustomValidity(currentTarget.value.trim() ? "" : "請填寫您的名字");
+            setName(currentTarget.value);
+          }}
           onFocus={() => setFocusedField("f-name")}
           onBlur={() => setFocusedField(null)}
           style={fieldStyle("f-name")}
@@ -162,6 +153,8 @@ export default function InquiryForm({ workId, workTitle }: Props) {
           id="f-email"
           type="email"
           required
+          pattern=".+@.+\..+"
+          title="請填寫完整的電子郵件地址"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onFocus={() => setFocusedField("f-email")}
@@ -188,7 +181,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
 
       {/* Inquiry type */}
       <div>
-        <label htmlFor="f-type" style={labelStyle}>您對哪件作品感興趣</label>
+        <label htmlFor="f-type" style={labelStyle}>{t.inquiry.inquiryType}</label>
         <select
           id="f-type"
           value={inquiryType}
@@ -213,15 +206,19 @@ export default function InquiryForm({ workId, workTitle }: Props) {
 
       {/* Message */}
       <div>
-        <label htmlFor="f-message" style={labelStyle}>告訴我們您的故事（選填）</label>
+        <label htmlFor="f-message" style={labelStyle}>需求說明 *</label>
         <textarea
           id="f-message"
-          rows={5}
+          rows={3}
+          required
           value={message}
-          onChange={(e) => setMessage(e.target.value)}
+          onChange={({ currentTarget }) => {
+            currentTarget.setCustomValidity(currentTarget.value.trim() ? "" : "請填寫想詢問的內容");
+            setMessage(currentTarget.value);
+          }}
           onFocus={() => setFocusedField("f-message")}
           onBlur={() => setFocusedField(null)}
-          placeholder="可以是一個場合、一段記憶、或是您心中的畫面⋯⋯"
+          placeholder={workId ? "想了解價格、尺寸調整或製作時間？" : "請描述想詢問的作品或款式、預算與希望收到的日期。"}
           style={{
             ...fieldStyle("f-message"),
             resize: "vertical",
@@ -232,7 +229,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
 
       {status === "error" && (
         <p id="inquiry-submit-error" role="alert" style={{ fontSize: "0.8125rem", color: "#f87171", letterSpacing: "0.03em" }}>
-          {t.inquiry.errorMessage}
+          {t.inquiry.errorMessage}。您填寫的內容還在，可以直接重試。
         </p>
       )}
 
@@ -248,7 +245,7 @@ export default function InquiryForm({ workId, workTitle }: Props) {
           cursor: status === "submitting" ? "not-allowed" : "pointer",
         }}
       >
-        {status === "submitting" ? t.inquiry.submitting : "開始對話"}
+        {status === "submitting" ? t.inquiry.submitting : t.inquiry.submit}
       </button>
     </form>
   );

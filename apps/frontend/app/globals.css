@@ -144,6 +144,7 @@ select {
 
 /* CTA button: scaleX fill from left */
 .btn-cta-outline {
+  isolation: isolate;
   border: 1px solid #C49A5A;
   color: #C49A5A;
   padding: 16px 56px;
@@ -192,12 +193,6 @@ select {
 
 /* Desktop two-column layouts */
 @media (min-width: 768px) {
-  .inquiry-layout {
-    grid-template-columns: 55% 45%;
-  }
-  .inquiry-aside {
-    display: block !important;
-  }
   .about-two-col {
     grid-template-columns: 55% 45%;
   }
@@ -361,7 +356,6 @@ select {
   .btn-cta-outline { padding: 12px 32px; font-size: 0.875rem; }
   section { padding: 4rem 1.5rem !important; }
   .works-grid { grid-template-columns: 1fr !important; }
-  .inquiry-layout { grid-template-columns: 1fr !important; }
   .admin-table { font-size: 0.8rem; }
   .footer-grid { grid-template-columns: 1fr; text-align: center; }
   .footer-grid p:last-child { text-align: center; }

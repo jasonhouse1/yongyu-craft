@@ -11,9 +11,10 @@ import InquiryForm from '../app/inquiry/_components/InquiryForm'
 
 // 用 fetch stub 控制 submitInquiry 的成功/失敗/延遲，不連任何後端。
 type FetchResult = { ok: boolean; status: number; json: () => Promise<unknown> }
-let nextFetch: () => Promise<FetchResult>
+let nextFetch: (body: Record<string, unknown>) => Promise<FetchResult>
 before(() => {
-  globalThis.fetch = (() => nextFetch()) as unknown as typeof fetch
+  globalThis.fetch = ((_url: string, init: RequestInit) =>
+    nextFetch(JSON.parse(String(init.body)))) as unknown as typeof fetch
 })
 afterEach(() => cleanup())
 
@@ -23,7 +24,57 @@ const fail = async (): Promise<FetchResult> => ({ ok: false, status: 500, json: 
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/您的名字/), '王小明')
   await user.type(screen.getByLabelText(/Email/), 'a@b.co')
+  await user.type(screen.getByLabelText(/需求說明/), '請問可以調整尺寸嗎？')
 }
+
+test('需求說明不得留空或只填空白，空白姓名與缺少網域尾碼的信箱也不送出', async () => {
+  let calls = 0
+  nextFetch = () => { calls++; return ok() }
+  const user = userEvent.setup({ delay: null })
+  render(createElement(InquiryForm))
+  const submit = screen.getByRole('button', { name: '送出詢價' })
+  await user.type(screen.getByLabelText(/您的名字/), '測試')
+  await user.type(screen.getByLabelText(/Email/), 'a@b.co')
+  await user.click(submit)
+  const message = screen.getByLabelText<HTMLTextAreaElement>(/需求說明/)
+  assert.equal(message.validity.valueMissing, true)
+  await user.type(message, '   ')
+  await user.click(submit)
+  assert.equal(message.validity.customError, true)
+  await user.type(message, '請問尺寸？')
+  const name = screen.getByLabelText<HTMLInputElement>(/您的名字/)
+  await user.clear(name)
+  await user.type(name, '  ')
+  await user.click(submit)
+  assert.equal(name.validity.customError, true)
+  await user.type(name, '測試')
+  await user.clear(screen.getByLabelText(/Email/))
+  await user.type(screen.getByLabelText(/Email/), 'a@b')
+  await user.click(submit)
+  assert.equal(calls, 0)
+})
+
+test('指定作品送出失敗後可直接重試，保留作品、類型與需求，送出前去除首尾空白', async () => {
+  const bodies: Record<string, unknown>[] = []
+  nextFetch = body => {
+    bodies.push(body)
+    return bodies.length === 1 ? fail() : ok()
+  }
+  const user = userEvent.setup({ delay: null })
+  render(createElement(InquiryForm, { workId: 'w-1', workTitle: '測試用作品' }))
+  await user.type(screen.getByLabelText(/您的名字/), '  測試  ')
+  await user.type(screen.getByLabelText(/Email/), 'a@b.co')
+  await user.type(screen.getByLabelText(/需求說明/), '  請問價格？  ')
+  await user.click(screen.getByRole('button', { name: '送出詢價' }))
+  await screen.findByRole('alert')
+  await user.click(screen.getByRole('button', { name: '送出詢價' }))
+  await screen.findByRole('heading', { name: '詢價已送出' })
+  assert.match(screen.getByRole('status').textContent ?? '', /測試用作品/)
+  assert.deepEqual(bodies[0], {
+    name: '測試', email: 'a@b.co', workId: 'w-1', inquiryType: 'artwork', message: '請問價格？',
+  })
+  assert.deepEqual(bodies, [bodies[0], bodies[0]])
+})
 
 test('鍵盤送出成功後：焦點移到成功標題，且容器為 role=status（aria-live）', async () => {
   nextFetch = ok
@@ -32,7 +83,7 @@ test('鍵盤送出成功後：焦點移到成功標題，且容器為 role=statu
   await fillRequired(user)
   // 以鍵盤在 Email 欄按 Enter 觸發表單送出（純鍵盤路徑）。
   await user.type(screen.getByLabelText(/Email/), '{Enter}')
-  const heading = await screen.findByRole('heading', { name: '感謝您的信任' })
+  const heading = await screen.findByRole('heading', { name: '詢價已送出' })
   await waitFor(() => assert.equal(document.activeElement, heading))
   assert.equal(heading.getAttribute('tabindex'), '-1')
   assert.ok(screen.getByRole('status'), '成功區塊應為 role=status')
@@ -43,7 +94,7 @@ test('送出失敗：顯示 role=alert，按鈕 aria-describedby 指向存在的
   const user = userEvent.setup({ delay: null })
   render(createElement(InquiryForm))
   await fillRequired(user)
-  await user.click(screen.getByRole('button', { name: '開始對話' }))
+  await user.click(screen.getByRole('button', { name: '送出詢價' }))
   const alertEl = await screen.findByRole('alert')
   const btn = screen.getByRole('button')
   const describedby = btn.getAttribute('aria-describedby')
@@ -59,8 +110,8 @@ test('成功後無錯誤 alert；idle 時按鈕不帶 aria-describedby（describ
   // idle：按鈕尚無 describedby
   assert.equal(screen.getByRole('button').getAttribute('aria-describedby'), null)
   await fillRequired(user)
-  await user.click(screen.getByRole('button', { name: '開始對話' }))
-  await screen.findByRole('heading', { name: '感謝您的信任' })
+  await user.click(screen.getByRole('button', { name: '送出詢價' }))
+  await screen.findByRole('heading', { name: '詢價已送出' })
   assert.equal(screen.queryByRole('alert'), null, '成功後不應有錯誤 alert')
 })
 
@@ -70,7 +121,7 @@ test('提交中：按鈕 disabled + aria-busy，防止重複送出', async () =>
   const user = userEvent.setup({ delay: null })
   render(createElement(InquiryForm))
   await fillRequired(user)
-  await user.click(screen.getByRole('button', { name: '開始對話' }))
+  await user.click(screen.getByRole('button', { name: '送出詢價' }))
   const btn = screen.getByRole('button')
   await waitFor(() => {
     assert.equal(btn.hasAttribute('disabled'), true, '提交中按鈕應 disabled')
@@ -78,7 +129,7 @@ test('提交中：按鈕 disabled + aria-busy，防止重複送出', async () =>
   })
   // 釋放請求並等成功狀態收斂（避免 act 警告）。
   release(await ok())
-  await screen.findByRole('heading', { name: '感謝您的信任' })
+  await screen.findByRole('heading', { name: '詢價已送出' })
 })
 
 // 註：螢幕報讀器實際播報、以及 375/390px 視覺斷點，jsdom 無版面與 AT，標記為未在此驗證。

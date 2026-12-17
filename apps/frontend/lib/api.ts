@@ -58,7 +58,8 @@ export async function getWorks(params?: {
 }
 
 export async function getWork(id: string): Promise<WorkSnapshot | null> {
-  const res = await fetch(`${API_URL}/api/works/${id}`, {
+  if (!id.trim() || id === "." || id === "..") return null;
+  const res = await fetch(`${API_URL}/api/works/${encodeURIComponent(id)}`, {
     next: { revalidate: 300 },
   });
   if (res.status === 404) return null;

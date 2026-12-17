@@ -1,0 +1,53 @@
+.inquiry-page {
+  min-height: 100vh;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: clamp(6.5rem, 9vw, 8rem) clamp(1.5rem, 5vw, 3rem) 6rem;
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  gap: clamp(3rem, 7vw, 6rem);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+.inquiry-page h1 {
+  font: 300 clamp(1.75rem, 3vw, 2.5rem)/1.5 var(--font-noto-serif-tc);
+  margin: 1rem 0;
+  letter-spacing: 0.08em;
+}
+
+.inquiry-page header > p:not(.section-label) {
+  color: var(--color-text-secondary);
+  font-size: 1rem;
+  line-height: 1.9;
+}
+
+.inquiry-page .inquiry-work {
+  display: block;
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--yyc-border);
+  padding-top: 1.25rem;
+  font-size: 1rem;
+}
+
+.inquiry-page a.inquiry-work,
+.inquiry-work a {
+  color: var(--color-gold);
+  text-underline-offset: 0.3em;
+  text-decoration: underline;
+}
+
+.inquiry-page :is(input, select, textarea, h2) {
+  scroll-margin-top: 6rem;
+}
+
+.inquiry-page textarea::placeholder {
+  color: var(--color-text-tertiary) !important;
+}
+
+@media (max-width: 768px) {
+  .inquiry-page {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+}
