@@ -32,7 +32,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   db.$transaction.mockImplementation(fn => fn(db));
 });
-const request = (route: string, auth = session, body?: object) => fetch(base + route, {
+const request = (route: string, auth: string = session, body?: object) => fetch(base + route, {
   headers: { "Content-Type": "application/json", ...(auth && { "x-admin-key": auth }) },
   ...(body && { method: "PUT", body: JSON.stringify(body) }),
 });
@@ -61,7 +61,7 @@ describe("實際 Express 與管理中介層，資料庫替身", () => {
     db.inquiry.findMany.mockResolvedValue([{ id: "test" }]);
     db.inquiry.count.mockResolvedValue(101);
     const res = await request("/admin?page=6&status=pending");
-    expect((await res.json()).total).toBe(101);
+    expect(await res.json()).toMatchObject({ total: 101 });
     const args = db.inquiry.findMany.mock.calls[0][0];
     expect(args).toMatchObject({ skip: 100, take: 20, where: { status: "pending" },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
