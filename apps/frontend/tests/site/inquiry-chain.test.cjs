@@ -49,8 +49,40 @@ test('通知排程失敗仍回覆建單成功、保留紀錄與對帳識別', as
 
 test('必填缺漏、後端信箱格式錯誤不建單', async () => {
   const api = inquiryFixture()
-  for (const patch of [{ email: 'test@invalid' }, { name: '' }, { message: '' }]) {
+  for (const patch of [{ email: 'test@invalid' }, { name: '' }, { message: '' }, { name: '  ' }, { message: '  ' }]) {
     assert.equal((await api.request('POST /', { body: { ...body, ...patch } })).status, 400)
   }
   assert.equal(api.rows.length, 0)
+})
+
+test('相同送出識別並行建單與逾時重試只通知一次，修改內容不冒充原收件', async () => {
+  const work = { id: 'test-ring', status: 'published' }
+  const api = inquiryFixture([work])
+  const headers = { 'idempotency-key': crypto.randomUUID() }
+  const submit = (patch = {}) => api.request('POST /', { headers, body: { ...body, workId: work.id, ...patch } })
+  const results = await Promise.all([submit(), submit(), submit()])
+  assert.equal(results[0].status, 201)
+  assert.deepEqual(results[0], results[1])
+  assert.deepEqual(results[1], results[2])
+  await api.request('PUT /:id/status', { params: { id: api.rows[0].id }, body: { status: 'contacted' } })
+  work.status = 'archived'
+  assert.deepEqual(await submit(), results[0])
+  assert.equal((await submit({ message: '另一個需求' })).status, 409)
+  assert.equal(api.rows.length, 1)
+  assert.equal(api.rows[0].status, 'contacted')
+  assert.equal(api.events.length, 1)
+  await api.poll()
+  assert.equal(api.inbox.length, 2)
+})
+
+test('新送出拒絕無效、草稿或下架作品，舊客戶端仍可獨立送出', async () => {
+  const api = inquiryFixture([{ id: 'draft', status: 'draft' }, { id: 'old', status: 'archived' }])
+  for (const workId of ['draft', 'old', 'missing']) {
+    assert.equal((await api.request('POST /', { body: { ...body, workId } })).status, 404)
+  }
+  assert.equal((await api.request('POST /', { body, headers: { 'idempotency-key': 'invalid' } })).status, 400)
+  assert.equal(api.rows.length, 0)
+  await api.request('POST /', { body })
+  await api.request('POST /', { body })
+  assert.equal(api.rows.length, 2)
 })

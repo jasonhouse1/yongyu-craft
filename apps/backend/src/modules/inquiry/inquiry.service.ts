@@ -1,11 +1,15 @@
-﻿import { InquiryRepository, CreateInquiryInput } from "./inquiry.repository";
+import { InquiryRepository, CreateInquiryInput } from "./inquiry.repository";
 import { outboxProcessor } from "../../shared/outbox/outbox-processor";
 
 export class InquiryService {
   constructor(private readonly repo: InquiryRepository) {}
 
-  async createInquiry(input: CreateInquiryInput) {
-    const inquiry = await this.repo.create(input);
+  async createInquiry(input: CreateInquiryInput, attempt?: string) {
+    const result = await this.repo.create(input, attempt);
+    if ("code" in result) return result;
+    const { inquiry } = result;
+    const receipt = { inquiryId: inquiry.id, createdAt: inquiry.createdAt.toISOString() };
+    if (!result.created) return receipt;
 
     // Publish the event with everything the notification/confirmation emails
     // need. The inquiry subscriber (registered at startup) sends them through
@@ -30,10 +34,7 @@ export class InquiryService {
       console.error("[Inquiry] notification enqueue failed", inquiry.id);
     });
 
-    return {
-      inquiryId: inquiry.id,
-      createdAt: inquiry.createdAt.toISOString(),
-    };
+    return receipt;
   }
 
   async getInquiry(id: string) {
