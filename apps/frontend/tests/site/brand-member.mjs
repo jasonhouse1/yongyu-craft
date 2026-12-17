@@ -26,7 +26,7 @@ export default async function ({ site, makePage, shot }) {
   const notice = page.getByText('目前暫不提供線上查閱詢價紀錄。', { exact: false })
   for (const account of ['測試會員', '第二位測試會員']) {
     await page.evaluate(name => {
-      localStorage.setItem('yyc_member_token', name)
+      localStorage.setItem('yyc_member_token', 'TEST-ONLY-' + encodeURIComponent(name))
       localStorage.setItem('yyc_member_data', JSON.stringify({ name }))
     }, account)
     await page.goto(site + '/member')
@@ -39,6 +39,18 @@ export default async function ({ site, makePage, shot }) {
     await page.goBack()
     await expect(notice).toBeVisible()
   }
+  await page.route('**/api/member/favorites', route => route.fulfill({ headers: {
+    'Access-Control-Allow-Origin': site,
+    'Access-Control-Allow-Headers': 'Authorization',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  }, json: {
+    items: [{ id: 'test-ring', titleZh: '公開測試戒指', categoryId: 'ring', coverImage: '' }],
+  } }))
+  await page.reload()
+  await expect(page.locator('main a[href="/member/favorites"]')).toContainText('1件')
+  await page.goto(site + '/member/favorites')
+  await expect(page.getByText('公開測試戒指')).toBeVisible()
+  await expect(page.locator('main a[href^="/works/"]')).toHaveCount(1)
   assert.equal(historyRequests, 0)
   await page.close()
 }

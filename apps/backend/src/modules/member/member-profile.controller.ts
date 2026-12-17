@@ -98,17 +98,14 @@ memberProfileRouter.get(
   async (req: Request, res: Response) => {
     const memberId = (req as MemberRequest).member.memberId;
     const favs = await prisma.favorite.findMany({
-      where: { memberId },
-      include: {
+      where: { memberId, work: { status: "published" } },
+      select: {
         work: {
           select: {
             id: true,
-            slug: true,
             titleZh: true,
             categoryId: true,
             coverImage: true,
-            priceType: true,
-            price: true,
           },
         },
       },
@@ -123,7 +120,10 @@ memberProfileRouter.post(
   async (req: Request, res: Response) => {
     const memberId = (req as MemberRequest).member.memberId;
     const workId = req.params.workId as string;
-    const work = await prisma.work.findUnique({ where: { id: workId } });
+    const work = await prisma.work.findFirst({
+      where: { id: workId, status: "published" },
+      select: { id: true },
+    });
     if (!work) {
       return res
         .status(404)

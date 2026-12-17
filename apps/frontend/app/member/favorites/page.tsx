@@ -10,11 +10,9 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
 
 interface Work {
   id: string
-  slug: string
   titleZh: string
   categoryId: string
   coverImage: string
-  priceType: string
 }
 
 export default function MemberFavoritesPage() {
