@@ -225,3 +225,92 @@ WO-SITE-AUTOPILOT-05 A 段 · 2026-12-17 · `hub/site-autopilot`
 - 此為限定範圍的靜態檢查，不能證明整個倉庫歷史、外層日誌或正式資料均無敏感內容。沒有把本機截圖、收件清單或測試快取放入提交。IR-01、03 是執行期資料可見性問題，與差異中是否附帶真實資料分開判定。
 
 **尚未結案**　先完成三項 P0 並獨立複查。AP-R19 缺正式代理及具名身分證據，AP-R20 缺外部端遷移確認，AP-R22 缺實測期限與停機演練。AP-R10 仍待董事長核准隔離 PG，須補並行、回滾、重啟、對帳容量與版本衝突證據。另待品牌及媒體授權、收件責任、外層遮罩和回退演練。倉庫可見性、CI 觸發及自動部署風險尚未對外核實。本段不授權遠端送審、PR、合併或部署。
+
+## 結案狀態（第 6 輪 C5）
+
+WO-SITE-AUTOPILOT-06 任務一 · 2026-12-18 · 受測 HEAD `90ee2f1`（本輪只新增三個測試 commit，未改正式程式）· 非原作者複核
+
+上文為第 5 輪 A 段審查原文，保留不改。本段只依**現有可重跑的證據**判定，沒有證據的 commit 不判 PASS。正式上線仍 **HOLD**。
+
+**判定用語。** PASS（實庫）＝本機隔離 PostgreSQL 18.7 一次性庫實測。PASS（替身）＝實際路由或頁面配 Prisma 替身、jsdom、隔離 Next＋Edge、本機收件器。BLOCKED＝已實作，但驗收條件需要的環境或裁定尚未具備。DEFERRED＝不屬程式修補，等董事長或另案。
+
+**證據檔**（本機 `.hub/round-6-checks/`，已排除於版控）：
+
+| 代號 | 檔案 | 內容 |
+| --- | --- | --- |
+| PG6 | `ir09-pg.log` | `run-pg.mjs` 實庫驗收（受測 `7ec5d8a`，之後僅測試檔變更），23 行 PASS，一次性庫與角色清除已核對，EXIT 0 |
+| BE6 | `backend-vitest.log` | 後端 Vitest 18／18（Prisma generate 用不連線的假位址設定，未載入 dotenv） |
+| FE6 | `frontend-unit.log` | 前端 Node 測試 132／132（含修補後縮圖 3／3）；typecheck、lint 通過 |
+| BR6 | `browser-ir11-19.log`、`browser-p0.log`、`browser-rest.log` | 隔離 Next＋Edge 11 組套件全通過 |
+| L13 | `ir13-backend-limit.log` | 同設定 `express.json` 邊界：102,400 位元組 200、102,403 位元組 413 |
+| M1 | `m1-schema-ddl.sql` | 由現行 `schema.prisma` 以空庫 diff 產生的 DDL，供漂移比對 |
+
+### 逐項狀態
+
+| IR | 狀態 | commit | 證據 | 實庫／替身與殘留限制 |
+| --- | --- | --- | --- | --- |
+| IR-01 | **PASS（實庫＋替身）** | `fcb9cea` | PG6「會員歷史 403」；BE6 `member-inquiries`；BR6 `brand-member` 會員首頁與清單 0 次歷史請求 | 永久歸屬方案（`Inquiry.memberId`）依 AP-R21 另案，需 schema 核准 |
+| IR-02 | **PASS（實庫＋替身）** | `eabb054`、`8734230`、`a29a096` | PG6「同版備註更新 200／409」；BE6 `admin-inquiries`；BR6 `admin` | 外部呼叫端盤點（AP-R20）仍待營運確認 |
+| IR-03 | **PASS（替身）** | `af12ec4`、`0bb3c7e` | BE6 收藏限定 `published`；BR6 `work-visibility` 下架後收藏數 3→2、型錄與詳情排除 | 收藏的 published 過濾未在實庫單獨重演 |
+| IR-04 | **PASS（實庫）** | `b77cb64` | PG6「實際 advisory 與 transactionid 等鎖；下架後同鍵 201、異內容 409、新單 404」 | 跨程序並行建單未測 |
+| IR-05 | **PASS（替身）** | `2f461a2` | BR6 `inquiry-detached` | 前端行為，無實庫需求 |
+| IR-06 | **BLOCKED** | `9b1edc1` | BE6 單程序分級計數；PG6 第 6 次詢價 429、管理第 11 次驗證 429、對帳槽占用時拒絕第二筆 | 正式定額、可信代理、具名管理者、多程序未裁定或未驗 |
+| IR-07 | **BLOCKED** | `4e87359` | BE6 `shutdown.test.ts` 3 項（可控時鐘） | 真 POSIX 訊號、HTTP 長連線、平台強殺與總期限未定值、未演練 |
+| IR-08 | **BLOCKED** | `77a64a1` | PG6「認領後讀單暫停並逾期：恢復後 0 次投遞，STALE_CLAIM」「第三程序將過期認領轉 unknown」 | 300 秒臨界、呼叫後持有權移轉、硬終止、PG 重啟未驗 |
+| IR-09 | **PASS（實庫）** | `6c9ff8d`、`77a64a1`、`7ec5d8a` | PG6 9 行：已接受加原錯 topic／同 topic 重複 0 次；乾淨正例 1 次；跨批次 11 筆隔離、合法側 1 次；unknown／failed／inquiry_sending 加排隊異常側 0、合法側 1；legacy 混合兩側 0；讀單暫停再插重複 0 次 | 寄件端為子程序內替身；永久唯一約束另案（需 schema） |
+| IR-10 | **PASS（頁面，替身）**；素材授權 **DEFERRED** | `d210e0a` | BR6 `media-approval` 首頁、型錄、收藏、詳情、分享不請求待查素材 | 逐件授權、款號與實拍等董事長提供；直接網址撤回依清冊 |
+| IR-11 | **PASS（替身）** | `fccbaed` | BR6 `brand-member` 首頁工藝區為「台灣金工／手工珠寶／客製詢價」、型錄 description 已改 | 具體說法須等[確認單](brand-confirmation.md)逐件核准 |
+| IR-12 | **PASS（替身）** | `f47d197` | BR6 `work-detail` 429、503、清單信封、無效 JSON、featured、search 顯示暫時錯誤且標題一致；真 404 走 not found；有效作品正常 | 無 |
+| IR-13 | **PASS（替身）** | `20fe650` | FE6 `inquiry-a11y` 多位元邊界、413 保留草稿、縮短可送；L13 後端同上限；`application.ts` 的 `inquiryError` 原樣保留 413 | 503／回應遺失沿用原識別由既有測試覆蓋 |
+| IR-14 | **PASS（替身）** | `bcb8d51`、`41b6b07` | FE6 `inquiry-chain` 零項、多項、舊空值、順序與異內容 409；管理摘要不含品項 | `bcb8d51` 單獨無法編譯（缺 `inquiry-products.ts`，於 fixup 補上），送審前須 autosquash |
+| IR-15 | **PASS（替身）** | `ae43ed1` | FE6 `inquiry-chain` true／false／省略可重播，字串、物件、數字、null 皆 400 | 無 |
+| IR-16 | **PASS（替身）** | `708c1f2` | BR6 `gallery` 4 寬度：縮圖方向鍵同步焦點、放大後方向鍵平移不換圖、單張邊界不再移動、Esc 焦點復原 | 直幅圖邊界及多張圖平移到邊緣未個別驗；實機觸控與報讀器未驗 |
+| IR-17 | **PASS（修補後，替身）** | `52255ec`、`76acf4e` | FE6 縮圖 3／3：概念圖排除、封面壞換次圖、全壞缺圖、換作品重置、接管前失敗；BR6 `regression` | 複核發現 IR-10 後此測試 2／2 失敗（合成網址未登錄核准），本輪只修測試，正式程式未改 |
+| IR-18 | **PASS（替身）** | `2c74d3e` | FE6 `catalogue` 101 筆同時間、末頁獨有分類、中途失敗與重複拒收；型錄頁失敗顯示「作品暫時無法載入」而非空態 | 上限 20 頁×100 筆，超過即顯示暫時錯誤；正式存量未查 |
+| IR-19 | **PASS（替身）** | `661cd02` | BR6 `favorites` 401、429、503、斷線不顯示假零筆；刪除 429 保留並重讀，200 後才顯示空 | 無 |
+| IR-20 | **PASS（實庫後端＋替身）** | `40bca75`、`b146038` | BR6 `admin-login`；PG6「Edge 實測後台未登入、錯誤憑證、登入查單與登出」 | 無 |
+
+**三項 P0 回歸確認。** 第 5 輪後對 `member-profile.controller.ts`、`admin-inquiries.controller.ts`、會員頁的異動只有 IR-06／07 的 `trackHttp`、限流包裝。現行程式仍為：會員歷史固定 403 不查庫、前端無 `/api/member/inquiries` 請求；備註缺版本 400、條件更新 409／404；收藏讀取與新增限定 `status: "published"`。BE6、BR6、PG6 均通過，未見回歸。
+
+## AP-R23　M1 漂移清單
+
+比對 `apps/backend/prisma/migrations/20260428093949_init/migration.sql`（SHA-256 `cb689ee8…9c23`，唯一的 migration）與現行 `apps/backend/prisma/schema.prisma`（SHA-256 `cdeb6154…2dc0`）以空庫 diff 產生的 DDL（M1 檔）。**只盤點文件，未建立或修改 migration、未改 schema、未連任何非一次性庫。** 正式庫實際結構未知，可能由 `db push` 或手動 DDL 建成，須 M4 唯讀基線核對後才能定補正方案。
+
+### 表
+
+| 表 | init migration | schema | 差異 |
+| --- | --- | --- | --- |
+| `works`、`work_images`、`categories`、`campaigns`、`members`、`favorites` | 無 | 有 | **缺 6 表**。作品、圖庫、分類、活動、會員、收藏全部無法從 migration 重建 |
+| `snapshot_metadata`、`product_public_views` | 有 | 無 | **多 2 表**，schema 已無對應 model，含 1 外鍵、2 索引 |
+| `products` | 有 | 有 | 欄位大幅不同，見下 |
+| `inquiries` | 有 | 有 | 缺 10 欄、1 欄定義不同、狀態列舉不同，見下 |
+| `orders`、`snapshot_sequences`、`outbox_events` | 有 | 有 | 欄位、預設值、索引一致 |
+
+### 欄位
+
+| 表 | migration 有、schema 無 | schema 有、migration 無 | 兩邊都有但定義不同 |
+| --- | --- | --- | --- |
+| `products` | `slug`、`material`、`technique`、`dimensions`、`images`、`isPublished`、`sortOrder` | `priceMin`、`priceMax`、`imageUrl`、`isAvailable` | `priceType` 列舉值不同（見列舉） |
+| `inquiries` | — | `lineId`、`whatsapp`、`country`、`inquiryType`、`workId`、`budgetRange`、`purpose`、`needsShipping`、`contactPreference`、`adminNote` | `products`：migration `JSONB NOT NULL DEFAULT '[]'`，schema 可空無預設；`status` 預設 `pending`→`new` |
+
+### 列舉
+
+| 型別 | init migration | schema |
+| --- | --- | --- |
+| `PriceType` | `fixed`、`inquiry`、`hidden` | `fixed`、`range`、`inquiry`（多 `range`，少 `hidden`；PG 移除列舉值須重建型別） |
+| `InquiryStatus` | `pending`、`replied`、`closed` | `new`、`pending`、`replied`、`contacted`、`negotiating`、`completed`、`closed` |
+| `WorkPriceType`、`WorkStatus`、`InquiryType` | 無 | 有 |
+| `OrderStatus` | 一致 | 一致 |
+
+### 索引與約束
+
+| 類別 | migration 有、schema 無 | schema 有、migration 無 |
+| --- | --- | --- |
+| 唯一索引 | `products_slug_key` | `works_slug_key`、`categories_slugZh_key`、`categories_slugEn_key`、`members_email_key`、`favorites_memberId_workId_key` |
+| 一般索引 | `products_category_idx`、`products_isPublished_sortOrder_idx`、`snapshot_metadata_aggregateType_market_generatedAt_idx`、`product_public_views_productId_market_snapshotSeq_idx` | `works_categoryId_idx`、`works_status_sortOrder_idx`、`works_isFeatured_idx`、`work_images_workId_sortOrder_idx`、`inquiries_inquiryType_idx` |
+| 外鍵 | `product_public_views_snapshotSeq_fkey`（RESTRICT／CASCADE） | `favorites_memberId_fkey`、`favorites_workId_fkey`（皆 ON DELETE CASCADE） |
+| 主鍵 | 兩邊共有表的主鍵一致 | 新表主鍵隨表缺漏 |
+
+**兩邊都沒有、不算漂移但 M2 須知。** `work_images.workId`、`inquiries.workId`、`orders.inquiryId` 在 schema 與 migration 都沒有外鍵。`outbox_events` 沒有「同詢價同目的」唯一約束，IR-09 以程式隔離補位，永久約束另案。
+
+**對 M2 的意義。** 向前補正不只是「補建 6 表」：`products` 欄位互斥、`PriceType` 需移除列舉值、`inquiries.products` 由非空改可空、兩張舊表要決定保留或停用，皆可能對既有資料造成破壞性變更，須以原 migration 實際重建結果為起點，在隔離環境做 M3 雙路驗收，再經董事長核准。展示庫沿用現行 schema 的暫存 DDL 屬「測試建庫方式」，不代表漂移已修。
