@@ -25,6 +25,9 @@ export class InquiryService {
         workId: inquiry.workId ?? undefined,
         budgetRange: inquiry.budgetRange ?? undefined,
       },
+    }).catch(() => {
+      // 建單已完成。排程本身失敗時沒有事件可重試，交由營運對帳，不能請客人重送。
+      console.error("[Inquiry] notification enqueue failed", inquiry.id);
     });
 
     return {
