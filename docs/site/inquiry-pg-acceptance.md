@@ -26,9 +26,17 @@ S 級重現方式為以本頁指令在全新隔離庫重建，查核 `apps/backe
 - IR-07／08 部分驗收使用現有 `outbox_events` 表與一個合成事件。兩個獨立程序同時放行輪詢，568 毫秒內完成，只有一個程序在認領後遇到實際 Inquiry 查詢失敗。手動把該合成事件的認領時間調早 301 秒後啟動第三程序，270 毫秒內轉為 `unknown / STALE_CLAIM`，重試次數維持 0。
 - PostgreSQL 連線、主套件資料寫入路徑、獨立路由及輪詢程式使用實際 Prisma。郵件 SDK 在主套件指向本機收件器替身，跨程序探針封鎖所有 HTTP 投遞。模擬逾時僅用於一次性事件，未停止或重啟 PostgreSQL。完整停機訊號、寄件成功或不明後的恢復、仍在執行的過期認領者是否投遞均待驗。
 
+## S 級複核（72cabf9c）
+
+- 本機現有 Git refs 的 migration 版本歷史只有 `9374c1d` 新增的 `20260428093949_init`。同一提交的 Prisma schema 已宣告 `Work`。S 級以等價 schema 離線重產 SQL，確認初始 migration 代表舊表結構。C4-A 的 P2021／P2022 已歸因於 migration 鏈缺漏。
+- S 級提供兩支待核准草案。第一支單獨新增詢價狀態值，讓該變更先提交給 PostgreSQL。第二支對齊現行 schema，包含刪除舊快照表的 DDL。草案實庫驗證與納入版本控制均待核准。`src/modules/product/snapshot/product-snapshot.ts:11` 的舊 `hidden` 型別另列為 S 級審查項目。
+- 以 `28aff3a` 的執行器及 Prisma 驗收設定，在另一個一次性 PostgreSQL 18.7 資料庫重跑既有 migration。migration 4.442 秒，Vitest 子程序 10.499 秒。獨立路由及 outbox 案例通過，完整案例因缺表中止。兩程序認領一次用時 189 ms，第三程序將模擬逾期事件轉為 `unknown / STALE_CLAIM` 用時 142 ms。確認已刪除本次資料庫與角色。證據為 `.hub/round-5-checks/c4-a-s-review.log`。
+- 限流與 IPC 握手問題已於 `28aff3a` 修正。限流驗收走獨立路徑，前五次 503、第六次 429。郵件子程序完成握手後才收集輪詢事件，重跑證實一次認領及零投遞。
+- 等董事長核准本機 migration 後，在全新一次性庫部署完整三支 migration，比對該庫與現行 Prisma schema 並確認 `prisma migrate diff` 退出碼為 0，再重跑主驗收。正式庫需另行核准，先做唯讀結構比對，結構一致才評估以 `migrate resolve --applied` 建立基準。含 DROP 的草案禁止直接套用正式庫。
+
 ## 本機重跑
 
-管理者連線檔由本機執行器直接取用，連線前限定核准的回環端點。一次性密碼僅透過程序記憶體傳遞。Prisma 以獨立驗收設定取得當次明確配置的 `DATABASE_URL`，Vitest 則以固定端點、庫名及角色與單次密碼建立 Prisma adapter。請從專案根目錄執行。
+下列指令對應 `28aff3a` 內的 `run-pg.mjs` 與 `prisma.pg.config.ts`。請確認使用已提交的既有 migration 版本，再從專案根目錄執行。管理者連線檔由本機執行器直接取用，連線前限定核准的回環端點。一次性密碼僅透過程序記憶體傳遞。Prisma 以獨立驗收設定取得當次明確配置的 `DATABASE_URL`，Vitest 則以固定端點、庫名及角色與單次密碼建立 Prisma adapter。
 
 ```powershell
 $env:YY_APPROVED_LOCAL_PG = 'AP-R10-disposable-only'
