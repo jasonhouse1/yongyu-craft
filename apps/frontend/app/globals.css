@@ -196,22 +196,6 @@ select {
   .about-two-col {
     grid-template-columns: 55% 45%;
   }
-  .contact-two-col {
-    grid-template-columns: 55% 45%;
-  }
-  .contact-workshop {
-    display: flex !important;
-  }
-}
-
-/* Contact channel hover gold */
-.contact-channel:hover {
-  border-color: rgba(196,154,90,0.4) !important;
-}
-.contact-channel:hover a,
-.contact-channel:hover span:last-child {
-  color: #C49A5A;
-  transition: color 0.3s ease;
 }
 
 /* Homepage works card hover overlay */

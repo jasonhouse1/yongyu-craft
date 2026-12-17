@@ -1,0 +1,53 @@
+.contact-page {
+  display: grid;
+  align-items: center;
+  min-height: 82svh;
+  padding: 7rem clamp(1.5rem, 5vw, 3rem) 5rem;
+}
+
+.contact-content {
+  width: min(100%, 60rem);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: center;
+  gap: clamp(2.5rem, 8vw, 7rem);
+  color: var(--color-text-secondary);
+  font-size: 1rem;
+  line-height: 1.9;
+  letter-spacing: 0.04em;
+}
+
+.contact-content :is(h1, h2) {
+  color: var(--color-text-primary);
+  font: 300 clamp(1.75rem, 3vw, 2.5rem)/1.5 var(--font-noto-serif-tc);
+  letter-spacing: 0.08em;
+  margin-block: 1rem;
+}
+
+.contact-content aside {
+  border-left: 1px solid var(--yyc-border);
+  padding-left: clamp(2rem, 4vw, 4rem);
+}
+
+.contact-content h2 {
+  margin-top: 0;
+  font-size: 1.25rem;
+}
+
+.contact-content a {
+  margin-top: 1.75rem;
+}
+
+.contact-content aside a {
+  color: var(--color-gold);
+}
+
+@media (max-width: 768px) {
+  .contact-content { grid-template-columns: 1fr; }
+  .contact-content aside {
+    border-left: 0;
+    border-top: 1px solid var(--yyc-border);
+    padding: 2rem 0 0;
+  }
+}

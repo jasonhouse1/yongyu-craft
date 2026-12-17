@@ -77,14 +77,9 @@
   },
   "contact": {
     "title": "聯絡我們",
-    "subtitle": "有任何問題或詢價需求，歡迎透過以下方式與我們聯繫",
-    "email": "電子郵件",
-    "emailValue": "yongyucraft@gmail.com",
-    "line": "LINE",
-    "lineValue": "@yongyucraft",
-    "whatsapp": "WhatsApp",
-    "whatsappValue": "+886 912 345 678",
-    "or": "或",
+    "subtitle": "想詢問價格、調整戒圍，或討論客製珠寶？請在詢價單留下姓名、電子郵件和想問的事，方便我們回覆。",
+    "workTitle": "已經選好作品了嗎？",
+    "workHint": "從作品頁點選詢價，表單會自動帶入作品名稱，省去複製名稱或貼上網址的步驟。",
     "inquiryBtn": "填寫詢價單"
   },
   "notFound": {
