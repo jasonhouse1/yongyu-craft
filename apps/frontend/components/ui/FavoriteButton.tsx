@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMember } from '@/lib/member-context'
 import { useRouter } from 'next/navigation'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
+import { changeFavorite, favoriteError, useFavorites } from '@/lib/member-favorites'
 
 interface Props {
   workId: string
@@ -14,45 +14,32 @@ interface Props {
 export default function FavoriteButton({ workId, categoryId }: Props) {
   const { token, isLoggedIn } = useMember()
   const router = useRouter()
-  const [favorited, setFavorited] = useState(false)
+  const { state, reload } = useFavorites(token)
+  const favorited = state.kind === 'ready' && state.items.some(work => work.id === workId)
   const [loading, setLoading] = useState(false)
-
-  useEffect(() => {
-    if (!token) return
-    fetch(`${API_URL}/api/member/favorites`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(r => r.json())
-      .then(data => {
-        const ids: string[] = data.items?.map((w: { id: string }) => w.id) ?? []
-        setFavorited(ids.includes(workId))
-      })
-      .catch(() => {})
-  }, [token, workId])
+  const [error, setError] = useState<{ token: string; message: string }>()
+  const disabled = loading || (isLoggedIn && state.kind !== 'ready')
 
   async function toggle() {
-    if (!isLoggedIn) {
-      router.push(`/member/login?redirect=/works/${categoryId}/${workId}`)
+    if (!token || state.kind === 'expired') {
+      router.push('/member/login?redirect=' + encodeURIComponent('/works/' + categoryId + '/' + workId))
       return
     }
+    if (disabled) return
     setLoading(true)
-    try {
-      const method = favorited ? 'DELETE' : 'POST'
-      await fetch(`${API_URL}/api/member/favorites/${workId}`, {
-        method,
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      setFavorited(f => !f)
-    } finally {
-      setLoading(false)
-    }
+    setError(undefined)
+    const message = await changeFavorite(token, workId, favorited ? 'DELETE' : 'POST')
+    if (message) setError({ token, message })
+    reload()
+    setLoading(false)
   }
 
   return (
+    <>
     <button
       onClick={toggle}
-      disabled={loading}
-      aria-label={favorited ? '取消收藏' : '加入收藏'}
+      disabled={disabled && state.kind !== 'expired'}
+      aria-label={isLoggedIn && state.kind === 'expired' ? '重新登入' : favorited ? '取消收藏' : '加入收藏'}
       style={{
         background: 'none',
         border: 'none',
@@ -67,7 +54,11 @@ export default function FavoriteButton({ workId, categoryId }: Props) {
       onMouseEnter={e => { if (!loading) (e.currentTarget as HTMLButtonElement).style.color = '#C49A5A' }}
       onMouseLeave={e => { if (!loading && !favorited) (e.currentTarget as HTMLButtonElement).style.color = 'rgba(232,236,240,0.35)' }}
     >
-      {favorited ? '♥' : '♡'}
+      {isLoggedIn && state.kind !== 'ready' ? '—' : favorited ? '♥' : '♡'}
     </button>
+    {isLoggedIn && state.kind === 'error' && <button onClick={reload}>重試載入收藏</button>}
+    {isLoggedIn && state.kind === 'expired' && <span role="status">{favoriteError(401)}</span>}
+    {error && error.token === token && <span role="alert">{error.message}</span>}
+    </>
   )
 }

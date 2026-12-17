@@ -1,29 +1,19 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useMember } from '@/lib/member-context'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
+import { favoriteError, useFavorites } from '@/lib/member-favorites'
 
 export default function MemberDashboardPage() {
   const { member, token } = useMember()
   const searchParams = useSearchParams()
   const verified = searchParams.get('verified') === 'true'
-  const [favoritesCount, setFavoritesCount] = useState(0)
-
-  useEffect(() => {
-    if (!token) return
-    const headers = { Authorization: `Bearer ${token}` }
-    fetch(`${API_URL}/api/member/favorites`, { headers })
-      .then(r => r.json())
-      .then(data => setFavoritesCount(data.items?.length ?? 0))
-      .catch(() => setFavoritesCount(0))
-  }, [token])
+  const { state: favorites } = useFavorites(token)
 
   const cards = [
-    { href: '/member/favorites', label: '收藏作品', value: favoritesCount, unit: '件' },
+    { href: '/member/favorites', label: '收藏作品', value: favorites.kind === "ready" ? favorites.items.length : null, unit: '件' },
     { href: '/member/inquiries', label: '詢價記錄', value: null, unit: '' },
     { href: '/member/settings', label: '帳號設定', value: null, unit: '' },
   ]
@@ -65,6 +55,9 @@ export default function MemberDashboardPage() {
             <p style={{ fontSize: '0.75rem', letterSpacing: '0.15em', color: '#9A9590' }}>
               {card.label}
             </p>
+            {card.href === '/member/favorites' && favorites.kind !== 'ready' && (
+              <p role="status">{favorites.kind === 'loading' ? '收藏載入中…' : favoriteError(favorites.kind === 'expired' ? 401 : undefined)}</p>
+            )}
             {card.href === '/member/inquiries' && <p>目前暫不提供線上查閱詢價紀錄。如需確認進度，請透過站內詢價與我們聯繫。</p>}
           </Link>
         ))}

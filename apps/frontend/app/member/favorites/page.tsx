@@ -1,44 +1,28 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import WorkThumbnail from '@/components/works/WorkThumbnail'
-import type { WorkSnapshot } from '@/lib/api'
 import { categoryLabel } from '@/lib/categories'
 import { useMember } from '@/lib/member-context'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
-
-interface Work {
-  id: string
-  titleZh: string
-  categoryId: string
-  coverImage: string
-  images?: WorkSnapshot["images"]
-}
+import { changeFavorite, favoriteError, useFavorites } from '@/lib/member-favorites'
 
 export default function MemberFavoritesPage() {
   const { token } = useMember()
-  const [works, setWorks] = useState<Work[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    if (!token) return
-    fetch(`${API_URL}/api/member/favorites`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(r => r.json())
-      .then(data => setWorks(data.items ?? []))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+  const { state, reload } = useFavorites(token)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<{ token: string; message: string }>()
+  const works = state.kind === 'ready' ? state.items : []
 
   async function removeFavorite(workId: string) {
-    await fetch(`${API_URL}/api/member/favorites/${workId}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token ?? ''}` },
-    })
-    setWorks(ws => ws.filter(w => w.id !== workId))
+    if (!token || pending) return
+    setPending(true)
+    setError(undefined)
+    const message = await changeFavorite(token, workId, 'DELETE')
+    if (message) setError({ token, message })
+    reload()
+    setPending(false)
   }
 
   return (
@@ -49,8 +33,11 @@ export default function MemberFavoritesPage() {
       <h1 style={{ fontFamily: 'var(--font-noto-serif-tc)', fontSize: 'clamp(1.5rem, 3vw, 2.5rem)', fontWeight: 300, color: '#E8ECF0', letterSpacing: '0.06em', marginBottom: '3rem' }}>
         收藏作品
       </h1>
-      {loading && <p style={{ color: '#A8A39D', fontSize: '0.85rem' }}>載入中...</p>}
-      {!loading && works.length === 0 && (
+      {state.kind === 'loading' && <p role="status">載入中…</p>}
+      {state.kind === 'expired' && <p role="status">{favoriteError(401)}</p>}
+      {state.kind === 'error' && <><p role="status">{favoriteError()}</p><button onClick={reload}>重試載入</button></>}
+      {error && error.token === token && <p role="alert">{error.message}</p>}
+      {state.kind === 'ready' && works.length === 0 && (
         <div style={{ textAlign: 'center', padding: '4rem 0' }}>
           <p style={{ color: '#A8A39D', fontSize: '0.875rem', marginBottom: '1.5rem' }}>尚未收藏任何作品</p>
           <Link href="/works" style={{ fontSize: '0.75rem', letterSpacing: '0.15em', color: 'rgba(196,154,90,0.6)' }}>
@@ -76,6 +63,7 @@ export default function MemberFavoritesPage() {
               </p>
             </Link>
             <button
+              disabled={pending}
               onClick={() => removeFavorite(work.id)}
               style={{
                 position: 'absolute', top: '0.75rem', right: '0.75rem',
