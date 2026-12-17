@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { mailEvents } from "./inquiry.events";
 import { createHash } from "node:crypto";
 import { prisma } from "../../shared/db/prisma";
 
@@ -12,6 +14,7 @@ export interface CreateInquiryInput {
   name: string;
   email: string;
   phone?: string;
+  products?: { id: string; name: string }[];
   lineId?: string;
   whatsapp?: string;
   country?: string;
@@ -56,6 +59,7 @@ export class InquiryRepository {
       if (!inquiry) return null;
       const keys = Object.keys(fields) as (keyof typeof fields)[];
       return keys.every(key => inquiry[key] === fields[key])
+        && isDeepStrictEqual(inquiry.products ?? null, input.products ?? null)
         ? { inquiry, created: false } as const
         : { code: "ATTEMPT_CONFLICT" } as const;
     };
@@ -63,15 +67,20 @@ export class InquiryRepository {
     // 即使作品稍後下架，已收件的重試仍應拿到原本的成功回覆。
     const previous = id && await replay(id);
     if (previous) return previous;
-    if (input.workId && !await prisma.work.findFirst({
-      where: { id: input.workId, status: "published" }, select: { id: true },
-    })) return { code: "WORK_UNAVAILABLE" } as const;
-
     try {
-      const inquiry = await prisma.inquiry.create({
-        data: { ...fields, ...(id && { id }), status: "newInquiry" },
+      return await prisma.$transaction(async tx => {
+        if (input.workId && !await tx.work.findFirst({
+          where: { id: input.workId, status: "published" }, select: { id: true },
+        })) return { code: "WORK_UNAVAILABLE" } as const;
+
+        const inquiry = await tx.inquiry.create({
+          data: { ...fields, ...(id && { id }), products: input.products, status: "newInquiry" },
+        });
+        const events = mailEvents(inquiry.id);
+        const written = await tx.outboxEvent.createMany({ data: events });
+        if (written.count !== events.length) throw Error("INCOMPLETE_INQUIRY_OUTBOX");
+        return { inquiry, created: true } as const;
       });
-      return { inquiry, created: true } as const;
     } catch (error) {
       if (id && (error as { code?: string } | null)?.code === "P2002") {
         const concurrent = await replay(id);

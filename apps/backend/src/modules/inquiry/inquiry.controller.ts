@@ -45,7 +45,7 @@ inquiryRouter.post("/", async (req: Request, res: Response) => {
     });
   }
 
-  const { products: _products, honeypot, ...input } = body.data;
+  const { honeypot, ...input } = body.data;
   if (honeypot) {
     return res.json({ success: true });
   }
@@ -53,7 +53,12 @@ inquiryRouter.post("/", async (req: Request, res: Response) => {
   if (attempt !== undefined && !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(attempt)) {
     return res.status(400).json({ code: "INVALID_ATTEMPT" });
   }
-  const result = await inquiryService.createInquiry(input, attempt);
+  const result = await inquiryService.createInquiry(input, attempt).catch(() => null);
+  if (!result) {
+    // 提交結果可能不明，客戶端保留原識別重試。禁止輸出例外物件與請求資料。
+    console.error("[Inquiry] write unconfirmed");
+    return res.status(503).json({ code: "INQUIRY_UNCONFIRMED" });
+  }
   if ("code" in result) {
     return res.status(result.code === "WORK_UNAVAILABLE" ? 404 : 409).json(result);
   }
