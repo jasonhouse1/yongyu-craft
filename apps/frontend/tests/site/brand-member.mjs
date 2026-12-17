@@ -18,28 +18,27 @@ export default async function ({ site, makePage, shot }) {
     await page.close()
   }
   const page = await makePage(390, 844, true)
-  await page.addInitScript(() => {
-    localStorage.setItem('yyc_member_token', 'TEST-ONLY')
-    localStorage.setItem('yyc_member_data', JSON.stringify({ name: '測試會員' }))
-  })
-  let response = { status: 200, json: { items: [{
-    id: 'test-inquiry', inquiryType: 'artwork', status: 'newInquiry',
-    message: '合成詢價內容', createdAt: '2026-12-17T00:00:00Z',
-  }] } }
-  await page.route('**/api/member/inquiries', route => route.fulfill(response))
-  await page.goto(site + '/member/inquiries')
-  await expect(page.getByText('新詢價', { exact: true })).toBeVisible()
-  await expect(page.getByText('合成詢價內容')).toBeVisible()
-  await shot(page, 'member-inquiries-390')
-  response = { status: 503, json: {} }
-  await page.reload()
-  await expect(page.getByRole('alert').filter({ hasText: '暫時無法取得詢價記錄' })).toBeVisible()
-  await expect(page.getByText('尚無詢價記錄')).toHaveCount(0)
-  await shot(page, 'member-inquiries-error')
   await page.goto(site + '/member')
-  await expect(page.getByText('暫時無法取得筆數')).toBeVisible()
-  response = { status: 200, json: { items: [] } }
-  await page.goto(site + '/member/inquiries')
-  await expect(page.getByText('尚無詢價記錄')).toBeVisible()
+  let historyRequests = 0
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/member/inquiries') historyRequests++
+  })
+  const notice = page.getByText('目前暫不提供線上查閱詢價紀錄。', { exact: false })
+  for (const account of ['測試會員', '第二位測試會員']) {
+    await page.evaluate(name => {
+      localStorage.setItem('yyc_member_token', name)
+      localStorage.setItem('yyc_member_data', JSON.stringify({ name }))
+    }, account)
+    await page.goto(site + '/member')
+    await expect(page.getByText('歡迎，' + account)).toBeVisible()
+    await expect(notice).toBeVisible()
+    await page.getByRole('link', { name: /詢價記錄/ }).last().click()
+    await expect(page.getByRole('link', { name: '前往站內詢價 →' })).toHaveAttribute('href', '/inquiry')
+    await page.reload()
+    await expect(notice).toBeVisible()
+    await page.goBack()
+    await expect(notice).toBeVisible()
+  }
+  assert.equal(historyRequests, 0)
   await page.close()
 }

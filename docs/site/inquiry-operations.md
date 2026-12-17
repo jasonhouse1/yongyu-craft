@@ -34,5 +34,5 @@
 ## 待決事項與證據
 
 - 董事長仍須指定收件主責、代理、巡查頻率、可用回覆管道、異常通報與補寄核准人。未確認的價格、工期及聯絡時限不做承諾。
-- 管理身分仍是共用權限。負責人、具名稽核、狀態歷程與真正發信功能見[資料設計提案](inquiry-data-contract.md)。會員只顯示已公開給會員的詢價進度與原始需求，畫面的已聯繫／已回覆為工作室的人工標記。
+- 管理身分仍是共用權限。負責人、具名稽核、狀態歷程與真正發信功能見[資料設計提案](inquiry-data-contract.md)。會員歷史暫不開放，進度由工作室在站內詢價管道接洽。回退不得恢復依信箱查詢。
 - [管理介面](../../apps/frontend/app/admin/inquiries/_components/InquiriesTable.tsx) · [管理 API](../../apps/backend/src/modules/admin/admin-inquiries.controller.ts) · [對帳](../../apps/backend/src/modules/admin/inquiry-reconciliation.ts) · [寄件](../../apps/backend/src/modules/inquiry/inquiry.subscribers.ts) · [本機驗證](../../apps/frontend/tests/site/README.md) · [PostgreSQL 清單](inquiry-pg-acceptance.md)

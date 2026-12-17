@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useMember } from '@/lib/member-context'
-import { useInquiries } from './use-inquiries'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
 
@@ -13,7 +12,6 @@ export default function MemberDashboardPage() {
   const searchParams = useSearchParams()
   const verified = searchParams.get('verified') === 'true'
   const [favoritesCount, setFavoritesCount] = useState(0)
-  const inquiries = useInquiries(token)
 
   useEffect(() => {
     if (!token) return
@@ -26,7 +24,7 @@ export default function MemberDashboardPage() {
 
   const cards = [
     { href: '/member/favorites', label: '收藏作品', value: favoritesCount, unit: '件' },
-    { href: '/member/inquiries', label: '詢價記錄', value: inquiries?.length ?? null, unit: '則' },
+    { href: '/member/inquiries', label: '詢價記錄', value: null, unit: '' },
     { href: '/member/settings', label: '帳號設定', value: null, unit: '' },
   ]
 
@@ -67,7 +65,7 @@ export default function MemberDashboardPage() {
             <p style={{ fontSize: '0.75rem', letterSpacing: '0.15em', color: '#9A9590' }}>
               {card.label}
             </p>
-            {card.href === '/member/inquiries' && inquiries === null && <p>暫時無法取得筆數</p>}
+            {card.href === '/member/inquiries' && <p>目前暫不提供線上查閱詢價紀錄。如需確認進度，請透過站內詢價與我們聯繫。</p>}
           </Link>
         ))}
       </div>

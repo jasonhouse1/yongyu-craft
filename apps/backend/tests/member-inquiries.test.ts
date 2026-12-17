@@ -5,11 +5,11 @@ import jwt from "jsonwebtoken";
 import { expect, it, vi } from "vitest";
 import { memberProfileRouter } from "../src/modules/member/member-profile.controller";
 
-const test = vi.hoisted(() => ({ signing: crypto.randomUUID(), findMany: vi.fn(async () => []) }));
+const test = vi.hoisted(() => ({ signing: crypto.randomUUID(), findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn() }));
 vi.mock("../src/shared/auth/jwt", () => ({ JWT_SECRET: test.signing }));
-vi.mock("../src/shared/db/prisma", () => ({ prisma: { inquiry: { findMany: test.findMany } } }));
+vi.mock("../src/shared/db/prisma", () => ({ prisma: { inquiry: { findMany: test.findMany, count: test.count, findUnique: test.findUnique } } }));
 
-it("會員清單使用已驗證的身分，不以查詢參數換人，也不選取管理備註", async () => {
+it("會員歷史不因信箱或既有資料而改變回應", async () => {
   const app = express();
   app.use("/api/member", memberProfileRouter);
   const server = app.listen(0, "127.0.0.1");
@@ -26,14 +26,17 @@ it("會員清單使用已驗證的身分，不以查詢參數換人，也不選�
     expect(denied.headers.get("cache-control")).toBe("private, no-store");
     expect((await get({ memberId: randomUUID() })).status).toBe(401);
     expect(test.findMany).not.toHaveBeenCalled();
-    const email = "test-member@example.invalid";
-    const response = await get({ memberId: randomUUID(), email });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(test.findMany).toHaveBeenCalledWith({
-      where: { email }, orderBy: { createdAt: "desc" },
-      select: { id: true, inquiryType: true, status: true, message: true, createdAt: true },
-    });
+    for (const name of ['empty', 'visitor', 'legacy', 'shared', 'SHARED', 'shared']) {
+      const email = name + '@example.invalid';
+      test.findMany.mockResolvedValue(name === 'empty' ? [] : [{ message: '合成詢價', email }]);
+      const response = await get({ memberId: randomUUID(), email });
+      expect(response.status).toBe(403);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({ code: "INQUIRY_HISTORY_UNAVAILABLE" });
+    }
+    expect(test.findMany).not.toHaveBeenCalled();
+    expect(test.count).not.toHaveBeenCalled();
+    expect(test.findUnique).not.toHaveBeenCalled();
   } finally {
     server.close();
   }

@@ -148,21 +148,6 @@ memberProfileRouter.delete(
   }
 );
 
-memberProfileRouter.get(
-  "/inquiries",
-  async (req: Request, res: Response) => {
-    const email = (req as MemberRequest).member.email;
-    const inquiries = await prisma.inquiry.findMany({
-      where: { email },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        inquiryType: true,
-        status: true,
-        message: true,
-        createdAt: true,
-      },
-    });
-    return res.json({ items: inquiries });
-  }
-);
+memberProfileRouter.get("/inquiries", (_req, res) => {
+  return res.status(403).json({ code: "INQUIRY_HISTORY_UNAVAILABLE" });
+});

@@ -10,7 +10,7 @@ import { inquiryFixture } from './inquiry-fixture.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const frontend = path.resolve(here, '../..')
-const round = process.env.SITE_CHECK_ROUND === '4' ? '4' : '3'
+const round = ['4', '5'].includes(process.env.SITE_CHECK_ROUND) ? process.env.SITE_CHECK_ROUND : '3'
 const out = path.resolve(frontend, '../../.hub/round-' + round + '-checks')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, 'next-'))
@@ -56,7 +56,7 @@ function sandbox() {
   for (const item of ['package.json', 'tsconfig.json', 'postcss.config.mjs', 'messages', 'components', 'lib',
     'app/globals.css', 'app/layout.tsx', 'app/page.tsx', 'app/works', 'app/contact', 'app/inquiry', 'app/about',
     'app/admin/layout.tsx', 'app/admin/inquiries', 'app/member/layout.tsx', 'app/member/favorites',
-    'app/member/page.tsx', 'app/member/use-inquiries.ts', 'app/member/inquiries',
+    'app/member/page.tsx', 'app/member/inquiries',
     ...['main','angle-side','detail-1','detail-2'].map(name => 'public' + image(name))]) {
     fs.cpSync(path.join(frontend, item), path.join(dir, item), {
       recursive: true, filter: file => !path.basename(file).startsWith('.') && path.basename(file) !== 'server',

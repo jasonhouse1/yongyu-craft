@@ -52,7 +52,7 @@ Express 5，模組化：每個 `src/modules/<domain>/` 用 **controller → serv
 | 掛載點 | 模組 | 說明 |
 |---|---|---|
 | `/api/works` | work | 作品查詢（公開）|
-| `/api/inquiries` | inquiry | 公開提交詢價。查單須經管理或會員授權 |
+| `/api/inquiries` | inquiry | 公開提交詢價。查單限管理 API。會員歷史暫停，登入後固定回 403 |
 | `/api/campaigns` | campaign | 進行中活動橫幅 |
 | `/api/admin/works` | admin | 作品 CRUD（需後台授權）|
 | `/api/admin/inquiries` | admin | 詢價管理 |
