@@ -117,6 +117,24 @@ describe("實際 Express 與管理中介層，資料庫替身", () => {
     expect(db.inquiry.updateMany).not.toHaveBeenCalled();
   });
 
+  it("純狀態更新保留已存備註，夾帶空值、別名或巢狀欄位無法覆寫", async () => {
+    const saved = { status: "pending", adminNote: "管理者先前儲存的備註" };
+    db.inquiry.updateMany.mockImplementation(async ({ data }) => {
+      Object.assign(saved, data);
+      return { count: 1 };
+    });
+    const route = "/admin/test/status";
+    expect((await request(route, session, { status: "contacted", adminNote: null })).status).toBe(400);
+    expect((await request(route, session, { status: "contacted", adminNote: "" })).status).toBe(400);
+    expect(db.inquiry.updateMany).not.toHaveBeenCalled();
+
+    const patch = { status: "contacted", note: "替代值", data: { adminNote: "" } };
+    expect((await request(route, session, patch)).status).toBe(200);
+    expect(db.inquiry.updateMany).toHaveBeenCalledTimes(1);
+    expect(db.inquiry.updateMany).toHaveBeenCalledWith({ where: { id: "test" }, data: { status: "contacted" } });
+    expect(saved).toEqual({ status: "contacted", adminNote: "管理者先前儲存的備註" });
+  });
+
   it("附版本查無詢價回 404，純狀態更新可暫時省略版本", async () => {
     db.inquiry.updateMany.mockReset().mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
     db.inquiry.findUnique.mockResolvedValue(null);
