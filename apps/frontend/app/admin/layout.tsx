@@ -29,11 +29,12 @@ export default function AdminLayout({
         style={{
           background: "#111",
           borderBottom: "1px solid #1f1f1f",
-          padding: "0 24px",
+          padding: "0 clamp(10px, 3vw, 24px)",
           display: "flex",
           alignItems: "center",
-          gap: "28px",
-          height: "52px",
+          gap: "clamp(10px, 3.2vw, 28px)",
+          flexWrap: "wrap",
+          minHeight: "52px",
         }}
       >
         <Link

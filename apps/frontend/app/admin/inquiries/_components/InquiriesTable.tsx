@@ -1,205 +1,104 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { listInquiries, readInquiry } from "../actions";
+import { labels, limit, localDate, statuses, typeLabel, type Detail, type Failure, type Page, type Status } from "../model";
+import InquiryDetail from "./InquiryDetail";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
-
-type InquiryItem = {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  inquiryType: string;
-  status: string;
-  message: string;
-  adminNote: string | null;
-  createdAt: string;
+type View = { page: number; status: Status | ""; id?: string };
+type State = { list: Page } | { item: Detail } | { error: Failure };
+const messages = {
+  denied: "權限不足或登入已失效，請重新登入後再查看詢價。",
+  missing: "找不到這筆詢價，請返回列表重新確認。",
+  limited: "操作過於頻繁，請稍後再讀取。",
+  error: "讀取失敗，無法確認詢價資料。請稍後重試。",
+  changed: "詢價已更新，請重新讀取。",
 };
 
-const STATUS_OPTIONS = [
-  "newInquiry",
-  "pending",
-  "replied",
-  "contacted",
-  "negotiating",
-  "completed",
-  "closed",
-] as const;
+export default function InquiriesTable() {
+  const [view, setView] = useState<View>({ page: 1, status: "" });
+  const [state, setState] = useState<State>();
+  const [saved, setSaved] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
+  const { page, status, id } = view;
+  function go(next: View, success = false) {
+    setSaved(success);
+    setState(undefined);
+    setView({ ...next });
+    content.current?.focus();
+    window.scrollTo(0, 0);
+  }
 
-const STATUS_COLOR: Record<string, string> = {
-  newInquiry: "#f59e0b",
-  pending: "#60a5fa",
-  replied: "#a78bfa",
-  contacted: "#34d399",
-  negotiating: "#fb923c",
-  completed: "#22c55e",
-  closed: "#6b7280",
-};
-
-const STATUS_LABEL: Record<string, string> = {
-  newInquiry: "新詢價",
-  pending: "待處理",
-  replied: "已回覆",
-  contacted: "已聯繫",
-  negotiating: "洽談中",
-  completed: "已完成",
-  closed: "已結案",
-};
-
-function getAdminKey(): string {
-  if (typeof document === "undefined") return "";
-  const m = document.cookie.match(/(?:^|;\s*)admin_key=([^;]*)/);
-  return m ? decodeURIComponent(m[1]) : "";
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleString("zh-TW", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-export default function InquiriesTable({ items }: { items: InquiryItem[] }) {
-  const router = useRouter();
-  const [updating, setUpdating] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Record<string, string>>({});
-
-  async function handleUpdate(id: string) {
-    const newStatus = selected[id];
-    if (!newStatus) return;
-    setUpdating(id);
-    try {
-      const res = await fetch(`${API_URL}/api/admin/inquiries/${id}/status`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "x-admin-key": getAdminKey(),
-        },
-        body: JSON.stringify({ status: newStatus }),
-      });
-      if (!res.ok) throw new Error("更新失敗");
-      router.refresh();
-    } catch {
-      alert("更新失敗，請重試");
-    } finally {
-      setUpdating(null);
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      if (view.id) {
+        const result = await readInquiry(view.id);
+        if (active) setState("data" in result ? { item: result.data } : result);
+        return;
+      }
+      const result = await listInquiries(view.page, view.status);
+      if (!active) return;
+      if ("error" in result) return setState(result);
+      const last = Math.max(1, Math.ceil(result.data.total / limit));
+      if (view.page > last) return setView({ ...view, page: last });
+      setState({ list: result.data });
     }
-  }
+    load().catch(() => { if (active) setState({ error: "error" }); });
+    return () => { active = false; };
+  }, [view]);
 
-  if (items.length === 0) {
-    return <div className="admin-table-container admin-empty">尚無詢價</div>;
-  }
-
+  const list = state && "list" in state ? state.list : undefined;
+  const pages = list && Math.ceil(list.total / limit);
   return (
-    <div className="admin-table-container">
-      <table className="admin-table" style={{ fontSize: 13 }}>
-        <thead>
-          <tr>
-            {["姓名 / Email", "類型", "狀態", "日期", "更新狀態"].map((h) => (
-              <th key={h}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((inq) => (
-            <tr key={inq.id}>
-              <td>
-                <div style={{ color: "#E8ECF0" }}>{inq.name}</div>
-                <div style={{ color: "#9A9590", fontSize: 11, marginTop: 2 }}>
-                  {inq.email}
-                </div>
-              </td>
-              <td style={{ color: "#E8ECF0" }}>
-                {inq.inquiryType}
-              </td>
-              <td style={{ padding: "12px 16px" }}>
-                <span
-                  style={{
-                    color: STATUS_COLOR[inq.status] ?? "#888",
-                    fontSize: 11,
-                    background: "rgba(255,255,255,0.04)",
-                    padding: "2px 8px",
-                    borderRadius: 4,
-                  }}
-                >
-                  {STATUS_LABEL[inq.status] ?? inq.status}
-                </span>
-              </td>
-              <td style={{ color: "#A8A39D", fontSize: 12, whiteSpace: "nowrap" }}>
-                {formatDate(inq.createdAt)}
-              </td>
-              <td>
-                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  <select
-                    value={selected[inq.id] ?? inq.status}
-                    onChange={(e) =>
-                      setSelected((prev) => ({
-                        ...prev,
-                        [inq.id]: e.target.value,
-                      }))
-                    }
-                    style={{
-                      background: "#1a1a1a",
-                      border: "1px solid #2a2a2a",
-                      borderRadius: 4,
-                      color: "#aaa",
-                      fontSize: 12,
-                      padding: "4px 8px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {STATUS_OPTIONS.map((s) => (
-                      <option key={s} value={s}>
-                        {STATUS_LABEL[s]}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    onClick={() => handleUpdate(inq.id)}
-                    disabled={
-                      updating === inq.id ||
-                      (selected[inq.id] ?? inq.status) === inq.status
-                    }
-                    style={{
-                      padding: "4px 10px",
-                      background:
-                        updating === inq.id ||
-                        (selected[inq.id] ?? inq.status) === inq.status
-                          ? "transparent"
-                          : "#1e3a2a",
-                      border: "1px solid",
-                      borderColor:
-                        updating === inq.id ||
-                        (selected[inq.id] ?? inq.status) === inq.status
-                          ? "#2a2a2a"
-                          : "#22c55e",
-                      borderRadius: 4,
-                      color:
-                        updating === inq.id ||
-                        (selected[inq.id] ?? inq.status) === inq.status
-                          ? "#444"
-                          : "#22c55e",
-                      cursor:
-                        updating === inq.id ||
-                        (selected[inq.id] ?? inq.status) === inq.status
-                          ? "not-allowed"
-                          : "pointer",
-                      fontSize: 12,
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {updating === inq.id ? "..." : "確認"}
-                  </button>
-                </div>
-              </td>
+    <div className="iq" ref={content} tabIndex={-1}>
+      {!id && <header>
+        <div>
+          <h1>詢價管理</h1>
+          {list && <p role="status">{status ? labels[status] + " · " : ""}共 {list.total} 筆
+            {list.total > 0 && `　顯示第 ${(page - 1) * limit + 1}–${(page - 1) * limit + list.items.length} 筆`}</p>}
+        </div>
+        <div className="iq-actions">
+          <select aria-label="依處理狀態篩選" value={status} onChange={e => go({ page: 1, status: e.target.value as View["status"] })}>
+            <option value="">全部狀態</option>
+            {statuses.map(s => <option key={s} value={s}>{labels[s]}</option>)}
+          </select>
+          <button onClick={() => go(view)} disabled={!state}>重新整理</button>
+        </div>
+      </header>}
+      {saved && <p role="status">已儲存處理紀錄，未寄出回覆。</p>}
+      {!state && <section role="status">{id ? "正在載入詢價詳情…" : "正在載入詢價清單…"}</section>}
+      {state && "error" in state && <section role="alert">
+        <p>{messages[state.error === "missing" && !id ? "error" : state.error]}</p>
+        {state.error === "denied" ? <a href="/admin/login">重新登入</a> : <>
+          {id && <button onClick={() => go({ page, status })}>返回列表</button>}
+          <button onClick={() => go(view)}>重試</button>
+        </>}
+      </section>}
+      {state && "item" in state && <InquiryDetail item={state.item} onBack={success => go({ page, status }, success)}
+        onDenied={() => setState({ error: "denied" })} reload={() => go(view)} />}
+      {list && (list.total === 0 ? <section>
+        <h2>{status ? "沒有符合此狀態的詢價" : "尚無詢價"}</h2>
+        <p>{status ? "可切換至其他狀態或查看全部詢價。" : "收到新詢價後，會依收件時間由新到舊顯示在這裡。"}</p>
+        {status && <button onClick={() => go({ page: 1, status: "" })}>查看全部</button>}
+      </section> : <>
+        <table>
+          <thead><tr><th>客戶</th><th>類型</th><th>收件時間（台灣）</th><th>狀態</th><th>操作</th></tr></thead>
+          <tbody>{list.items.map(row => (
+            <tr key={row.id}>
+              <th scope="row">{row.name}</th><td>{typeLabel(row)}</td>
+              <td><time dateTime={row.createdAt}>{localDate(row.createdAt)}</time></td>
+              <td><span data-status={row.status}>{labels[row.status]}</span></td>
+              <td><button aria-label={`查看 ${row.name} 的詳情`} onClick={() => go({ ...view, id: row.id })}>詳情 →</button></td>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          ))}</tbody>
+        </table>
+        <nav aria-label="詢價分頁">
+          <button disabled={page <= 1} onClick={() => go({ page: page - 1, status })}>上一頁</button>
+          <span>第 {page} / {pages} 頁</span>
+          <button disabled={page === pages} onClick={() => go({ page: page + 1, status })}>下一頁</button>
+        </nav>
+      </>)}
     </div>
-  )
+  );
 }
