@@ -10,7 +10,8 @@ import { inquiryFixture } from './inquiry-fixture.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const frontend = path.resolve(here, '../..')
-const out = path.resolve(frontend, '../../.hub/round-3-checks')
+const round = process.env.SITE_CHECK_ROUND === '4' ? '4' : '3'
+const out = path.resolve(frontend, '../../.hub/round-' + round + '-checks')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, 'next-'))
 process.env.TEMP = process.env.TMP = process.env.TMPDIR = out
@@ -53,8 +54,9 @@ const service = http.createServer(async (req, res) => {
 function sandbox() {
   // 只複製展示所需的原始碼，不載入原專案環境檔、登入中介層或真實上傳服務。
   for (const item of ['package.json', 'tsconfig.json', 'postcss.config.mjs', 'messages', 'components', 'lib',
-    'app/globals.css', 'app/layout.tsx', 'app/page.tsx', 'app/works', 'app/contact', 'app/inquiry',
+    'app/globals.css', 'app/layout.tsx', 'app/page.tsx', 'app/works', 'app/contact', 'app/inquiry', 'app/about',
     'app/admin/layout.tsx', 'app/admin/inquiries', 'app/member/layout.tsx', 'app/member/favorites',
+    'app/member/page.tsx', 'app/member/use-inquiries.ts', 'app/member/inquiries',
     ...['main','angle-side','detail-1','detail-2'].map(name => 'public' + image(name))]) {
     fs.cpSync(path.join(frontend, item), path.join(dir, item), {
       recursive: true, filter: file => !path.basename(file).startsWith('.') && path.basename(file) !== 'server',
@@ -99,8 +101,9 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : ['inquiry', 'admin', 'gallery', 'regression']) {
-      if (!['inquiry', 'admin', 'gallery', 'regression'].includes(suite)) throw Error('未知測試')
+    const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member']
+    for (const suite of process.argv.slice(2).length ? process.argv.slice(2) : suites) {
+      if (!suites.includes(suite)) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')
       await check.default(context)
       console.log('通過', suite)
