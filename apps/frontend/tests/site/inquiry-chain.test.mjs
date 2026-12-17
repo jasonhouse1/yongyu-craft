@@ -111,3 +111,21 @@ test('來客品項只出現在管理詳情，舊空值相容並保留順序', as
     assert.deepEqual((await api.request('GET /:id', { params: { id: legacy.body.inquiryId } })).body.products, [])
   }
 })
+
+test('配送欄位只接受布林，省略與 false 正規化後可重播', async () => {
+  const api = inquiryFixture()
+  for (const needsShipping of [true, false, undefined]) {
+    const headers = { 'idempotency-key': crypto.randomUUID() }
+    const submit = value => api.request('POST /', { body: { ...body, needsShipping: value }, headers })
+    const first = await submit(needsShipping)
+    assert.equal(first.status, 201)
+    assert.equal(api.rows[0].needsShipping, needsShipping ?? false)
+    const repeat = await submit(needsShipping ?? false)
+    assert.equal(repeat.status, 201)
+    assert.equal(repeat.body.inquiryId, first.body.inquiryId)
+  }
+  for (const needsShipping of ['false', 'true', {}, 1, null]) {
+    assert.equal((await api.request('POST /', { body: { ...body, needsShipping } })).status, 400)
+  }
+  assert.equal(api.rows.length, 3)
+})

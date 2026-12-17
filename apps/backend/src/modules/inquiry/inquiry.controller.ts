@@ -23,7 +23,7 @@ const CreateInquirySchema = z.object({
   budgetRange: z.string().optional(),
   purpose: z.string().optional(),
   message: z.string().trim().min(1, "message is required"),
-  needsShipping: z.coerce.boolean().optional(),
+  needsShipping: z.boolean().optional(),
   contactPreference: z.string().optional(),
   products: inquiryProducts.optional(),
 });
