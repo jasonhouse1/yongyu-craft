@@ -1,0 +1,108 @@
+.work-detail {
+  padding-top: 4.75rem;
+  overflow-wrap: anywhere;
+}
+
+.work-intro {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--yyc-border);
+}
+
+.work-media {
+  position: relative;
+  flex: 0 0 55%;
+  min-height: 75svh;
+}
+
+.work-summary {
+  width: 100%;
+  max-width: 48rem;
+  margin: auto;
+  padding: clamp(3rem, 6vw, 6rem) clamp(1.5rem, 5vw, 5rem);
+  font-size: 1rem;
+  color: var(--color-text-secondary);
+}
+
+.work-category {
+  color: var(--color-gold);
+  font-size: 0.875rem;
+  letter-spacing: 0.12em;
+}
+
+.work-summary h1 {
+  margin: 1.25rem 0 0.6rem;
+  font: 300 clamp(2rem, 3.5vw, 4rem)/1.35 var(--font-noto-serif-tc);
+  color: var(--color-text-primary);
+  letter-spacing: 0.06em;
+}
+
+.work-offer {
+  margin: 1.75rem 0 1.25rem;
+  color: var(--color-gold);
+  letter-spacing: 0.06em;
+  font-size: 1.125rem;
+}
+
+.work-specs {
+  margin-top: 2rem;
+  font-size: 0.9375rem;
+}
+
+.work-specs div {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  gap: 1.25rem;
+  border-top: 1px solid var(--yyc-border);
+  padding: 0.875rem 0;
+}
+
+.work-specs dt {
+  letter-spacing: 0.12em;
+}
+
+.work-specs dd {
+  color: var(--color-text-primary);
+}
+
+.work-story {
+  padding: 5rem 3rem;
+  background: var(--color-bg-secondary);
+}
+
+.work-story h2,
+.work-story p {
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+.work-story h2 {
+  color: var(--color-gold);
+  font-size: 0.875rem;
+  letter-spacing: 0.18em;
+}
+
+.work-story p {
+  margin-top: 1.5rem;
+  font: 300 clamp(1rem, 1.5vw, 1.25rem)/2 var(--font-noto-serif-tc);
+  letter-spacing: 0.04em;
+  white-space: pre-line;
+}
+
+.work-links {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2rem;
+  padding: 4rem 1.5rem;
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 768px) {
+  .work-intro { flex-direction: column; }
+  .work-media { flex: none; min-height: 36svh; }
+  .work-summary { padding: 1.5rem; }
+  .work-summary h1 { margin-top: 0.75rem; }
+  .work-offer { margin: 1rem 0; }
+}

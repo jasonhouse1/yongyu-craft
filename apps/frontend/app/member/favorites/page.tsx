@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import WorkThumbnail from '@/components/works/WorkThumbnail'
 import { useMember } from '@/lib/member-context'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
@@ -64,11 +65,7 @@ export default function MemberFavoritesPage() {
                 aspectRatio: '3/4', backgroundColor: 'rgba(196,154,90,0.06)',
                 border: '1px solid rgba(196,154,90,0.1)', overflow: 'hidden', marginBottom: '1rem',
               }}>
-                {work.coverImage && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={work.coverImage} alt={work.titleZh}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                )}
+                <WorkThumbnail work={work} />
               </div>
               <p style={{ fontFamily: 'var(--font-noto-serif-tc)', fontSize: '1rem', color: '#E8ECF0', fontWeight: 300, marginBottom: '0.25rem' }}>
                 {work.titleZh}

@@ -2,6 +2,7 @@ import { getWorks } from "@/lib/api";
 import { categoryLabel } from "@/lib/categories";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
+import InnerNav from "@/components/ui/InnerNav";
 import WorksGallery from "@/components/works/WorksGallery";
 import type { Metadata } from "next";
 
@@ -19,9 +20,8 @@ export default async function WorksPage({
   const { category } = await searchParams;
   const t = messages;
 
-  const { items: allWorks } = await getWorks({ limit: 100 }).catch(() => ({
-    items: [],
-  }));
+  const result = await getWorks({ limit: 100 }).catch(() => null);
+  const allWorks = result?.items ?? [];
 
   const categories = [...new Set(allWorks.map((w) => w.categoryId))];
   const works = category
@@ -30,58 +30,8 @@ export default async function WorksPage({
 
   return (
     <main style={{ backgroundColor: "#080706", minHeight: "100vh" }}>
-      {/* Nav */}
-      <nav
-        style={{
-          position: "fixed",
-          top: 0, left: 0, right: 0,
-          zIndex: 50,
-          padding: "1.5rem 3rem",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          backgroundColor: "rgba(8,7,6,0.85)",
-          backdropFilter: "blur(12px)",
-          borderBottom: "1px solid rgba(196,154,90,0.08)",
-        }}
-      >
-        <Link
-          href="/"
-          style={{
-            fontFamily: "var(--font-noto-serif-tc)",
-            fontSize: "1rem",
-            letterSpacing: "0.15em",
-            color: "#C49A5A",
-          }}
-        >
-          YY
-        </Link>
-        <div style={{ display: "flex", gap: "2.5rem" }}>
-          {[
-            { href: "/works", label: t.nav.works },
-            { href: "/about", label: t.nav.about },
-            { href: "/contact", label: t.nav.contact },
-          ].map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              style={{
-                fontSize: "0.75rem",
-                letterSpacing: "0.15em",
-                color: item.href === "/works"
-                  ? "rgba(196,154,90,0.9)"
-                  : "rgba(232,236,240,0.6)",
-                fontWeight: 300,
-              }}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </div>
-      </nav>
-
-      {/* Header */}
-      <section style={{ padding: "10rem 3rem 4rem" }}>
+      <InnerNav />
+      <header style={{ padding: "clamp(7rem, 12vw, 10rem) clamp(1.5rem, 5vw, 3rem) 3rem" }}>
         <p style={{
           fontSize: "0.6875rem",
           letterSpacing: "0.25em",
@@ -104,17 +54,17 @@ export default async function WorksPage({
         <p style={{ fontSize: "0.875rem", color: "#A8A39D", letterSpacing: "0.05em" }}>
           {t.works.pageSubtitle}
         </p>
-      </section>
+      </header>
 
       {/* Category filter */}
       {categories.length > 1 && (
         <div style={{
-          padding: "0 3rem 3rem",
+          padding: "0 clamp(1.5rem, 5vw, 3rem) 2rem",
           display: "flex",
           gap: "0.5rem",
           flexWrap: "wrap",
           borderBottom: "1px solid rgba(196,154,90,0.08)",
-          marginBottom: "6rem",
+          marginBottom: "1rem",
         }}>
           <Link
             href="/works"
@@ -151,8 +101,17 @@ export default async function WorksPage({
       )}
 
       {/* Gallery */}
-      <div style={{ padding: "0 3rem 8rem" }}>
-        <WorksGallery works={works} />
+      <div style={{ padding: "0 clamp(1.5rem, 5vw, 3rem) 6rem" }}>
+        {works.length ? <WorksGallery works={works} /> : (
+          <div style={{ borderTop: "1px solid var(--yyc-border)", paddingTop: "2rem" }}>
+            <h2>{!result ? "作品暫時無法載入" : category ? "這個分類目前沒有作品" : t.works.noWorks}</h2>
+            <p style={{ margin: "1rem 0 2rem", color: "var(--color-text-secondary)" }}>
+              您可以直接告訴我們想找的款式、材質或尺寸。
+            </p>
+            <Link className="btn-cta-outline" href="/inquiry">{t.contact.inquiryBtn}</Link>
+            {category && <p style={{ marginTop: "1.5rem" }}><Link href="/works">← {t.works.viewAll}</Link></p>}
+          </div>
+        )}
       </div>
 
     </main>

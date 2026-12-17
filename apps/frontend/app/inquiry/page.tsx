@@ -1,6 +1,7 @@
 import Link from "next/link";
 import InnerNav from "@/components/ui/InnerNav";
 import { getWork } from "@/lib/api";
+import { workOffer } from "@/lib/workOffer";
 import InquiryForm from "./_components/InquiryForm";
 import "./inquiry.css";
 
@@ -35,7 +36,12 @@ export default async function InquiryPage({
           </p>
         ) : null}
       </header>
-      <InquiryForm key={work?.id} workId={work?.id} workTitle={work?.titleZh} />
+      <InquiryForm
+        key={work?.id}
+        workId={work?.id}
+        workTitle={work?.titleZh}
+        initialType={work ? workOffer(work).inquiryType : "custom"}
+      />
     </main>
   );
 }

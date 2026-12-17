@@ -251,8 +251,15 @@ select {
   height: 100%;
   background: linear-gradient(135deg, #111010 0%, #1A1815 50%, #111010 100%);
   display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
   align-items: center;
   justify-content: center;
+}
+.works-card-fallback small {
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+  letter-spacing: 0.1em;
 }
 .works-card-fallback span {
   font-family: var(--font-noto-serif-tc);
@@ -356,6 +363,9 @@ select {
   .btn-cta-outline { padding: 12px 32px; font-size: 0.875rem; }
   section { padding: 4rem 1.5rem !important; }
   .works-grid { grid-template-columns: 1fr !important; }
+  .works-card-thumb:has(.works-card-fallback) { aspect-ratio: auto; height: 12rem; }
+  .works-card-fallback { gap: 0.75rem; }
+  .works-card-fallback span { font-size: 4rem; }
   .admin-table { font-size: 0.8rem; }
   .footer-grid { grid-template-columns: 1fr; text-align: center; }
   .footer-grid p:last-child { text-align: center; }

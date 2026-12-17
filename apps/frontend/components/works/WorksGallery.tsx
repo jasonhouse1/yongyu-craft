@@ -1,12 +1,13 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { useGSAP } from '@gsap/react'
 import { gsap, ScrollTrigger } from '@/lib/gsap'
 import Link from 'next/link'
 import type { WorkSnapshot } from '@/lib/api'
 import { categoryLabel } from '@/lib/categories'
-import { workImageFor } from '@/lib/standInImages'
+import { workOffer } from '@/lib/workOffer'
+import WorkThumbnail from './WorkThumbnail'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -15,9 +16,7 @@ interface Props {
 }
 
 function WorkCard({ work, i }: { work: WorkSnapshot; i: number }) {
-  const [hovered, setHovered] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
-  const img = workImageFor(work)
 
   useGSAP(() => {
     if (!cardRef.current) return
@@ -42,49 +41,8 @@ function WorkCard({ work, i }: { work: WorkSnapshot; i: number }) {
   return (
     <div ref={cardRef}>
       <Link href={`/works/${work.categoryId}/${work.id}`} style={{ display: 'block', textDecoration: 'none' }}>
-        <div
-          className="works-card-thumb"
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => setHovered(false)}
-        >
-          {img ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={img}
-              alt={work.titleZh}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                display: 'block',
-                transform: hovered ? 'scale(1.04)' : 'scale(1)',
-                transition: 'transform 0.6s ease',
-              }}
-            />
-          ) : (
-            <div
-              style={{
-                width: '100%',
-                height: '100%',
-                background: 'linear-gradient(135deg, #111010 0%, #1A1815 50%, #111010 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <span
-                style={{
-                  fontFamily: 'var(--font-noto-serif-tc)',
-                  fontSize: '6rem',
-                  color: '#C49A5A',
-                  opacity: 0.12,
-                  lineHeight: 1,
-                }}
-              >
-                {work.titleZh[0]}
-              </span>
-            </div>
-          )}
+        <div className="works-card-thumb">
+          <WorkThumbnail work={work} />
           <div className="works-card-overlay">
             <span style={{ color: '#C49A5A', fontSize: '0.75rem', letterSpacing: '0.2em' }}>
               查看詳情
@@ -121,21 +79,9 @@ function WorkCard({ work, i }: { work: WorkSnapshot; i: number }) {
               {work.materials.join(' · ')}
             </p>
           )}
-          {work.priceType === 'fixed' && work.price != null && (
-            <p style={{ fontSize: '0.9rem', color: '#C49A5A', letterSpacing: '0.05em', marginTop: '0.5rem' }}>
-              NT$ {Number(work.price).toLocaleString()}
-            </p>
-          )}
-          {work.priceType === 'range' && work.priceMin != null && work.priceMax != null && (
-            <p style={{ fontSize: '0.9rem', color: '#C49A5A', letterSpacing: '0.05em', marginTop: '0.5rem' }}>
-              NT$ {Number(work.priceMin).toLocaleString()} – {Number(work.priceMax).toLocaleString()}
-            </p>
-          )}
-          {work.priceType === 'inquiry' && (
-            <p style={{ fontSize: '0.875rem', color: '#A8A39D', letterSpacing: '0.08em', marginTop: '0.5rem' }}>
-              洽詢價格
-            </p>
-          )}
+          <p style={{ fontSize: '0.9rem', color: 'var(--color-gold)', marginTop: '0.5rem' }}>
+            {workOffer(work).summary}
+          </p>
         </div>
       </Link>
     </div>
@@ -143,22 +89,14 @@ function WorkCard({ work, i }: { work: WorkSnapshot; i: number }) {
 }
 
 export default function WorksGallery({ works }: Props) {
-  if (works.length === 0) {
-    return (
-      <p style={{ fontSize: '0.875rem', color: '#A8A39D', padding: '6rem 3rem' }}>
-        目前尚無作品
-      </p>
-    )
-  }
-
   return (
     <div
       className="works-grid"
       style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(2, 1fr)',
+        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
         gap: '4rem 3rem',
-        padding: '4rem 3rem',
+        padding: '3rem 0',
       }}
     >
       {works.map((work, i) => (

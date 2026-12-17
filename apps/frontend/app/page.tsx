@@ -1,7 +1,7 @@
 import { getWorks } from "@/lib/api";
 import { categoryLabel } from "@/lib/categories";
-import { workImageFor } from "@/lib/standInImages";
-import messages from "@/messages/zh.json";
+import WorkThumbnail from "@/components/works/WorkThumbnail";
+import { workOffer } from "@/lib/workOffer";
 import Link from "next/link";
 import RingHero from "@/components/hero/RingHero";
 import CraftSection from "@/components/hero/CraftSection";
@@ -10,7 +10,6 @@ export default async function HomePage() {
   const { items: works } = await getWorks({ limit: 3 }).catch(() => ({
     items: [],
   }));
-  const t = messages;
 
   return (
     <main style={{ backgroundColor: "#080706" }}>
@@ -30,7 +29,7 @@ export default async function HomePage() {
         {works.length > 0 ? (
           <div style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
             gap: "2rem",
           }}>
             {works.map((work) => (
@@ -40,14 +39,7 @@ export default async function HomePage() {
                 style={{ display: "block" }}
               >
                 <div className="works-card-thumb">
-                  {workImageFor(work) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img className="works-card-img" src={workImageFor(work)} alt={work.titleZh} />
-                  ) : (
-                    <div className="works-card-fallback">
-                      <span>{work.titleZh[0]}</span>
-                    </div>
-                  )}
+                  <WorkThumbnail work={work} />
                   <div className="works-card-overlay">
                     <span style={{ color: "#E8ECF0", fontSize: "0.85rem", letterSpacing: "0.15em" }}>
                       查看作品 →
@@ -69,26 +61,9 @@ export default async function HomePage() {
                 }}>
                   {work.titleZh}
                 </p>
-                {work.priceType === "fixed" && work.price && (
-                  <p style={{
-                    fontSize: "0.8125rem",
-                    color: "#C49A5A",
-                    marginTop: "0.5rem",
-                    letterSpacing: "0.05em",
-                  }}>
-                    {t.works.pricePrefix} {work.price.toLocaleString()}
-                  </p>
-                )}
-                {work.priceType === "inquiry" && (
-                  <p style={{
-                    fontSize: "0.8125rem",
-                    color: "#B8B3AD",
-                    marginTop: "0.5rem",
-                    letterSpacing: "0.05em",
-                  }}>
-                    {t.works.inquiryLabel}
-                  </p>
-                )}
+                <p style={{ fontSize: "0.875rem", color: "var(--color-gold)", marginTop: "0.5rem" }}>
+                  {workOffer(work).summary}
+                </p>
               </Link>
             ))}
           </div>

@@ -8,15 +8,16 @@ import Link from "next/link";
 interface Props {
   workId?: string;
   workTitle?: string;
+  initialType?: "artwork" | "custom";
 }
 
-export default function InquiryForm({ workId, workTitle }: Props) {
+export default function InquiryForm({ workId, workTitle, initialType }: Props) {
   const t = messages;
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [inquiryType, setInquiryType] = useState(workId ? "artwork" : "custom");
+  const [inquiryType, setInquiryType] = useState<string>(initialType ?? (workId ? "artwork" : "custom"));
   const [message, setMessage] = useState("");
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const successHeadingRef = useRef<HTMLHeadingElement>(null);

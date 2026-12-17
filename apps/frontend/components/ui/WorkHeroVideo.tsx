@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import WorkHeroImage from './WorkHeroImage'
 
 interface Props {
   src: string
@@ -14,9 +15,10 @@ interface Props {
  * Respects prefers-reduced-motion: when the viewer asks for less motion we
  * show the poster still instead of playing the loop.
  */
-export default function WorkHeroVideo({ src, poster }: Props) {
+export default function WorkHeroVideo({ src, poster, alt }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [reduced, setReduced] = useState(false)
 
   useEffect(() => {
@@ -34,34 +36,13 @@ export default function WorkHeroVideo({ src, poster }: Props) {
     else v.play().catch(() => {})
   }, [reduced, loaded])
 
-  // Reduced motion: a static poster, never the moving loop.
-  if (reduced && poster) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={poster}
-        alt=""
-        aria-hidden
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          zIndex: 0,
-        }}
-      />
-    )
+  if ((reduced || failed) && poster) {
+    return <WorkHeroImage src={poster} alt={alt ?? ''} />
   }
 
   return (
     <>
-      {!loaded && (
-        <div
-          aria-hidden
-          style={{ position: 'absolute', inset: 0, background: '#0D0D0B', zIndex: 0 }}
-        />
-      )}
+      {!loaded && poster && <WorkHeroImage src={poster} alt={alt ?? ''} />}
       <video
         ref={videoRef}
         src={src}
@@ -73,6 +54,7 @@ export default function WorkHeroVideo({ src, poster }: Props) {
         preload="metadata"
         aria-hidden
         onLoadedData={() => setLoaded(true)}
+        onError={() => setFailed(true)}
         style={{
           position: 'absolute',
           inset: 0,

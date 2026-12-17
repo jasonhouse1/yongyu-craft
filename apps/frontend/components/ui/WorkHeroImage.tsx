@@ -8,40 +8,23 @@ interface Props {
 }
 
 export default function WorkHeroImage({ src, alt }: Props) {
-  const [loaded, setLoaded] = useState(false)
+  const [failedSrc, setFailedSrc] = useState<string>()
+  if (failedSrc === src) {
+    return (
+      <p style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--color-text-secondary)' }}>
+        作品照片暫時無法顯示
+      </p>
+    )
+  }
 
   return (
-    <>
-      {!loaded && (
-        <div
-          aria-hidden
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: 'linear-gradient(90deg, #111010 25%, #1A1815 50%, #111010 75%)',
-            backgroundSize: '200% 100%',
-            animation: 'shimmer 1.5s infinite',
-            zIndex: 0,
-          }}
-        />
-      )}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        onLoad={() => setLoaded(true)}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          zIndex: 0,
-          opacity: loaded ? 1 : 0,
-          transition: 'opacity 0.6s ease',
-        }}
-      />
-    </>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      fetchPriority="high"
+      onError={() => setFailedSrc(src)}
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
+    />
   )
 }
