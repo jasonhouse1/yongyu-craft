@@ -10,7 +10,7 @@ import { inquiryFixture } from './inquiry-fixture.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const frontend = path.resolve(here, '../..')
-const round = ['4', '5'].includes(process.env.SITE_CHECK_ROUND) ? process.env.SITE_CHECK_ROUND : '3'
+const round = ['4', '5', '6'].includes(process.env.SITE_CHECK_ROUND) ? process.env.SITE_CHECK_ROUND : '3'
 const out = path.resolve(frontend, '../../.hub/round-' + round + '-checks')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, 'next-'))
