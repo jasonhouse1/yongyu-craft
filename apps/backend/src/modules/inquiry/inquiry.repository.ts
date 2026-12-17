@@ -54,8 +54,7 @@ export class InquiryRepository {
       needsShipping: input.needsShipping ?? false,
       contactPreference: input.contactPreference ?? null,
     };
-    const replay = async (recordId: string) => {
-      const inquiry = await this.findById(recordId);
+    const replay = (inquiry: Awaited<ReturnType<InquiryRepository["findById"]>>) => {
       if (!inquiry) return null;
       const keys = Object.keys(fields) as (keyof typeof fields)[];
       return keys.every(key => inquiry[key] === fields[key])
@@ -65,13 +64,23 @@ export class InquiryRepository {
     };
 
     // 即使作品稍後下架，已收件的重試仍應拿到原本的成功回覆。
-    const previous = id && await replay(id);
+    const previous = id && replay(await this.findById(id));
     if (previous) return previous;
     try {
       return await prisma.$transaction(async tx => {
-        if (input.workId && !await tx.work.findFirst({
-          where: { id: input.workId, status: "published" }, select: { id: true },
-        })) return { code: "WORK_UNAVAILABLE" } as const;
+        if (id) {
+          // 等同鍵的交易提交或回滾，下一句在 ReadCommitted 取得新的快照。
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"inquiry:" + id}, 0))`;
+          const inside = replay(await tx.inquiry.findUnique({ where: { id } }));
+          if (inside) return inside;
+        }
+        if (input.workId) {
+          // 作品在詢價及兩筆事件提交前維持發布狀態。
+          const [work] = await tx.$queryRaw<{ id: string }[]>`
+            SELECT "id" FROM "works" WHERE "id" = ${input.workId} AND "status" = 'published' FOR SHARE
+          `;
+          if (!work) return { code: "WORK_UNAVAILABLE" } as const;
+        }
 
         const inquiry = await tx.inquiry.create({
           data: { ...fields, ...(id && { id }), products: input.products, status: "newInquiry" },
@@ -80,10 +89,10 @@ export class InquiryRepository {
         const written = await tx.outboxEvent.createMany({ data: events });
         if (written.count !== events.length) throw Error("INCOMPLETE_INQUIRY_OUTBOX");
         return { inquiry, created: true } as const;
-      });
+      }, { isolationLevel: "ReadCommitted" });
     } catch (error) {
       if (id && (error as { code?: string } | null)?.code === "P2002") {
-        const concurrent = await replay(id);
+        const concurrent = replay(await this.findById(id));
         if (concurrent) return concurrent;
       }
       throw error;

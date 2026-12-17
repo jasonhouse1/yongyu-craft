@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
 import { inquiryFixture } from './inquiry-fixture.mjs'
 
 const body = { name: '測試客戶', email: 'test@example.invalid', message: '測試 <尺寸> & 工法' }
@@ -75,6 +76,13 @@ test('相同送出識別並行建單與逾時重試只通知一次，修改內�
   await api.request('PUT /:id/status', { params: { id: api.rows[0].id }, body: { status: 'contacted', adminNote: '測試備註', updatedAt: api.rows[0].updatedAt.toISOString() } })
   work.status = 'archived'
   assert.deepEqual(await submit(), results[0])
+  const fresh = await api.request('POST /', {
+    headers: { 'idempotency-key': crypto.randomUUID() },
+    body: { ...body, workId: work.id },
+  })
+  assert.equal(fresh.status, 404)
+  assert.equal(fresh.body.code, 'WORK_UNAVAILABLE')
+  assert.deepEqual(Object.keys(results[0].body).sort(), ['createdAt', 'inquiryId'])
   assert.equal((await submit({ message: '另一個需求' })).status, 409)
   assert.equal(api.rows.length, 1)
   assert.equal(api.rows[0].status, 'contacted')
@@ -95,6 +103,63 @@ test('新送出拒絕無效、草稿或下架作品，舊客戶端仍可獨立�
   await api.request('POST /', { body })
   assert.equal(api.rows.length, 2)
 })
+
+for (const scenario of ['commit', 'rollback', 'conflict']) {
+  test('入交易前皆無原單，等鎖後依原單與下架狀態判定：' + scenario, async () => {
+    const work = { id: 'test-race', status: 'published' }
+    const api = inquiryFixture([work])
+    const key = crypto.randomUUID()
+    const { promise: firstLocked, resolve: markFirstLocked } = Promise.withResolvers()
+    const { promise: bothStarted, resolve: markBothStarted } = Promise.withResolvers()
+    const keys = []
+    let transactions = 0
+    api.faults.enqueue = scenario === 'rollback'
+    api.faults.onInquiryTransaction = () => {
+      if (++transactions === 2) markBothStarted()
+    }
+    api.faults.afterInquiryLock = async lockKey => {
+      keys.push(lockKey)
+      if (keys.length === 1) {
+        markFirstLocked()
+        await Promise.race([
+          bothStarted,
+          delay(5000, undefined, { ref: false }).then(() => { throw Error('第二筆詢價未進入交易') }),
+        ])
+      } else {
+        work.status = 'archived'
+        api.faults.enqueue = false
+      }
+    }
+    const submit = (attempt, patch = {}) => api.request('POST /', {
+      headers: { 'idempotency-key': attempt }, body: { ...body, workId: work.id, ...patch },
+    })
+    const first = submit(key)
+    await Promise.race([
+      firstLocked,
+      first.then(() => { throw Error('第一筆詢價未先取得同鍵鎖') }),
+    ])
+    const second = submit(key.toUpperCase(), scenario === 'conflict' ? { message: '不同需求' } : {})
+    const [original, retry] = await Promise.all([first, second])
+    assert.equal(transactions, 2)
+    assert.equal(keys.length, 2)
+    assert.equal(keys[0], keys[1])
+    if (scenario === 'rollback') {
+      assert.equal(original.status, 503)
+      assert.deepEqual(retry, { status: 404, body: { code: 'WORK_UNAVAILABLE' } })
+      assert.equal(api.rows.length, 0)
+      assert.equal(api.events.length, 0)
+    } else {
+      assert.equal(original.status, 201)
+      if (scenario === 'conflict') {
+        assert.deepEqual(retry, { status: 409, body: { code: 'ATTEMPT_CONFLICT' } })
+      } else {
+        assert.deepEqual(retry, original)
+      }
+      assert.equal(api.rows.length, 1)
+      assert.equal(api.events.length, 2)
+    }
+  })
+}
 
 test('來客品項只出現在管理詳情，舊空值相容並保留順序', async () => {
   const api = inquiryFixture()

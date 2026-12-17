@@ -16,10 +16,28 @@ function inquiryFixture(works = []) {
   // 序列化與回滾只是記憶體模擬，並非 PostgreSQL 隔離等級的驗收。
   let queue = Promise.resolve()
   const prisma = {
-    async $transaction(fn) {
+    async $transaction(fn, options) {
+      if (options?.isolationLevel === 'ReadCommitted') faults.onInquiryTransaction?.()
       const task = queue.then(async () => {
         const saved = structuredClone({ rows, events })
-        try { return await fn(prisma) } catch (error) {
+        const tx = {
+          ...prisma,
+          async $executeRaw(strings, key) {
+            if (options?.isolationLevel !== 'ReadCommitted'
+              || !strings.join('?').includes('pg_advisory_xact_lock(hashtextextended(?, 0))')) {
+              throw Error('TEST inquiry transaction lock contract')
+            }
+            await faults.afterInquiryLock?.(key)
+            return 1
+          },
+          async $queryRaw(strings, id) {
+            if (!strings.join('?').includes('WHERE "id" = ? AND "status" = \'published\' FOR SHARE')) {
+              throw Error('TEST inquiry work lock contract')
+            }
+            return works.filter(w => w.id === id && w.status === 'published').map(w => ({ id: w.id }))
+          },
+        }
+        try { return await fn(tx) } catch (error) {
           rows.splice(0, rows.length, ...saved.rows)
           events.splice(0, events.length, ...saved.events)
           throw error
