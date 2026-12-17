@@ -40,7 +40,7 @@ export default async function InquiryPage({
         key={work?.id}
         workId={work?.id}
         workTitle={work?.titleZh}
-        initialType={work ? workOffer(work).inquiryType : "custom"}
+        initialType={work ? workOffer(work).inquiryType : "artwork"}
       />
     </main>
   );

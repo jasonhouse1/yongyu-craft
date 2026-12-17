@@ -76,6 +76,12 @@ export async function getFeaturedWorks(): Promise<WorkSnapshot[]> {
   return data.items ?? [];
 }
 
+export class InquiryError extends Error {
+  constructor(public readonly code: "email" | "work" | "conflict" | "limit" | "unknown") {
+    super(code);
+  }
+}
+
 export async function submitInquiry(data: {
   name: string;
   email: string;
@@ -89,13 +95,23 @@ export async function submitInquiry(data: {
   message: string;
   needsShipping?: boolean;
   contactPreference?: string;
-}): Promise<{ inquiryId: string; createdAt: string }> {
+}, attempt: string): Promise<{ inquiryId: string; createdAt: string }> {
   const res = await fetch(`${API_URL}/api/inquiries`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": attempt },
     body: JSON.stringify(data),
     cache: "no-store",
+    signal: AbortSignal.timeout(15000),
   });
-  if (!res.ok) throw new Error(`Failed to submit inquiry: ${res.status}`);
-  return res.json();
+  const result = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 400 && result?.details?.fieldErrors?.email?.length) throw new InquiryError("email");
+    if (result?.code === "WORK_UNAVAILABLE") throw new InquiryError("work");
+    if (result?.code === "ATTEMPT_CONFLICT") throw new InquiryError("conflict");
+    if (res.status === 429) throw new InquiryError("limit");
+    throw new InquiryError("unknown");
+  }
+  if (typeof result?.inquiryId !== "string" || !result.inquiryId.trim()
+    || typeof result.createdAt !== "string" || !result.createdAt.trim()) throw new InquiryError("unknown");
+  return result;
 }

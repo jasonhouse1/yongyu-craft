@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { submitInquiry } from "@/lib/api";
-import messages from "@/messages/zh.json";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { InquiryError, submitInquiry } from "@/lib/api";
+import messages from "@/messages/zh.json";
+import { readAttempt, saveAttempt } from "./attempt";
 
 interface Props {
   workId?: string;
@@ -11,242 +12,176 @@ interface Props {
   initialType?: "artwork" | "custom";
 }
 
-export default function InquiryForm({ workId, workTitle, initialType }: Props) {
-  const t = messages;
-  const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
+const errors = {
+  name: "請填寫您的名字。",
+  email: "請確認電子郵件地址，例如 name@example.com。",
+  message: "請填寫想詢問的內容。",
+  work: "這件作品已無法選取，詢價尚未送出。請在需求說明中寫下作品名稱，再改用一般詢價送出。",
+  conflict: "前一筆詢價已收到。這次填寫的內容不同，尚未送出。",
+  limit: "短時間內送出次數過多，請稍後再試。您填寫的內容還在。",
+  unknown: "暫時無法確認是否收到詢價。請保留原內容重試，系統會核對是否已收件。",
+};
+
+type Problem = keyof typeof errors;
+
+export default function InquiryForm({ workId, workTitle, initialType = "artwork" }: Props) {
+  const t = messages.inquiry;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [inquiryType, setInquiryType] = useState<string>(initialType ?? (workId ? "artwork" : "custom"));
+  const [inquiryType, setInquiryType] = useState<string>(initialType);
   const [message, setMessage] = useState("");
-  const [focusedField, setFocusedField] = useState<string | null>(null);
-  const successHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [problem, setProblem] = useState<Problem>();
+  const [status, setStatus] = useState<"idle" | "pending" | "sending" | "success" | "previous">("idle");
+  const [detached, setDetached] = useState(false);
+  const attempt = useRef<string | undefined>(undefined);
+  const locked = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
+  const scope = "yyc-inquiry:" + (workId ? "work:" + workId : "general");
+  const sending = status === "sending";
+  const received = status === "success" || status === "previous";
 
-  // 送出成功後把焦點移到成功標題，鍵盤與螢幕報讀器使用者才知道已送出。
   useEffect(() => {
-    if (status === "success") successHeadingRef.current?.focus();
-  }, [status]);
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (status === "submitting") return;
-    setStatus("submitting");
-    try {
-      await submitInquiry({
-        name: name.trim(),
-        email: email.trim(),
-        phone: phone.trim() || undefined,
-        inquiryType, workId,
-        message: message.trim(),
-      });
-      setStatus("success");
-    } catch {
-      setStatus("error");
+    const saved = readAttempt(scope);
+    if (saved === "done") setStatus("previous");
+    else if (saved) {
+      attempt.current = saved;
+      setStatus("pending");
     }
-  };
+  }, [scope]);
 
-  const fieldStyle = (id: string): React.CSSProperties => ({
-    border: "none",
-    borderBottom: `1px solid ${focusedField === id ? "#C49A5A" : "#5A5550"}`,
-    backgroundColor: "transparent",
-    color: "#E8ECF0",
-    padding: id === "f-type" ? "12px 28px 12px 0" : "12px 0",
-    fontSize: "1rem",
-    width: "100%",
-    fontFamily: "var(--font-noto-sans-tc)",
-    fontWeight: 300,
-    letterSpacing: "0.03em",
-    outline: "none",
-    transition: "border-color 0.3s ease",
-  });
+  useEffect(() => {
+    if (received) heading.current?.focus();
+    else if (problem) (document.getElementById("f-" + problem) ?? alert.current)?.focus();
+  }, [received, problem]);
 
-  const labelStyle: React.CSSProperties = {
-    display: "block",
-    fontSize: "0.875rem",
-    letterSpacing: "0.08em",
-    color: "#A8A39D",
-    marginBottom: "0",
-    fontWeight: 300,
-  };
+  function beginAnother() {
+    saveAttempt(scope);
+    attempt.current = undefined;
+    locked.current = false;
+    setStatus("idle");
+    setProblem(undefined);
+    setDetached(false);
+    setName("");
+    setEmail("");
+    setPhone("");
+    setMessage("");
+    setInquiryType(initialType);
+    requestAnimationFrame(() => document.getElementById("f-name")?.focus());
+  }
 
-  if (status === "success") {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (locked.current || received) return;
+    const missing = !name.trim() ? "name" : !email.trim() ? "email" : !message.trim() ? "message" : null;
+    if (missing) {
+      setProblem(missing);
+      document.getElementById("f-" + missing)?.focus();
+      return;
+    }
+    locked.current = true;
+    const withoutWork = detached || problem === "work";
+    if (problem === "conflict" || problem === "work") attempt.current = undefined;
+    setDetached(withoutWork);
+    setProblem(undefined);
+    setStatus("sending");
+    try {
+      attempt.current ??= crypto.randomUUID();
+      saveAttempt(scope, attempt.current);
+      await submitInquiry({
+        name: name.trim(), email: email.trim(), phone: phone.trim() || undefined,
+        inquiryType: withoutWork ? "artwork" : inquiryType,
+        workId: withoutWork ? undefined : workId,
+        message: message.trim(),
+      }, attempt.current);
+      saveAttempt(scope, "done");
+      setStatus("success");
+    } catch (error) {
+      locked.current = false;
+      setStatus("idle");
+      setProblem(error instanceof InquiryError ? error.code : "unknown");
+    }
+  }
+
+  if (received) {
     return (
-      <div role="status" aria-live="polite" style={{
-        padding: "1rem 0 4rem",
-        maxWidth: "560px",
-        display: "flex",
-        flexDirection: "column",
-        gap: "1.5rem",
-      }}>
-        <div style={{
-          width: "40px",
-          height: "1px",
-          backgroundColor: "#C49A5A",
-        }} />
-        <h2 ref={successHeadingRef} tabIndex={-1} style={{
-          fontFamily: "var(--font-noto-serif-tc)",
-          fontSize: "1.75rem",
-          fontWeight: 300,
-          letterSpacing: "0.1em",
-          color: "#E8ECF0",
-          outline: "none",
-        }}>
-          {t.inquiry.successTitle}
-        </h2>
-        <p style={{
-          fontSize: "0.9375rem",
-          color: "#A8A39D",
-          letterSpacing: "0.05em",
-          lineHeight: 1.9,
-        }}>
-          {workTitle ? `已收到您對「${workTitle}」的詢問。` : "已收到您的詢問。"}
-          請留意您填寫的電子郵件。
+      <div role="status" aria-live="polite" className="inquiry-receipt">
+        <h2 ref={heading} tabIndex={-1}>{t.successTitle}</h2>
+        <p>
+          {status === "previous" ? "此分頁稍早已送出一筆詢價。" :
+            workTitle && !detached ? `已收到您對「${workTitle}」的詢問。` : "已收到您的詢問。"}
+          請留意您填寫的電子郵件，無需重複送出。
         </p>
-        <Link
-          href="/works"
-          style={{
-            marginTop: "1rem",
-            fontSize: "0.75rem",
-            letterSpacing: "0.15em",
-            color: "var(--color-gold)",
-          }}
-        >
-          ← {t.works.backToWorks}
-        </Link>
+        <Link href="/works">← {messages.works.backToWorks}</Link>
+        <button type="button" onClick={beginAnother}>另填一筆詢價</button>
       </div>
     );
   }
 
+  const invalid = (field: Problem) => ({
+    "aria-invalid": problem === field || undefined,
+    "aria-describedby": problem === field ? "inquiry-submit-error" : undefined,
+  });
+
   return (
-    <form
-      onSubmit={handleSubmit}
-      style={{
-        padding: "0 0 2rem",
-        maxWidth: "560px",
-        display: "flex",
-        flexDirection: "column",
-        gap: "1.75rem",
-      }}
-    >
-      {/* Name */}
-      <div>
-        <label htmlFor="f-name" style={labelStyle}>您的名字 *</label>
-        <input
-          id="f-name"
-          type="text"
-          required
-          value={name}
-          onChange={({ currentTarget }) => {
-            currentTarget.setCustomValidity(currentTarget.value.trim() ? "" : "請填寫您的名字");
-            setName(currentTarget.value);
-          }}
-          onFocus={() => setFocusedField("f-name")}
-          onBlur={() => setFocusedField(null)}
-          style={fieldStyle("f-name")}
-          autoComplete="name"
-        />
-      </div>
-
-      {/* Email */}
-      <div>
-        <label htmlFor="f-email" style={labelStyle}>聯絡方式（Email）*</label>
-        <input
-          id="f-email"
-          type="email"
-          required
-          pattern=".+@.+\..+"
-          title="請填寫完整的電子郵件地址"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onFocus={() => setFocusedField("f-email")}
-          onBlur={() => setFocusedField(null)}
-          style={fieldStyle("f-email")}
-          autoComplete="email"
-        />
-      </div>
-
-      {/* Phone */}
-      <div>
-        <label htmlFor="f-phone" style={labelStyle}>電話（選填）</label>
-        <input
-          id="f-phone"
-          type="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          onFocus={() => setFocusedField("f-phone")}
-          onBlur={() => setFocusedField(null)}
-          style={fieldStyle("f-phone")}
-          autoComplete="tel"
-        />
-      </div>
-
-      {/* Inquiry type */}
-      <div>
-        <label htmlFor="f-type" style={labelStyle}>{t.inquiry.inquiryType}</label>
-        <select
-          id="f-type"
-          value={inquiryType}
-          onChange={(e) => setInquiryType(e.target.value)}
-          onFocus={() => setFocusedField("f-type")}
-          onBlur={() => setFocusedField(null)}
-          style={{
-            ...fieldStyle("f-type"),
-            appearance: "none",
-            WebkitAppearance: "none",
-          }}
-        >
-          {(Object.entries(t.inquiry.inquiryTypes) as [string, string][]).map(
-            ([key, label]) => (
-              <option key={key} value={key} style={{ backgroundColor: "#111010" }}>
-                {label}
-              </option>
-            )
-          )}
-        </select>
-      </div>
-
-      {/* Message */}
-      <div>
-        <label htmlFor="f-message" style={labelStyle}>需求說明 *</label>
-        <textarea
-          id="f-message"
-          rows={3}
-          required
-          value={message}
-          onChange={({ currentTarget }) => {
-            currentTarget.setCustomValidity(currentTarget.value.trim() ? "" : "請填寫想詢問的內容");
-            setMessage(currentTarget.value);
-          }}
-          onFocus={() => setFocusedField("f-message")}
-          onBlur={() => setFocusedField(null)}
-          placeholder={workId ? "想了解價格、尺寸調整或製作時間？" : "請描述想詢問的作品或款式、預算與希望收到的日期。"}
-          style={{
-            ...fieldStyle("f-message"),
-            resize: "vertical",
-            paddingTop: "20px",
-          }}
-        />
-      </div>
-
-      {status === "error" && (
-        <p id="inquiry-submit-error" role="alert" style={{ fontSize: "0.8125rem", color: "#f87171", letterSpacing: "0.03em" }}>
-          {t.inquiry.errorMessage}。您填寫的內容還在，可以直接重試。
-        </p>
+    <form className="inquiry-form" onSubmit={handleSubmit} noValidate>
+      <p>標有 * 的欄位為必填。</p>
+      {status === "pending" && (
+        <p role="status">上次送出結果尚未確認。為保護隱私，本頁未儲存填寫內容。重新填入相同內容送出即可核對，無需另開分頁。</p>
       )}
-
-      <button
-        type="submit"
-        disabled={status === "submitting"}
-        aria-busy={status === "submitting"}
-        aria-describedby={status === "error" ? "inquiry-submit-error" : undefined}
-        className="btn-cta-outline"
-        style={{
-          alignSelf: "flex-start",
-          opacity: status === "submitting" ? 0.5 : 1,
-          cursor: status === "submitting" ? "not-allowed" : "pointer",
-        }}
-      >
-        {status === "submitting" ? t.inquiry.submitting : t.inquiry.submit}
+      <fieldset disabled={sending} aria-busy={sending}>
+        <div>
+          <label htmlFor="f-name">您的名字 *</label>
+          <input id="f-name" required value={name} autoComplete="name" {...invalid("name")}
+            onChange={({ currentTarget }) => {
+              currentTarget.setCustomValidity(currentTarget.value.trim() ? "" : errors.name);
+              setName(currentTarget.value);
+              if (problem === "name") setProblem(undefined);
+            }} />
+        </div>
+        <div>
+          <label htmlFor="f-email">聯絡方式（Email）*</label>
+          {/* 由 API 的 Zod 契約檢查格式，避免瀏覽器 email 型別或額外正規式拒絕可用地址。 */}
+          <input id="f-email" type="text" inputMode="email" autoCapitalize="none" spellCheck={false}
+            required autoComplete="email" value={email} {...invalid("email")}
+            onChange={e => {
+              setEmail(e.target.value);
+              if (problem === "email") setProblem(undefined);
+            }} />
+        </div>
+        <div>
+          <label htmlFor="f-phone">電話（選填）</label>
+          <input id="f-phone" type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="f-type">{t.inquiryType}</label>
+          <select id="f-type" value={detached ? "artwork" : inquiryType} disabled={detached}
+            onChange={e => setInquiryType(e.target.value)}>
+            {Object.entries(t.inquiryTypes).map(([key, label]) => (
+              <option key={key} value={key}>{key === "artwork" && (!workId || detached) ? "一般詢價" : label}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="f-message">需求說明 *</label>
+          <textarea id="f-message" rows={3} required value={message} {...invalid("message")}
+            placeholder={workId ? "想了解價格、尺寸調整或製作時間？" : "請描述您想詢問的作品、款式或服務。"}
+            onChange={({ currentTarget }) => {
+              currentTarget.setCustomValidity(currentTarget.value.trim() ? "" : errors.message);
+              setMessage(currentTarget.value);
+              if (problem === "message") setProblem(undefined);
+            }} />
+        </div>
+      </fieldset>
+      {problem && (
+        <p ref={alert} id="inquiry-submit-error" role="alert" tabIndex={-1}>{errors[problem]}</p>
+      )}
+      <div role="status" aria-live="polite" className="sr-only">{sending ? t.submitting : ""}</div>
+      <button type="submit" className="btn-cta-outline" disabled={sending} aria-busy={sending}
+        aria-describedby={problem ? "inquiry-submit-error" : undefined}>
+        {sending ? t.submitting : problem === "work" ? "改用一般詢價送出" :
+          problem === "conflict" ? "將新內容另送一筆" : t.submit}
       </button>
     </form>
   );
