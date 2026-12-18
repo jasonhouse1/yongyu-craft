@@ -1,0 +1,3494 @@
+{
+  "scope": "Static offline design prototype only; not the production app",
+  "created": "2026-12-18T20:25:16.335Z",
+  "engine": "Microsoft Edge",
+  "screens": [
+    {
+      "name": "home-1440.png",
+      "label": "首頁首屏",
+      "width": 1440,
+      "height": 900,
+      "scale": 1,
+      "state": "default; home frame=7.2s"
+    },
+    {
+      "name": "works-1440.png",
+      "label": "型錄",
+      "width": 1440,
+      "height": 900,
+      "scale": 1,
+      "state": "default; home frame=7.2s"
+    },
+    {
+      "name": "work-1440.png",
+      "label": "旗艦詳情",
+      "width": 1440,
+      "height": 900,
+      "scale": 1,
+      "state": "default; home frame=7.2s"
+    },
+    {
+      "name": "work-1440-full.png",
+      "label": "旗艦詳情完整長頁",
+      "width": 1440,
+      "height": "fullPage",
+      "scale": 1,
+      "state": "default"
+    },
+    {
+      "name": "about-1440.png",
+      "label": "品牌頁",
+      "width": 1440,
+      "height": 900,
+      "scale": 1,
+      "state": "default; home frame=7.2s"
+    },
+    {
+      "name": "about-1440-full.png",
+      "label": "品牌頁完整長頁",
+      "width": 1440,
+      "height": "fullPage",
+      "scale": 1,
+      "state": "default"
+    },
+    {
+      "name": "states-1440.png",
+      "label": "預設／hover／focus／disabled與時間軸",
+      "width": 1440,
+      "height": "fullPage",
+      "scale": 1,
+      "state": "labelled samples"
+    },
+    {
+      "name": "home-1440-t0.png",
+      "label": "首頁0秒版位",
+      "width": 1440,
+      "height": 900,
+      "scale": 1,
+      "state": "deterministic timeline sample"
+    },
+    {
+      "name": "home-1440-t3.png",
+      "label": "首頁3秒版位",
+      "width": 1440,
+      "height": 900,
+      "scale": 1,
+      "state": "deterministic timeline sample"
+    },
+    {
+      "name": "home-390.png",
+      "label": "首頁首屏",
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "state": "default; home frame=7.2s"
+    },
+    {
+      "name": "works-390.png",
+      "label": "型錄",
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "state": "default; home frame=7.2s"
+    },
+    {
+      "name": "work-390.png",
+      "label": "旗艦詳情",
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "state": "default; home frame=7.2s"
+    },
+    {
+      "name": "work-390-full.png",
+      "label": "旗艦詳情完整長頁",
+      "width": 390,
+      "height": "fullPage",
+      "scale": 1,
+      "state": "default"
+    },
+    {
+      "name": "about-390.png",
+      "label": "品牌頁",
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "state": "default; home frame=7.2s"
+    },
+    {
+      "name": "about-390-full.png",
+      "label": "品牌頁完整長頁",
+      "width": 390,
+      "height": "fullPage",
+      "scale": 1,
+      "state": "default"
+    },
+    {
+      "name": "states-390.png",
+      "label": "預設／hover／focus／disabled與時間軸",
+      "width": 390,
+      "height": "fullPage",
+      "scale": 1,
+      "state": "labelled samples"
+    },
+    {
+      "name": "home-390-t0.png",
+      "label": "首頁0秒版位",
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "state": "deterministic timeline sample"
+    },
+    {
+      "name": "home-390-t3.png",
+      "label": "首頁3秒版位",
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "state": "deterministic timeline sample"
+    }
+  ],
+  "checks": {
+    "home-1440-no-horizontal-overflow": true,
+    "text-contrast-home-1440": true,
+    "works-1440-no-horizontal-overflow": true,
+    "catalogue-1440-first-image-name-price-supply-in-first-screen": true,
+    "text-contrast-works-1440": true,
+    "work-1440-no-horizontal-overflow": true,
+    "text-contrast-work-1440": true,
+    "about-1440-no-horizontal-overflow": true,
+    "text-contrast-about-1440": true,
+    "home-1440-t0-text-and-cta-visible": true,
+    "home-1440-t3-text-and-cta-visible": true,
+    "home-390-no-horizontal-overflow": true,
+    "text-contrast-home-390": true,
+    "works-390-no-horizontal-overflow": true,
+    "catalogue-390-first-image-name-price-supply-in-first-screen": true,
+    "text-contrast-works-390": true,
+    "work-390-no-horizontal-overflow": true,
+    "text-contrast-work-390": true,
+    "about-390-no-horizontal-overflow": true,
+    "text-contrast-about-390": true,
+    "home-390-t0-text-and-cta-visible": true,
+    "home-390-t3-text-and-cta-visible": true,
+    "keyboard-first-tab-is-skip-link": true,
+    "menu-open-keeps-button-focus": true,
+    "menu-tab-enters-first-link": true,
+    "menu-escape-closes-and-restores-focus": true,
+    "card-focus-visible": true,
+    "keyboard-card-opens-detail": true,
+    "gallery-dialog-opens": true,
+    "gallery-zoom-arrow-pans": true,
+    "gallery-escape-restores-focus": true,
+    "reduced-motion-no-spin-or-drop": true,
+    "no-js-navigation-links-visible": true,
+    "no-js-home-to-catalogue": true,
+    "animation-pause-control": true,
+    "animation-skip-control": true,
+    "text-200-home-no-horizontal-overflow": true,
+    "text-200-works-no-horizontal-overflow": true,
+    "text-200-catalogue-header-no-overlap": true,
+    "text-200-work-no-horizontal-overflow": true,
+    "text-200-about-no-horizontal-overflow": true,
+    "external-resource-requests-zero": true
+  },
+  "measurements": {
+    "home-1440": {
+      "brand": {
+        "x": 752,
+        "y": 351.09375,
+        "width": 616,
+        "height": 76.796875,
+        "bottom": 427.890625,
+        "right": 1368,
+        "visible": true,
+        "color": "rgb(240, 235, 224)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSerif, \"Noto Serif TC\", serif",
+        "fontSize": "64px",
+        "lineHeight": "76.8px"
+      },
+      "category": {
+        "x": 752,
+        "y": 451.890625,
+        "width": 616,
+        "height": 32,
+        "bottom": 483.890625,
+        "right": 1368,
+        "visible": true,
+        "color": "rgb(240, 235, 224)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "20px",
+        "lineHeight": "32px"
+      },
+      "cta": {
+        "x": 752,
+        "y": 521.890625,
+        "width": 216,
+        "height": 48,
+        "bottom": 569.890625,
+        "right": 968,
+        "visible": true,
+        "color": "rgb(8, 7, 6)",
+        "background": "rgb(196, 154, 90)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "16px",
+        "lineHeight": "22px"
+      }
+    },
+    "text-contrast-home-1440": [
+      {
+        "text": "跳至主要內容",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計提案・全部圖像為設計佔位",
+        "color": "rgb(51, 36, 20)",
+        "background": [
+          233,
+          221,
+          196
+        ],
+        "ratio": 11.12,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "作品",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "品牌",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "詢價",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "會員",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "珠寶與戒指",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "瀏覽作品 ↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "從輪廓，看見作品。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "重播開場",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "動畫已結束",
+        "color": "rgb(154, 149, 144)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 6.782,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "從一件作品開始。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "以下僅展示選品與敘事版位；真實作品、材質與故事須另經確認。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "查看詳情原型 →",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "首頁開場時間軸",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "品牌、珠寶與戒指、瀏覽作品：首次內容繪製即出現，不等待動畫。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "0–2秒：戒環放大、縮回",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "2–3.2秒：自轉",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "3.2–4.4秒：鑽石落位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "4.4–5.8秒：局部星芒",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "5.8–7.2秒：收束並靜止",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "檢視時間與狀態樣張 →",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位原型，未提供真實商品或營運服務。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "提案索引",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "元件狀態與時間軸",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      }
+    ],
+    "catalogue-1440": {
+      "image": {
+        "x": 72,
+        "y": 300,
+        "width": 624,
+        "height": 468,
+        "bottom": 768,
+        "right": 696,
+        "visible": true,
+        "color": "rgb(240, 235, 224)",
+        "background": "rgb(24, 22, 19)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "16px",
+        "lineHeight": "normal"
+      },
+      "name": {
+        "x": 72,
+        "y": 780,
+        "width": 624,
+        "height": 32,
+        "bottom": 812,
+        "right": 696,
+        "visible": true,
+        "color": "rgb(240, 235, 224)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSerif, \"Noto Serif TC\", serif",
+        "fontSize": "24px",
+        "lineHeight": "32px"
+      },
+      "price": {
+        "x": 72,
+        "y": 820,
+        "width": 624,
+        "height": 24,
+        "bottom": 844,
+        "right": 696,
+        "visible": true,
+        "color": "rgb(196, 154, 90)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "18px",
+        "lineHeight": "24px"
+      },
+      "supply": {
+        "x": 72,
+        "y": 848,
+        "width": 624,
+        "height": 22,
+        "bottom": 870,
+        "right": 696,
+        "visible": true,
+        "color": "rgb(184, 179, 173)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "14px",
+        "lineHeight": "22px"
+      }
+    },
+    "text-contrast-works-1440": [
+      {
+        "text": "跳至主要內容",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計提案・全部圖像為設計佔位",
+        "color": "rgb(51, 36, 20)",
+        "background": [
+          233,
+          221,
+          196
+        ],
+        "ratio": 11.12,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "作品",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "品牌",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "詢價",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "會員",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "珠寶作品",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "依品類瀏覽，查看作品價格與供應狀態。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "全部",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "戒指",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "項鍊",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "手鍊",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "耳環",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位｜戒指作品名稱與款式待確認",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "價格待確認",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "供應狀態待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "材質與寶石規格待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "戒指",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位｜另一件作品",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "價格待確認",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "供應與客製範圍待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "材質與寶石規格待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "戒指",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "本頁為資訊層級原型。分類、價格與供應標記均須對應核准資料。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位原型，未提供真實商品或營運服務。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "提案索引",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "元件狀態與時間軸",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      }
+    ],
+    "text-contrast-work-1440": [
+      {
+        "text": "跳至主要內容",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計提案・全部圖像為設計佔位",
+        "color": "rgb(51, 36, 20)",
+        "background": [
+          233,
+          221,
+          196
+        ],
+        "ratio": 11.12,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "作品",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "品牌",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "詢價",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "會員",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "← 返回作品",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "全螢幕檢視 ↗",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "正面",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "側面",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "1 / 2",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "戒指・設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "作品名稱待確認",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "價格待確認",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "供應與客製範圍待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "詢問這件作品 ↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "收藏作品（原型示範）",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "材質與寶石",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "核准規格待提供",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "尺寸與重量",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "核准規格待提供",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "工法",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "實際工法與證據待提供",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "從輪廓，到細節。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "設計佔位：此處預留同一作品的鑲座近照、實際工法與選擇理由。尚無已核實資料，不能作為工藝證明",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "詢問這件作品",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "設計原型：不送出資料、不成立訂單。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "正式版沿用作品關聯與既有詢價流程。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "標有 * 的欄位為必填。請簡述想詢問的作品或需求。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "您的名字 *",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "電子郵件 *",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "需求說明 *",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "預覽送出結果",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位原型，未提供真實商品或營運服務。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "提案索引",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "元件狀態與時間軸",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      }
+    ],
+    "text-contrast-about-1440": [
+      {
+        "text": "跳至主要內容",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計提案・全部圖像為設計佔位",
+        "color": "rgb(51, 36, 20)",
+        "background": [
+          233,
+          221,
+          196
+        ],
+        "ratio": 11.12,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "作品",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "品牌",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "詢價",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "會員",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "關於永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "從一件作品，認識品牌。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "一件作品的起點。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "設計、材質、工法。讓每一段故事，都有依據。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "設計佔位：此處預留核准作品的設計起點、製作者選擇與實際製作細節。尚未提供真實故事，不刊登工",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "查看作品詳情原型 →",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "從輪廓到鑲座",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "待填：同一作品真正採用的工法、處理部位與選擇理由。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "所需依據：製作者確認、對應照片、公開授權。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "製作者與工坊",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "待填：核准稱呼、角色、地區與可公開經歷。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "資料未核准前不刊登；不補造年份、年資、獎項或客戶評價。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "先認識作品，再談您的想法。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "瀏覽作品 ↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位原型，未提供真實商品或營運服務。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "提案索引",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "元件狀態與時間軸",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      }
+    ],
+    "home-390": {
+      "brand": {
+        "x": 24,
+        "y": 137,
+        "width": 342,
+        "height": 46.796875,
+        "bottom": 183.796875,
+        "right": 366,
+        "visible": true,
+        "color": "rgb(240, 235, 224)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSerif, \"Noto Serif TC\", serif",
+        "fontSize": "36px",
+        "lineHeight": "46.8px"
+      },
+      "category": {
+        "x": 24,
+        "y": 199.796875,
+        "width": 342,
+        "height": 28,
+        "bottom": 227.796875,
+        "right": 366,
+        "visible": true,
+        "color": "rgb(240, 235, 224)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "18px",
+        "lineHeight": "28px"
+      },
+      "cta": {
+        "x": 24,
+        "y": 251.796875,
+        "width": 342,
+        "height": 48,
+        "bottom": 299.796875,
+        "right": 366,
+        "visible": true,
+        "color": "rgb(8, 7, 6)",
+        "background": "rgb(196, 154, 90)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "16px",
+        "lineHeight": "22px"
+      }
+    },
+    "text-contrast-home-390": [
+      {
+        "text": "跳至主要內容",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計提案・全部圖像為設計佔位",
+        "color": "rgb(51, 36, 20)",
+        "background": [
+          233,
+          221,
+          196
+        ],
+        "ratio": 11.12,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "選單 ＋",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "＋",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "珠寶與戒指",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "瀏覽作品 ↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "重播開場",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "動畫已結束",
+        "color": "rgb(154, 149, 144)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 6.782,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "從一件作品開始。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "以下僅展示選品與敘事版位；真實作品、材質與故事須另經確認。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "查看詳情原型 →",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "首頁開場時間軸",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "品牌、珠寶與戒指、瀏覽作品：首次內容繪製即出現，不等待動畫。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "0–2秒：戒環放大、縮回",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "2–3.2秒：自轉",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "3.2–4.4秒：鑽石落位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "4.4–5.8秒：局部星芒",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "5.8–7.2秒：收束並靜止",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "檢視時間與狀態樣張 →",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位原型，未提供真實商品或營運服務。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "提案索引",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "元件狀態與時間軸",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      }
+    ],
+    "catalogue-390": {
+      "image": {
+        "x": 24,
+        "y": 345,
+        "width": 342,
+        "height": 342,
+        "bottom": 687,
+        "right": 366,
+        "visible": true,
+        "color": "rgb(240, 235, 224)",
+        "background": "rgb(24, 22, 19)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "16px",
+        "lineHeight": "normal"
+      },
+      "name": {
+        "x": 24,
+        "y": 699,
+        "width": 342,
+        "height": 52,
+        "bottom": 751,
+        "right": 366,
+        "visible": true,
+        "color": "rgb(240, 235, 224)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSerif, \"Noto Serif TC\", serif",
+        "fontSize": "20px",
+        "lineHeight": "26px"
+      },
+      "price": {
+        "x": 24,
+        "y": 759,
+        "width": 342,
+        "height": 24,
+        "bottom": 783,
+        "right": 366,
+        "visible": true,
+        "color": "rgb(196, 154, 90)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "18px",
+        "lineHeight": "24px"
+      },
+      "supply": {
+        "x": 24,
+        "y": 787,
+        "width": 342,
+        "height": 22,
+        "bottom": 809,
+        "right": 366,
+        "visible": true,
+        "color": "rgb(184, 179, 173)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "YYSans, \"Noto Sans TC\", sans-serif",
+        "fontSize": "14px",
+        "lineHeight": "22px"
+      }
+    },
+    "text-contrast-works-390": [
+      {
+        "text": "跳至主要內容",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計提案・全部圖像為設計佔位",
+        "color": "rgb(51, 36, 20)",
+        "background": [
+          233,
+          221,
+          196
+        ],
+        "ratio": 11.12,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "選單 ＋",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "＋",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "珠寶作品",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "依品類瀏覽，查看作品價格與供應狀態。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "全部",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "戒指",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "項鍊",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "手鍊",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "耳環",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位｜戒指作品名稱與款式待確認",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "價格待確認",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "供應狀態待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "材質與寶石規格待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "戒指",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位｜另一件作品",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "價格待確認",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "供應與客製範圍待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "材質與寶石規格待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "戒指",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "本頁為資訊層級原型。分類、價格與供應標記均須對應核准資料。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位原型，未提供真實商品或營運服務。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "提案索引",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "元件狀態與時間軸",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      }
+    ],
+    "text-contrast-work-390": [
+      {
+        "text": "跳至主要內容",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計提案・全部圖像為設計佔位",
+        "color": "rgb(51, 36, 20)",
+        "background": [
+          233,
+          221,
+          196
+        ],
+        "ratio": 11.12,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "選單 ＋",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "＋",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "← 返回作品",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "全螢幕檢視 ↗",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "正面",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "側面",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "1 / 2",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "戒指・設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "作品名稱待確認",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "價格待確認",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "供應與客製範圍待確認",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "詢問這件作品 ↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "收藏作品（原型示範）",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "材質與寶石",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "核准規格待提供",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "尺寸與重量",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "核准規格待提供",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "工法",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "實際工法與證據待提供",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "從輪廓，到細節。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "設計佔位：此處預留同一作品的鑲座近照、實際工法與選擇理由。尚無已核實資料，不能作為工藝證明",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "詢問這件作品",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "設計原型：不送出資料、不成立訂單。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "正式版沿用作品關聯與既有詢價流程。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "標有 * 的欄位為必填。請簡述想詢問的作品或需求。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "您的名字 *",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "電子郵件 *",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "需求說明 *",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "預覽送出結果",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位原型，未提供真實商品或營運服務。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "提案索引",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "元件狀態與時間軸",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      }
+    ],
+    "text-contrast-about-390": [
+      {
+        "text": "跳至主要內容",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計提案・全部圖像為設計佔位",
+        "color": "rgb(51, 36, 20)",
+        "background": [
+          233,
+          221,
+          196
+        ],
+        "ratio": 11.12,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "選單 ＋",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "＋",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "關於永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "從一件作品，認識品牌。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "一件作品的起點。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "設計、材質、工法。讓每一段故事，都有依據。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位：此處預留核准作品的設計起點、製作者選擇與實際製作細節。尚未提供真實故事，不刊登工",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "查看作品詳情原型 →",
+        "color": "rgb(196, 154, 90)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          24,
+          22,
+          19
+        ],
+        "ratio": 8.675,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "從輪廓到鑲座",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "待填：同一作品真正採用的工法、處理部位與選擇理由。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "所需依據：製作者確認、對應照片、公開授權。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "製作者與工坊",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "待填：核准稱呼、角色、地區與可公開經歷。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "資料未核准前不刊登；不補造年份、年資、獎項或客戶評價。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "先認識作品，再談您的想法。",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 3,
+        "pass": true
+      },
+      {
+        "text": "瀏覽作品 ↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "↗",
+        "color": "rgb(8, 7, 6)",
+        "background": [
+          196,
+          154,
+          90
+        ],
+        "ratio": 7.78,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "永裕工藝",
+        "color": "rgb(240, 235, 224)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 16.931,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "設計佔位原型，未提供真實商品或營運服務。",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "提案索引",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      },
+      {
+        "text": "元件狀態與時間軸",
+        "color": "rgb(184, 179, 173)",
+        "background": [
+          8,
+          7,
+          6
+        ],
+        "ratio": 9.67,
+        "limit": 4.5,
+        "pass": true
+      }
+    ],
+    "cardFocus": {
+      "outline": "2px solid rgb(196, 154, 90)",
+      "offset": "3px"
+    },
+    "galleryPan": {
+      "zoom": "2.5",
+      "pan": "24px"
+    },
+    "reduced": {
+      "classes": "hero-art reduced finished",
+      "bandAnimation": "none",
+      "diamondAnimation": "none",
+      "ctaVisible": true
+    },
+    "noJs": {
+      "linksVisible": [
+        {
+          "text": "作品",
+          "visible": true
+        },
+        {
+          "text": "品牌",
+          "visible": true
+        },
+        {
+          "text": "詢價",
+          "visible": true
+        },
+        {
+          "text": "會員",
+          "visible": true
+        }
+      ],
+      "heading": "永裕工藝"
+    },
+    "text-200-home": {
+      "width": 390,
+      "scrollWidth": 390,
+      "headingCount": 1
+    },
+    "text-200-works": {
+      "width": 390,
+      "scrollWidth": 390,
+      "headingCount": 1,
+      "headingBottom": 376,
+      "filtersTop": 376
+    },
+    "text-200-work": {
+      "width": 390,
+      "scrollWidth": 390,
+      "headingCount": 1
+    },
+    "text-200-about": {
+      "width": 390,
+      "scrollWidth": 390,
+      "headingCount": 1
+    }
+  },
+  "externalRequests": [],
+  "notes": [
+    "All jewel SVGs are labelled design placeholders. No real product, price, workshop or craft claim.",
+    "No request sent to production/demo services. file:// only.",
+    "No new dependencies installed."
+  ],
+  "browserVersion": "159.0.4402.55",
+  "status": "PASS"
+}
