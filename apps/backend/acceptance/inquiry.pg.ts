@@ -185,6 +185,19 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(login.status).toBe(200);
     const { token } = z.object({ token: z.string().min(1) }).parse(await login.json());
     const memberHeaders = { Authorization: "Bearer " + token };
+    // MG-06 在同一個已核對的重建庫驗證收藏複合唯一鍵與作品可見性。
+    const favorites = base + "/api/member/favorites";
+    const favorite = (method: "POST" | "DELETE") =>
+      fetch(favorites + "/" + workId, { method, headers: memberHeaders });
+    const listFavorites = async () => {
+      const response = await fetch(favorites, { headers: memberHeaders });
+      expect(response.status).toBe(200);
+      return z.object({ items: z.array(z.object({ id: z.string() })) }).parse(await response.json()).items;
+    };
+    expect((await favorite("POST")).status).toBe(200);
+    expect((await favorite("POST")).status).toBe(200);
+    expect(await listFavorites()).toEqual([{ id: workId }]);
+    expect(await reader.favorite.count()).toBe(1);
     const history = await fetch(base + "/api/member/inquiries", { headers: memberHeaders });
     expect(history.status).toBe(403);
     expect(await history.json()).toEqual({ code: "INQUIRY_HISTORY_UNAVAILABLE" });
@@ -261,6 +274,11 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     expect(receipt.parse(await replay.json())).toEqual(receipt.parse(await (await initial).json()));
     expect((await post(ir04Key, { workId, message: "下架後異內容" })).status).toBe(409);
     expect((await post(randomUUID(), { workId })).status).toBe(404);
+    expect(await listFavorites()).toEqual([]);
+    expect((await favorite("POST")).status).toBe(404);
+    expect((await favorite("DELETE")).status).toBe(200);
+    expect(await reader.favorite.count()).toBe(0);
+    console.log("PASS｜MG-06 收藏重複新增、下架隱藏與取消");
     expect(await reader.inquiry.count()).toBe(3);
     expect(await reader.outboxEvent.count()).toBe(6);
     console.log("PASS｜IR-04：實際 advisory 與 transactionid 等鎖；下架後同鍵 201、異內容 409、新單 404");
