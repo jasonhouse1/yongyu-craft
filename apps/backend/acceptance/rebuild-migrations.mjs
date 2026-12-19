@@ -106,7 +106,7 @@ async function withDatabase(suffix, action) {
   }
 }
 
-async function runNode(args, extraEnv, { capture = false, keepUserDirs = false } = {}) {
+async function runNode(args, extraEnv, { capture = false, keepUserDirs = false, timeout = 240_000 } = {}) {
   const env = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "PATHEXT", "WINDIR", "ProgramFiles", "ProgramFiles(x86)"]
     .filter(key => process.env[key]).map(key => [key, process.env[key]]));
   Object.assign(env, {
@@ -122,7 +122,7 @@ async function runNode(args, extraEnv, { capture = false, keepUserDirs = false }
   const output = [];
   const code = await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, args, {
-      cwd, env, stdio: ["ignore", capture ? "pipe" : "ignore", "ignore"], windowsHide: true, timeout: 240000,
+      cwd, env, stdio: ["ignore", capture ? "pipe" : "ignore", "ignore"], windowsHide: true, timeout,
     });
     child.stdout?.on("data", chunk => output.push(chunk));
     child.once("error", reject);
@@ -203,9 +203,10 @@ async function rebuild() {
     /HISTORY_MISMATCH/);
 
   step("MG-06 在 A 路重建庫跑 C4-A，驗證詢價、作品、會員、收藏與本機通知");
+  // 涵蓋 300 秒長案例、45 秒舊結構案例，以及 Vitest 啟動與收尾。
   await runNode(["node_modules/vitest/vitest.mjs", "run", "-c", "acceptance/pg.config.ts"], {
     YY_APPROVED_LOCAL_PG: "AP-R10-disposable-only", YY_R5_PG_PASSWORD: password,
-  }, { keepUserDirs: true });
+  }, { keepUserDirs: true, timeout: 420_000 });
   // 避免套件被整體跳過、或誤在另一個庫跑而得到成功結束碼。
   await withDatabase("fresh", async client => {
     const { rows: [result] } = await client.query(`

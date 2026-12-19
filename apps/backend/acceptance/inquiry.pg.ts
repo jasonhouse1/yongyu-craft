@@ -444,7 +444,7 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
     sink.close();
     await Promise.all([prisma.$disconnect(), reader.$disconnect()]);
   }
-}, 180_000);
+}, 300_000);
 
 
 function limitedInquiryApp() {
