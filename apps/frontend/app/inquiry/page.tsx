@@ -1,5 +1,4 @@
 import Link from "next/link";
-import InnerNav from "@/components/ui/InnerNav";
 import { getWork } from "@/lib/api";
 import { workOffer } from "@/lib/workOffer";
 import InquiryForm from "./_components/InquiryForm";
@@ -21,7 +20,6 @@ export default async function InquiryPage({
 
   return (
     <main className="inquiry-page">
-      <InnerNav />
       <header>
         <p className="section-label">INQUIRY</p>
         <h1>作品與客製詢價</h1>

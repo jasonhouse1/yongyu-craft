@@ -2,8 +2,8 @@ import Link from 'next/link'
 
 const NAV_LINKS = [
   { href: '/works', label: '作品' },
-  { href: '/about', label: '關於' },
-  { href: '/contact', label: '聯絡' },
+  { href: '/about', label: '品牌' },
+  { href: '/contact', label: '聯絡方式' },
   { href: '/inquiry', label: '詢價' },
 ]
 
@@ -38,7 +38,7 @@ export default function Footer() {
         </div>
 
         {/* Center */}
-        <nav style={{
+        <nav aria-label="頁尾導覽" style={{
           display: 'flex',
           justifyContent: 'center',
           gap: '2rem',

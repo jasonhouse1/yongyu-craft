@@ -1,5 +1,4 @@
 import Link from "next/link";
-import InnerNav from "@/components/ui/InnerNav";
 import messages from "@/messages/zh.json";
 import "./contact.css";
 
@@ -13,7 +12,6 @@ export const metadata = {
 export default function ContactPage() {
   return (
     <main className="contact-page">
-      <InnerNav />
       <div className="contact-content">
         <header>
           <p className="section-label">CONTACT</p>

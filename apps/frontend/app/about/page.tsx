@@ -1,5 +1,4 @@
 import Link from "next/link";
-import InnerNav from "@/components/ui/InnerNav";
 import messages from "@/messages/zh.json";
 import "./about.css";
 
@@ -10,7 +9,6 @@ export const metadata = { title: about.title, description: about.subtitle };
 export default function AboutPage() {
   return (
     <main className="about-page">
-      <InnerNav />
       <header>
         <h1>{about.title}</h1>
         <p>{about.subtitle}</p>

@@ -5,7 +5,6 @@ import { buildWorkMetadata } from "@/lib/workMetadata";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import InnerNav from "@/components/ui/InnerNav";
 import FavoriteButton from "@/components/ui/FavoriteButton";
 import WorkGallery from "@/components/ui/WorkGallery";
 import { workImagesFor, workVideoFor } from "@/lib/standInImages";
@@ -49,7 +48,6 @@ export default async function WorkDetailPage({
   if (result.error) {
     return (
       <main className="work-detail">
-        <InnerNav />
         <div className="work-intro">
           <h1>{unavailableTitle}</h1>
           <form method="get"><button className="btn-cta-outline" type="submit">重新載入</button></form>
@@ -76,9 +74,6 @@ export default async function WorkDetailPage({
 
   return (
     <main className="work-detail">
-      <InnerNav>
-        <FavoriteButton workId={work.id} categoryId={work.categoryId} />
-      </InnerNav>
 
       <header className="work-intro">
         {cover && <WorkGallery key={work.id} images={images} title={work.titleZh} video={heroVideo} />}
@@ -90,6 +85,7 @@ export default async function WorkDetailPage({
           {work.subtitleZh && <p>{work.subtitleZh}</p>}
           {!cover && <p>尚無作品照片</p>}
           <p className="work-offer">{offer.summary}</p>
+          <FavoriteButton workId={work.id} categoryId={work.categoryId} />
           <Link href={inquiryHref} className="btn-cta-outline">{offer.action}</Link>
 
           {specs.length > 0 && (

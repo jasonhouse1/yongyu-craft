@@ -1,7 +1,7 @@
 .about-page {
   max-width: 64rem;
   margin-inline: auto;
-  padding: 9rem clamp(1.5rem, 5vw, 3rem) 5rem;
+  padding: 4.5rem clamp(1.5rem, 5vw, 3rem) 5rem;
   color: var(--color-text-secondary);
   line-height: 1.9;
   letter-spacing: 0.04em;

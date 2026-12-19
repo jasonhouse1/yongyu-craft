@@ -1,9 +1,3 @@
-.site-width {
-  width: min(100% - 48px, 90rem);
-  width: min(100% - clamp(48px, 10vw, 144px), 81rem);
-  margin-inline: auto;
-}
-
 .ring-hero {
   min-height: calc(100svh - 72px);
   padding-block: 2rem;

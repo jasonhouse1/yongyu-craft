@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import InnerNav from "@/components/ui/InnerNav";
 import { getWorks } from "@/lib/api";
 import WorksGallery from "@/components/works/WorksGallery";
 import Link from "next/link";
@@ -9,7 +8,6 @@ import CraftSection from "@/components/hero/CraftSection";
 export default function HomePage() {
   return (
     <main style={{ backgroundColor: "#080706" }}>
-      <InnerNav />
       <RingHero />
       <CraftSection />
       <Suspense><SelectedWorks /></Suspense>

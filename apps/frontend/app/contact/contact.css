@@ -2,7 +2,7 @@
   display: grid;
   align-items: center;
   min-height: 82svh;
-  padding: 7rem clamp(1.5rem, 5vw, 3rem) 5rem;
+  padding: 3rem clamp(1.5rem, 5vw, 3rem) 5rem;
 }
 
 .contact-content {

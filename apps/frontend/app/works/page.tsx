@@ -2,7 +2,6 @@ import { loadCatalogue } from "@/lib/catalogue";
 import { categoryLabel } from "@/lib/categories";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
-import InnerNav from "@/components/ui/InnerNav";
 import WorksGallery from "@/components/works/WorksGallery";
 import type { Metadata } from "next";
 
@@ -42,7 +41,6 @@ export default async function WorksPage({
 
   return (
     <main className="catalogue-page">
-      <InnerNav />
       <div className="site-width catalogue-content">
         <header className="catalogue-heading">
           <h1>{t.works.pageTitle}</h1>

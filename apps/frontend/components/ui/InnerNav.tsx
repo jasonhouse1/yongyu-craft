@@ -1,25 +1,58 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
-import messages from "@/messages/zh.json";
+'use client'
 
-export default function InnerNav({ children }: { children?: ReactNode }) {
+import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useMember } from '@/lib/member-context'
+import messages from '@/messages/zh.json'
+import './site-nav.css'
+
+export default function InnerNav() {
+  const pathname = usePathname()
+  const { isLoggedIn } = useMember()
+  const [enhanced, setEnhanced] = useState(false)
+  const [openedAt, setOpenedAt] = useState<string | null>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const open = openedAt === pathname
+
+  useEffect(() => setEnhanced(true), [])
+
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return null
+
+  const links = [
+    { href: '/works', section: '/works', label: messages.nav.works },
+    { href: '/about', section: '/about', label: '品牌' },
+    { href: '/inquiry', section: '/inquiry', label: '詢價' },
+    { href: isLoggedIn ? '/member' : '/member/login', section: '/member', label: '會員' },
+  ]
+
   return (
-    <nav aria-label="主要導覽" style={{
-      position: "fixed", top: 0, left: 0, right: 0, zIndex: 50,
-      padding: "1.25rem clamp(1rem, 5vw, 3rem)",
-      display: "flex", justifyContent: "space-between", alignItems: "center",
-      backgroundColor: "color-mix(in srgb, var(--color-bg-primary) 85%, transparent)",
-      backdropFilter: "blur(12px)", borderBottom: "1px solid var(--yyc-border)",
-    }}>
-      <Link href="/" aria-label="永裕工藝首頁" style={{ fontFamily: "var(--font-noto-serif-tc)" }}>YY</Link>
-      <div style={{ display: "flex", alignItems: "center", gap: "clamp(0.875rem, 4vw, 2.5rem)" }}>
-        {(["works", "about", "contact"] as const).map((path) => (
-          <Link key={path} href={`/${path}`} className="nav-link-hero" style={{ fontSize: "0.875rem" }}>
-            {messages.nav[path]}
-          </Link>
-        ))}
-        {children}
+    <header className="site-header" data-enhanced={enhanced} data-open={open}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || !open || !toggle.current?.getClientRects().length) return
+        event.preventDefault()
+        setOpenedAt(null)
+        toggle.current.focus()
+      }}>
+      <a className="site-skip" href="#site-content">跳至主要內容</a>
+      <div className="site-nav site-width">
+        <Link className="site-brand" href="/" aria-current={pathname === '/' ? 'page' : undefined}>
+          <span aria-hidden="true">YY</span> {messages.nav.brand}
+        </Link>
+        <button ref={toggle} type="button" className="site-menu-toggle" aria-expanded={open}
+          aria-controls="site-nav-links" onClick={() => setOpenedAt(open ? null : pathname)}>
+          選單 <span aria-hidden="true">{open ? '−' : '+'}</span>
+        </button>
+        <nav id="site-nav-links" aria-label="主要導覽">
+          {links.map(({ href, section, label }) => (
+            <Link key={section} href={href}
+              aria-current={pathname === href ? 'page' : pathname.startsWith(section + '/') ? 'location' : undefined}
+              onClick={() => setOpenedAt(null)}>
+              {label}
+            </Link>
+          ))}
+        </nav>
       </div>
-    </nav>
-  );
+    </header>
+  )
 }

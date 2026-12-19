@@ -6,6 +6,7 @@ import CampaignBanner from "@/components/ui/CampaignBanner";
 import { MemberProvider } from "@/lib/member-context";
 import PageTransition from "@/components/ui/PageTransition";
 import Footer from "@/components/ui/Footer";
+import InnerNav from "@/components/ui/InnerNav";
 import "./globals.css";
 
 const notoSansTC = Noto_Sans_TC({
@@ -50,7 +51,8 @@ export default function RootLayout({
         <MemberProvider>
           <CampaignBanner />
           <SmoothScrollProvider>
-            <PageTransition>{children}</PageTransition>
+            <InnerNav />
+            <div id="site-content" tabIndex={-1}><PageTransition>{children}</PageTransition></div>
             <Footer />
           </SmoothScrollProvider>
         </MemberProvider>
