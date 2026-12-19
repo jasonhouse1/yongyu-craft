@@ -24,7 +24,7 @@ RUN pnpm --filter frontend build
 # ── runner stage ─────────────────────────────────────────────────────────────
 FROM builder AS media-test
 WORKDIR /app/apps/frontend
-CMD ["node", "--conditions=react-server", "--import", "tsx", "--test", "tests/media.test.ts"]
+CMD ["node", "--conditions=react-server", "--import", "tsx", "--test", "tests/media.test.ts", "tests/media-access.test.ts"]
 
 FROM node:20-alpine AS runner
 ENV NODE_ENV=production

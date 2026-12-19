@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import express from "express";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { createHttpWork } from "../src/shared/shutdown";
 import { workRouter } from "../src/modules/work/work.controller";
 import { memberProfileRouter } from "../src/modules/member/member-profile.controller";
 
@@ -23,6 +24,8 @@ vi.mock("../src/shared/middleware/member-auth.middleware", () => ({
   },
 }));
 const app = express();
+const pending = createHttpWork();
+app.locals.httpWork = pending;
 app.use("/works", workRouter);
 app.use("/member", memberProfileRouter);
 const server = app.listen(0, "127.0.0.1");
@@ -55,3 +58,28 @@ for (const route of ["/works", "/works/featured", "/works/search?q=test", "/work
     expect(JSON.stringify(body)).not.toMatch(/nested-private|pending-|\/media\//);
   });
 }
+
+it("空白授權清冊不公開檔案決策，也不為未知檔案讀取作品", async () => {
+  const before = db.work.findMany.mock.calls.length;
+  const res = await fetch(base + "/works" + row.coverImage);
+  expect(res.status).toBe(404);
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  expect(await res.text()).toBe("");
+  expect(db.work.findMany.mock.calls.length).toBe(before);
+});
+
+it("作品 HTTP 已回應，瀏覽數更新落定前不得排空", async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  db.work.update.mockReturnValueOnce(held);
+  const res = await fetch(base + "/works/sample");
+  expect(res.status).toBe(200);
+  await res.json();
+  let drained = false;
+  const closing = pending.drain().then(() => { drained = true; });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(drained).toBe(false);
+  release();
+  await closing;
+  expect(drained).toBe(true);
+});
