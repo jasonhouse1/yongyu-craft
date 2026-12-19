@@ -2,13 +2,12 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useMailCredential } from '../useMailCredential'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
 
 export default function ResetPasswordPage() {
-  const searchParams = useSearchParams()
-  const token = searchParams.get('token') ?? ''
+  const token = useMailCredential(true)
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
@@ -21,7 +20,7 @@ export default function ResetPasswordPage() {
     setLoading(true)
     try {
       const res = await fetch(`${API_URL}/api/member/reset-password`, {
-        method: 'POST',
+        method: 'POST', referrerPolicy: 'no-referrer', redirect: 'error',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, password }),
       })
@@ -35,6 +34,7 @@ export default function ResetPasswordPage() {
     }
   }
 
+  if (token === undefined) return null
   if (!token) {
     return (
       <main style={{

@@ -32,7 +32,7 @@ export default function MemberRegisterPage() {
       }
       setSuccess(true)
     } catch {
-      setError('連線失敗，請稍後再試')
+      setError('暫時無法確認註冊結果。請先查看信箱，避免重複送出。')
     } finally {
       setLoading(false)
     }
@@ -53,10 +53,10 @@ export default function MemberRegisterPage() {
       }}>
         <div style={{ textAlign: 'center', maxWidth: '400px' }}>
           <p style={{ fontSize: '0.65rem', letterSpacing: '0.4em', color: '#C49A5A', marginBottom: '1.5rem' }}>
-            VERIFICATION SENT
+            帳號尚未驗證
           </p>
           <p style={{ color: 'rgba(232,236,240,0.7)', lineHeight: 1.8, fontSize: '0.9rem' }}>
-            驗證信已寄出，請至信箱點擊連結完成驗證後登入。
+            帳號已建立。若收到驗證信，請在註冊後 24 小時內開啟連結完成驗證。若未收到，請先查看垃圾郵件，勿重複註冊。
           </p>
           <Link href="/member/login" style={{
             display: 'inline-block', marginTop: '2rem',

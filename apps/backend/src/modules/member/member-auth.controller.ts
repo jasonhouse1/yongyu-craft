@@ -5,20 +5,20 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { randomBytes } from "crypto";
-import { Resend } from "resend";
+import { memberMailer } from "./member-mail";
+import { resetLifetime, resetPassword, verifyEmail } from "./member-credentials";
 import { prisma } from "../../shared/db/prisma";
 import { JWT_SECRET } from "../../shared/auth/jwt";
 
 export const memberAuthRouter = Router();
 
-const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:3000";
 const FRONTEND_URL = process.env.FRONTEND_URL ?? "http://localhost:3001";
-const FROM = process.env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev";
+const unavailable = { code: "MEMBER_MAIL_UNAVAILABLE", message: "目前無法提供信箱驗證或密碼重設服務。" };
 
-function getResend(): Resend | null {
-  const key = process.env.RESEND_API_KEY;
-  return key ? new Resend(key) : null;
-}
+memberAuthRouter.use((_req, res, next) => {
+  res.set("Cache-Control", "private, no-store").set("Referrer-Policy", "no-referrer");
+  next();
+});
 
 const RegisterSchema = z.object({
   email: z.string().email(),
@@ -39,8 +39,9 @@ memberAuthRouter.post("/register", trackHttp(async (req: Request, res: Response)
       .status(400)
       .json({ code: "VALIDATION_ERROR", details: body.error.flatten() });
   }
-  const { email, password, name, honeypot } = body.data;
-  if (honeypot) return res.json({ message: "請檢查信箱完成驗證" });
+  const { email, password, name } = body.data;
+  const mail = memberMailer();
+  if (!mail) return res.status(503).json(unavailable);
 
   const existing = await prisma.member.findUnique({ where: { email } });
   if (existing) {
@@ -56,19 +57,8 @@ memberAuthRouter.post("/register", trackHttp(async (req: Request, res: Response)
     data: { email, passwordHash, name, isVerified: false, verifyToken },
   });
 
-  const verifyUrl = `${BACKEND_URL}/api/member/verify?token=${verifyToken}`;
-  const resend = getResend();
-  if (resend) {
-    trackBackground(req, () => resend.emails
-      .send({
-        from: FROM,
-        to: email,
-        subject: "永裕工藝 · 驗證您的信箱",
-        html: `<p style="font-family:serif">歡迎加入永裕工藝會員。<br><br>請點擊以下連結完成信箱驗證：<br><br><a href="${verifyUrl}">${verifyUrl}</a><br><br>連結有效期為 24 小時。</p>`,
-      }));
-  }
-
-  return res.status(201).json({ message: "請檢查信箱完成驗證" });
+  trackBackground(req, () => mail("verify", email, verifyToken));
+  return res.status(201).json({ message: "帳號已建立，尚未驗證。若收到驗證信，請在 24 小時內完成驗證。" });
 }));
 
 memberAuthRouter.post("/login", trackHttp(async (req: Request, res: Response) => {
@@ -125,41 +115,24 @@ memberAuthRouter.post("/login", trackHttp(async (req: Request, res: Response) =>
 
 }));
 
-memberAuthRouter.get("/verify", trackHttp(async (req: Request, res: Response) => {
+// 舊信件沿用 GET。新信件的憑證只從 POST 本文取得，不附於請求網址。
+const verify = trackHttp(async (req: Request, res: Response) => {
   const settle = inquiryLimits(req)?.failure(req, res, "verify");
   if (settle === null) return;
   let invalid = false;
   try {
-    const token =
-      typeof req.query.token === "string" ? req.query.token : "";
-    if (!token) {
-      invalid = true;
-      return res
-        .status(400)
-        .json({ code: "INVALID_TOKEN", message: "無效的驗證連結" });
-    }
-
-    const member = await prisma.member.findFirst({
-      where: { verifyToken: token },
-    });
-    if (!member) {
-      invalid = true;
-      return res
-        .status(400)
-        .json({ code: "INVALID_TOKEN", message: "驗證連結已失效" });
-    }
-
-    await prisma.member.update({
-      where: { id: member.id },
-      data: { isVerified: true, verifyToken: null },
-    });
-
+    const token = req.method === "POST" ? req.body?.token : req.query.token;
+    invalid = typeof token !== "string" || !await verifyEmail(token);
+    if (invalid) return res.status(400).json({ code: "INVALID_TOKEN", message: "驗證連結已失效" });
+    if (req.method === "POST") return res.json({ verified: true });
     return res.redirect(`${FRONTEND_URL}/member?verified=true`);
   } finally {
     settle?.(invalid);
   }
-
-}));
+});
+memberAuthRouter.head("/verify", (_req, res) => { res.status(405).end(); });
+memberAuthRouter.get("/verify", verify);
+memberAuthRouter.post("/verify", verify);
 
 memberAuthRouter.post(
   "/forgot-password",
@@ -173,32 +146,21 @@ memberAuthRouter.post(
         .json({ code: "VALIDATION_ERROR", details: body.error.flatten() });
     }
 
-    const member = await prisma.member.findUnique({
-      where: { email: body.data.email },
+    const mail = memberMailer();
+    if (!mail) return res.status(503).json(unavailable);
+    const { email } = body.data;
+    // 帳號查詢、更新及投遞都不影響可觀察的回應，也不轉送商家錯誤。
+    trackBackground(req, async () => {
+      const member = await prisma.member.findUnique({ where: { email }, select: { id: true } });
+      if (!member) return;
+      const resetToken = randomBytes(32).toString("hex");
+      await prisma.member.update({
+        where: { id: member.id },
+        data: { resetToken, resetTokenExp: new Date(Date.now() + resetLifetime) },
+      });
+      await mail("reset-password", email, resetToken);
     });
-    if (!member) return res.json({ message: "重設密碼連結已寄出" });
-
-    const resetToken = randomBytes(32).toString("hex");
-    const resetTokenExp = new Date(Date.now() + 3600000);
-
-    await prisma.member.update({
-      where: { id: member.id },
-      data: { resetToken, resetTokenExp },
-    });
-
-    const resetUrl = `${FRONTEND_URL}/member/reset-password?token=${resetToken}`;
-    const resend = getResend();
-    if (resend) {
-      trackBackground(req, () => resend.emails
-        .send({
-          from: FROM,
-          to: body.data.email,
-          subject: "永裕工藝 · 重設密碼",
-          html: `<p style="font-family:serif">您的重設密碼連結（1 小時內有效）：<br><br><a href="${resetUrl}">${resetUrl}</a></p>`,
-        }));
-    }
-
-    return res.json({ message: "重設密碼連結已寄出" });
+    return res.json({ message: "若收到重設信，請於 1 小時內使用連結。請勿重複送出。" });
   })
 );
 
@@ -217,23 +179,9 @@ memberAuthRouter.post(
     const settle = inquiryLimits(req)?.failure(req, res, "reset");
     if (settle === null) return;
     let invalid = false;
-  try {
-      const member = await prisma.member.findFirst({
-        where: { resetToken: token, resetTokenExp: { gte: new Date() } },
-      });
-      if (!member) {
-        invalid = true;
-        return res
-          .status(400)
-          .json({ code: "INVALID_TOKEN", message: "重設連結已失效" });
-      }
-
-      const passwordHash = await bcrypt.hash(password, 12);
-      await prisma.member.update({
-        where: { id: member.id },
-        data: { passwordHash, resetToken: null, resetTokenExp: null },
-      });
-
+    try {
+      invalid = !await resetPassword(token, password);
+      if (invalid) return res.status(400).json({ code: "INVALID_TOKEN", message: "重設連結已失效" });
       return res.json({ message: "密碼已重設，請重新登入" });
     } finally {
       settle?.(invalid);

@@ -83,6 +83,14 @@ export function createApplication({
     res.set("Cache-Control", "no-store").status(status).json({ code: "INQUIRY_REQUEST_FAILED" });
   };
   app.use(["/api/inquiries", "/api/admin/inquiries", "/api/member/inquiries"], inquiryError);
+  // 亦涵蓋進入會員路由前的 JSON 解析失敗。不要讓原始錯誤、網址或請求本文進入預設日誌。
+  const memberError: express.ErrorRequestHandler = (err, _req, res, next) => {
+    if (res.headersSent) return next(Error("MEMBER_RESPONSE_INTERRUPTED"));
+    const status = err?.status === 400 || err?.status === 413 ? err.status : 500;
+    if (status === 500) console.error("MEMBER_REQUEST_FAILED");
+    res.set("Cache-Control", "private, no-store").status(status).json({ code: "MEMBER_REQUEST_FAILED" });
+  };
+  app.use("/api/member", memberError);
 
   return { app, httpWork };
 }

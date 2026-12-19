@@ -16,14 +16,18 @@ export default function ForgotPasswordPage() {
     setError('')
     setLoading(true)
     try {
-      await fetch(`${API_URL}/api/member/forgot-password`, {
+      const response = await fetch(`${API_URL}/api/member/forgot-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       })
+      if (!response.ok) {
+        setError('目前無法處理密碼重設請求。')
+        return
+      }
       setDone(true)
     } catch {
-      setError('連線失敗，請稍後再試')
+      setError('暫時無法確認處理結果。請先查看信箱，避免重複送出。')
     } finally {
       setLoading(false)
     }
@@ -36,9 +40,9 @@ export default function ForgotPasswordPage() {
         display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem',
       }}>
         <div style={{ textAlign: 'center', maxWidth: '400px' }}>
-          <p style={{ fontSize: '0.65rem', letterSpacing: '0.4em', color: '#C49A5A', marginBottom: '1.5rem' }}>EMAIL SENT</p>
+          <p style={{ fontSize: '0.65rem', letterSpacing: '0.4em', color: '#C49A5A', marginBottom: '1.5rem' }}>重設密碼</p>
           <p style={{ color: 'rgba(232,236,240,0.7)', lineHeight: 1.8, fontSize: '0.9rem' }}>
-            如果此 Email 已註冊，重設連結已寄出，請查看信箱。
+            若收到重設信，請於 1 小時內使用連結。若未收到，請先查看垃圾郵件，勿重複送出。
           </p>
           <Link href="/member/login" style={{
             display: 'inline-block', marginTop: '2rem',
@@ -68,7 +72,7 @@ export default function ForgotPasswordPage() {
           FORGOT PASSWORD
         </p>
         <p style={{ fontSize: '0.8rem', color: '#9A9590', textAlign: 'center', marginBottom: '2rem', lineHeight: 1.6 }}>
-          輸入您的 Email，我們將寄出重設連結。
+          請輸入註冊時使用的電子郵件地址。
         </p>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           <div>

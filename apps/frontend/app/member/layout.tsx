@@ -8,6 +8,7 @@ import { useMember } from '@/lib/member-context'
 const PUBLIC_PATHS = [
   '/member/login',
   '/member/register',
+  '/member/verify',
   '/member/forgot-password',
   '/member/reset-password',
 ]
