@@ -106,14 +106,18 @@ async function withDatabase(suffix, action) {
   }
 }
 
-async function runNode(args, extraEnv, capture = false) {
+async function runNode(args, extraEnv, { capture = false, keepUserDirs = false } = {}) {
   const env = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "PATHEXT", "WINDIR", "ProgramFiles", "ProgramFiles(x86)"]
     .filter(key => process.env[key]).map(key => [key, process.env[key]]));
   Object.assign(env, {
-    TEMP: hub, TMP: hub, TMPDIR: hub, HOME: hub, USERPROFILE: hub, APPDATA: hub, LOCALAPPDATA: hub,
+    TEMP: hub, TMP: hub, TMPDIR: hub, HOME: hub,
     CHECKPOINT_DISABLE: "1", PRISMA_HIDE_UPDATE_MESSAGE: "1", PRISMA_ENGINES_MIRROR: "http://127.0.0.1:1",
     NEXT_TELEMETRY_DISABLED: "1", ...extraEnv,
   });
+  // 只有 MG-06 會透過 C4-A 啟動 Edge，沿用 run-pg.mjs 的 Windows 使用者目錄。
+  for (const key of ["USERPROFILE", "APPDATA", "LOCALAPPDATA"]) {
+    env[key] = keepUserDirs && process.env[key] ? process.env[key] : hub;
+  }
   // 原始輸出可能含連線、SQL 或資料，僅回報階段與結束碼。密碼不進命令列。
   const output = [];
   const code = await new Promise((resolve, reject) => {
@@ -138,7 +142,7 @@ async function runNode(args, extraEnv, capture = false) {
 
 function prisma(target, ...args) {
   return runNode(["node_modules/prisma/build/index.js", "migrate", ...args, "--config", "acceptance/prisma.rebuild.config.ts"],
-    { YY_M3_ID: id, YY_M3_PASSWORD: password, YY_M3_TARGET: target }, args.includes("--script"));
+    { YY_M3_ID: id, YY_M3_PASSWORD: password, YY_M3_TARGET: target }, { capture: args.includes("--script") });
 }
 
 async function checkResult(target, reference) {
@@ -201,7 +205,7 @@ async function rebuild() {
   step("MG-06 在 A 路重建庫跑 C4-A，驗證詢價、作品、會員、收藏與本機通知");
   await runNode(["node_modules/vitest/vitest.mjs", "run", "-c", "acceptance/pg.config.ts"], {
     YY_APPROVED_LOCAL_PG: "AP-R10-disposable-only", YY_R5_PG_PASSWORD: password,
-  });
+  }, { keepUserDirs: true });
   // 避免套件被整體跳過、或誤在另一個庫跑而得到成功結束碼。
   await withDatabase("fresh", async client => {
     const { rows: [result] } = await client.query(`

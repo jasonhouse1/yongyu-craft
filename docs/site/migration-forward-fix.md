@@ -66,6 +66,12 @@ try {
 
 diff 回傳 2 表示有差異，1 表示執行錯誤或其他驗收失敗。清理失敗優先判為 1。若遇硬終止、管理連線中斷或仍有連線占用，由環境負責人用本次前綴與固定名稱確認實際所有權，禁止廣泛清庫。
 
+### MG-06 在 Windows 啟動 Edge 的目錄設定
+
+Claude 複驗 `0de5f20` 時，MG-06 的 Vitest 子程序以結束碼 1 退出。C4-A 會透過 `apps/frontend/tests/site/run.mjs` 啟動真實 Edge，將 Windows 使用者目錄全部改指 `.hub` 會使這一步失敗。Claude 用暫存副本只還原三個目錄變數後，MG-01～09 全部通過。
+
+只有 MG-06 的 Vitest 呼叫啟用 `keepUserDirs`，沿用父程序的 `USERPROFILE`、`APPDATA` 與 `LOCALAPPDATA`。Prisma 子程序仍將這三個目錄指向 `.hub`。所有子程序的 `HOME`、`TEMP`、`TMP`、`TMPDIR` 也維持在 `.hub`。正式修補版本須由 Claude 重跑 MG-10。
+
 ### 既有環境的唯讀核對入口
 
 M3 只在一次性庫跑下列 SQL。**M4 另核後**才可在已確認目標的唯讀工作階段執行，避開同期 DDL 或歷史寫入。兩支均以唯讀交易、鎖等待上限與查詢逾時執行，不連外、不改表、不跑 shadow。
