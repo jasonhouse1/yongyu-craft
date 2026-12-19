@@ -46,7 +46,8 @@ const isolated = vi.hoisted(() => {
 vi.mock("../src/shared/db/prisma", async () => {
   const { PrismaPg } = await import("@prisma/adapter-pg");
   const { PrismaClient } = await import("../generated/prisma/client");
-  const client = new PrismaClient({ adapter: new PrismaPg(isolated.connection) });
+  const client = new PrismaClient({ adapter: new PrismaPg(process.env.YY_CAPACITY_CHECK === "RH3"
+    ? { ...isolated.connection, max: 10, application_name: "rh3-business" } : isolated.connection) });
   return { prisma: client.$extends({ query: { inquiry: {
     async findMany({ args, query }) {
       if (args.select?.id === true && Object.keys(args.select).length === 1) await isolated.beforeReviewScan?.();
@@ -84,6 +85,25 @@ async function listen(server: ReturnType<typeof createServer>) {
   if (!address || typeof address === "string") throw Error("測試服務啟動失敗");
   return "http://127.0.0.1:" + address.port;
 }
+
+if (process.env.YY_CAPACITY_CHECK === "RH3") it("RH3 隔離主庫版本與媒體壓力", async () => {
+  const reader = new PrismaClient({ adapter: new PrismaPg({ ...isolated.connection, max: 2 }) });
+  const inbox: string[] = [];
+  const sink = createServer(async (req, res) => {
+    for await (const _chunk of req) { /* 僅計數，不留信件內容 */ }
+    inbox.push("received");
+    res.end("ok");
+  });
+  try {
+    isolated.url = await listen(sink);
+    const { checkCapacity } = await import("./media-capacity.pg");
+    await checkCapacity(reader, isolated.session, () => inbox.length);
+  } finally {
+    sink.close();
+    sink.closeAllConnections();
+    await Promise.all([prisma.$disconnect(), reader.$disconnect()]);
+  }
+}, 60_000);
 
 it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () => {
   let phase = "詢價／對帳群";

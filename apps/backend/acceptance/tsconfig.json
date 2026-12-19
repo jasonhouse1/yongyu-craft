@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.json",
-  "compilerOptions": { "noEmit": true },
+  "compilerOptions": { "noEmit": true, "lib": ["ES2022"] },
   "include": ["./*.ts", "../tests/*.ts", "../vitest.config.ts"]
 }

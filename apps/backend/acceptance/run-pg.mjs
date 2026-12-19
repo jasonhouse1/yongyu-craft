@@ -11,6 +11,10 @@ const role = "yy_r5_test";
 const database = "yongyu_r5_acceptance";
 const approval = "AP-R10-disposable-only";
 const versionCheck = process.env.YY_VERSION_CHECK;
+const capacity = process.env.YY_CAPACITY_CHECK;
+if (capacity !== undefined && (capacity !== "RH3" || versionCheck !== undefined)) {
+  throw Error("CAPACITY_CHECK_INVALID");
+}
 if (versionCheck !== undefined && !["baseline", "candidate"].includes(versionCheck)) {
   throw Error("VERSION_CHECK_INVALID");
 }
@@ -122,7 +126,9 @@ try {
   }
 
   stage = "Vitest 實庫驗收";
-  await run(stage, ["node_modules/vitest/vitest.mjs", "run", "-c", "acceptance/pg.config.ts"], {
+  await run(stage, ["node_modules/vitest/vitest.mjs", "run", "-c", "acceptance/pg.config.ts",
+    ...(capacity ? ["-t", "RH3"] : [])], {
+    ...(capacity && { YY_CAPACITY_CHECK: capacity }),
     YY_APPROVED_LOCAL_PG: approval, YY_R5_PG_PASSWORD: password,
     ...(versionCheck && { YY_VERSION_CHECK: versionCheck }),
   });

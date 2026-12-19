@@ -49,7 +49,7 @@ async function main() {
         method: body ? "PUT" : "GET", headers: { "x-admin-key": session, "content-type": "application/json" },
         body: body && JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(20000),
       });
-      const data = await response.json();
+      const data = await response.json() as { updatedAt?: string; status?: string; adminNote?: string };
       result = { http: response.status, version: data.updatedAt, status: data.status, note: data.adminNote, now: Date.now() };
     }
   } finally {

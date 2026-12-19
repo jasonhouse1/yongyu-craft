@@ -43,10 +43,14 @@ function inquiryFixture(works = []) {
             return works.filter(w => w.id === id && w.status === 'published').map(w => ({ id: w.id }))
           },
         }
+        // 容量測試可接到同一個離線 pg.Pool，讓每筆交易實際借還一個槽。
+        const release = await faults.acquireTransaction?.(options)
         try { return await fn(tx) } catch (error) {
           rows.splice(0, rows.length, ...saved.rows)
           events.splice(0, events.length, ...saved.events)
           throw error
+        } finally {
+          release?.()
         }
       })
       queue = task.catch(() => {})

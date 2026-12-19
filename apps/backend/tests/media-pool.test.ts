@@ -67,3 +67,38 @@ it("兩次媒體 SELECT 占住隔離連線池時，詢價讀取必須排隊", as
     await pool.end();
   }
 }, 15000);
+
+it("固定十條連線比較 A 與 B，媒體滿載皆留四槽，閒置時只有 A 能借給第五筆業務", async () => {
+  class LocalClient extends EventEmitter {
+    _queryable = true;
+    connect(done: () => void) { queueMicrotask(done); }
+    end(done: () => void) { queueMicrotask(done); }
+  }
+  const make = (max: number) => new pg.Pool({
+    max, Client: LocalClient as unknown as NonNullable<pg.PoolConfig["Client"]>,
+  });
+  for (const separate of [false, true]) {
+    const business = make(separate ? 4 : 10);
+    const media = separate ? make(6) : business;
+    const pools = [...new Set([business, media])];
+    const files: pg.PoolClient[] = [];
+    const held: pg.PoolClient[] = [];
+    try {
+      for (let i = 0; i < 6; i++) files.push(await media.connect());
+      for (let i = 0; i < 4; i++) held.push(await business.connect());
+      expect(pools.reduce((n, pool) => n + pool.totalCount, 0)).toBe(10);
+      expect(business.waitingCount).toBe(0);
+      for (const client of files.splice(0)) client.release();
+      const fifth = business.connect();
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(business.waitingCount).toBe(separate ? 1 : 0);
+      if (separate) held.pop()!.release();
+      held.push(await fifth);
+      expect(business.waitingCount).toBe(0);
+    } finally {
+      for (const client of [...files, ...held]) client.release();
+      await Promise.all(pools.map(pool => pool.end()));
+    }
+    for (const pool of pools) expect(pool.totalCount).toBe(0);
+  }
+});
