@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080706">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>六爪單鑽戒・互動習作｜永裕工藝</title>
+<style>
+:root {
+  color-scheme:dark;
+  --ink:#080706; --gold:#c49a5a; --paper:#f0ebe0; --sub:#b8b3ad; --quiet:#9a9590;
+  --rule:rgba(196,154,90,.24); --serif:"Noto Serif TC","Songti TC","PMingLiU","MingLiU",serif;
+  --edge:clamp(24px,5vw,104px);
+}
+*{box-sizing:border-box}
+body,h1,p,figure{margin:0}
+body{color:var(--paper);background:var(--ink);font:15px/1.65 "Noto Sans TC","Microsoft JhengHei",sans-serif;letter-spacing:.06em}
+button{border:0;background:none;color:inherit;font:inherit;letter-spacing:.1em;padding:0;min-width:44px;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button:disabled{opacity:.38;cursor:default}
+button:hover:not(:disabled){color:var(--gold)}
+svg{display:block;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.4}
+.exhibit{position:relative;isolation:isolate;min-height:100vh;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}
+.exhibit::before{content:"";position:absolute;inset:0;z-index:-2;
+  background:radial-gradient(ellipse 46% 59% at 29% 45%,#342a20 0%,#211b15 40%,transparent 90%),
+    linear-gradient(121deg,#100e0b 3%,#191611 22%,#100e0c 48%,var(--ink) 78%)}
+.grain{width:100%;height:100%;position:absolute;inset:0;pointer-events:none;opacity:.042;z-index:-1}
+header,footer{margin:0 var(--edge);display:flex;align-items:center;justify-content:space-between}
+header{height:clamp(80px,11svh,116px);border-bottom:1px solid var(--rule);gap:12px}
+.brand,.action,.toolbar,.tools,.guide,.caption,.views,.swatches,.film-controls,.intro-actions{display:flex;align-items:center}
+.brand{font:500 20px/1 var(--serif);letter-spacing:.21em;gap:18px;white-space:nowrap}
+.monogram{font:400 34px/1 "Times New Roman",serif;letter-spacing:-.16em;padding-right:.16em;color:var(--gold)}
+.action{gap:12px;color:var(--paper);font-size:14px}
+.action span{width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--gold);border-radius:50%;color:var(--gold)}
+.action:hover span{background:var(--gold);color:var(--ink)}
+main{display:grid;grid-template-columns:60% 40%;position:relative;min-height:510px}
+.stage{position:relative;min-width:0;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-3px!important}
+canvas:active{cursor:grabbing}
+#shade{position:absolute;left:21%;width:58%;height:7%;bottom:5%;border-radius:50%;background:radial-gradient(closest-side,#0009,transparent);filter:blur(8px);pointer-events:none}
+.details{width:min(78%,420px);align-self:center;margin:36px 0 36px 5%;position:relative}
+.caption{gap:16px;font-size:13px;color:var(--gold);letter-spacing:.22em}
+.caption::before{content:"";height:1px;width:36px;background:currentColor}
+h1{font:400 clamp(38px,4.1vw,76px)/1.4 var(--serif);letter-spacing:.12em;white-space:nowrap;margin:17px 0 9px}
+.description{color:var(--sub);line-height:1.95;font-size:clamp(14px,1.13vw,17px)}
+.divider{height:1px;background:var(--rule);margin:clamp(22px,4.5svh,52px) 0 clamp(20px,3.5svh,40px)}
+.legend{color:var(--sub);font-size:14px;letter-spacing:.13em}
+.swatches{gap:clamp(24px,3.1vw,62px);margin:18px 0 clamp(24px,4svh,48px)}
+.swatches button{display:grid;justify-items:center;gap:10px;color:var(--sub);font-size:14px;letter-spacing:.08em;min-width:54px}
+.swatches i{width:31px;height:31px;border-radius:50%;background:var(--alloy);box-shadow:inset 0 0 0 1px #fff3,inset 0 -2px 3px #29140438;position:relative}
+.swatches i::after{position:absolute;content:"";inset:-5px;border:1px solid transparent;border-radius:50%}
+.swatches button[aria-pressed=true] i::after{border-color:var(--gold)}
+.swatches button:hover i::after{border-color:var(--sub)}
+.swatches button[aria-pressed=true]{color:var(--paper)}
+.views{display:flex;gap:10px}
+.views button{display:flex;align-items:center;justify-content:center;gap:9px;flex:1;border:1px solid #786343;font-size:14px;min-height:49px;color:var(--sub)}
+.views button[aria-pressed=true]{color:var(--ink);background:var(--gold);border-color:var(--gold)}
+.views button:hover:not(:disabled){border-color:var(--gold)}
+.views button[aria-pressed=true]:hover{color:var(--ink);background:var(--paper)}
+.views svg{width:23px;height:23px;stroke-width:1.15}
+footer{border-top:1px solid var(--rule);min-height:clamp(78px,10.5svh,105px);font-size:13px;color:var(--sub)}
+.guide{gap:12px;letter-spacing:.1em}
+.guide svg{width:22px;height:22px;color:var(--gold)}
+.toolbar{gap:clamp(14px,2.5vw,48px)}
+.tools button{display:grid;place-items:center}
+.tools svg{width:18px;height:18px}
+output{min-width:57px;text-align:center;font:16px/1.4 Georgia,serif;font-variant-numeric:tabular-nums}
+#reset{margin-left:10px;position:relative}
+#reset::before{content:"";position:absolute;left:-5px;height:18px;width:1px;background:var(--rule)}
+.note{color:var(--quiet);letter-spacing:.12em}
+.touch{display:none}
+.film-controls,.lockup,#spark{display:none}
+.playing header .action,.playing .details,.playing footer .toolbar{visibility:hidden}
+.playing .details{display:none}
+.playing main{min-height:0}
+.playing .stage{position:absolute;inset:0;min-height:0}
+@media(min-width:761px) and (max-height:565px){
+  .playing header{height:52px}
+  .playing .note{top:15px}
+  .playing footer,.playing .film-controls{min-height:54px}
+  .playing .lockup{font-size:29px}
+  .playing .lockup .monogram{font-size:24px;margin-bottom:4px}
+}
+.playing canvas{cursor:default;touch-action:auto}
+.playing .brand{opacity:var(--header-opacity,1)}
+.playing .film-controls{position:absolute;inset:auto var(--edge) 0;min-height:clamp(78px,10.5svh,105px);display:flex;justify-content:space-between;gap:20px}
+.intro-actions{gap:24px;font-size:14px;white-space:nowrap}
+.versions,.timeline{display:flex;align-items:center;gap:14px}
+.versions button{padding-inline:12px;font-size:14px}
+.versions button[aria-pressed=true]{box-shadow:inset 0 -2px var(--gold);color:var(--gold)}
+.timeline{flex:1}
+#seek{width:100%;height:44px;cursor:pointer;background:none;accent-color:var(--gold);margin:0}
+#seek:focus-visible{outline:2px solid var(--gold)}
+#clock{white-space:nowrap;font-variant-numeric:tabular-nums}
+.playing .note{visibility:visible;position:absolute;right:var(--edge);top:clamp(16px,4.4svh,45px)}
+#comparison{display:none}
+.playing.show-original #comparison{display:grid;position:absolute;inset:0 var(--edge);align-items:center;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,64px)}
+.show-original .stage,.show-original .lockup{visibility:hidden}
+#variant-art{display:grid;place-items:center;perspective:1100px;overflow:hidden;min-height:clamp(260px,38vw,560px)}
+#variant-art svg{width:min(72%,440px);overflow:visible;stroke:none;stroke-linecap:butt;stroke-linejoin:miter}
+#original-copy{font-size:20px;color:var(--sub)}
+#original-copy strong{display:block;font:400 clamp(36px,5vw,64px)/1.2 var(--serif);letter-spacing:.12em;color:var(--paper);margin-bottom:16px}
+#original-copy span{display:flex;align-items:center;justify-content:space-between;font-size:16px;margin-top:24px;background:var(--gold);color:var(--ink);padding:8px 24px;min-height:48px;width:176px}
+#original-copy span::after{content:"↗"}
+#comparison .ring-drawing{animation:ring-opening 7.2s ease-in-out both paused}
+#comparison .ring-diamond{animation:ring-diamond-drop 7.2s both paused}
+#comparison .ring-sparkle{opacity:0;animation:ring-facet .6s ease-out both paused}
+@keyframes ring-opening{
+  0%,28%{transform:scale(1) rotateY(0)}
+  14%{transform:scale(1.6) rotateY(0)}
+  45%,81%{transform:scale(1.08) rotateY(360deg)}
+  100%{transform:scale(1) rotateY(360deg)}
+}
+@keyframes ring-diamond-drop{
+  0%,5%,62%,100%{opacity:1;transform:none}
+  12%,44%{opacity:0;transform:translateY(-100px) rotate(-12deg)}
+}
+@keyframes ring-facet{0%,100%{opacity:0}35%{opacity:1}}
+@media(min-width:761px) and (max-height:690px){.playing main{min-height:calc(100svh - 158px)}#variant-art{min-height:0;height:100%}#variant-art svg{max-height:calc(100svh - 179px)}}
+.playing .lockup{position:absolute;display:grid;pointer-events:none;top:50%;left:51%;transform:translateY(-50%);font:400 clamp(38px,4vw,74px)/1.4 var(--serif);letter-spacing:.15em;text-align:center;opacity:0}
+.lockup small{font:14px/2 sans-serif;letter-spacing:.36em;color:var(--sub);margin-top:10px}
+.lockup .monogram{margin-bottom:10px}
+.playing #spark{display:block;position:absolute;pointer-events:none;color:white;transform:translate(-50%,-50%);stroke:none;fill:currentColor}
+#error{position:absolute;inset:12% 10%;text-align:center;align-content:center;color:var(--sub);font-size:14px}
+#error svg{margin:0 auto 20px;width:min(32%,150px);color:var(--gold)}
+#error.busy svg{width:min(55%,29vh);stroke-width:.78}
+#error.busy p{font-size:13px;letter-spacing:.15em}
+#error:not(.busy) svg{width:min(55%,30vh)}
+[hidden]{display:none!important}
+@media(pointer:coarse){.mouse{display:none}.touch{display:inline}}
+@media(max-width:970px) and (min-width:761px){
+  main{grid-template-columns:56% 44%}.details{width:85%;margin-left:2%}.views button{gap:5px}.views{gap:7px}
+}
+@media(max-width:760px){
+  :root{--edge:6vw}
+  header{height:68px}.brand{gap:13px;font-size:17px}.monogram{font-size:29px}
+  .action{gap:8px;font-size:13px}.action span{width:27px;height:27px}
+  .exhibit::before{background:radial-gradient(ellipse 85% 40% at 44% 26%,#33291e,#191511 55%,transparent 98%),var(--ink)}
+  main{grid-template-columns:1fr;grid-template-rows:minmax(290px,1fr) auto;min-height:0}
+  .stage{min-height:clamp(290px,43svh,540px)}
+  .details{display:grid;grid-template-columns:1fr auto;align-items:center;margin:4px var(--edge) 20px;width:auto}
+  .caption{font-size:12px;gap:10px;grid-column:1/-1}.caption::before{width:25px}
+  h1{font-size:clamp(31px,7.8vw,42px);margin:7px 0 4px;grid-column:1/-1}
+  .description{font-size:14px;grid-column:1/-1}
+  .divider{grid-column:1/-1;margin:17px 0}
+  .swatches{margin:4px 0 0;gap:clamp(9px,4.1vw,32px)}
+  .swatches button{font-size:13px;gap:7px;min-width:46px}.swatches i{width:26px;height:26px}
+  .legend{font-size:13px}.views{grid-column:1/-1;margin-top:17px;gap:8px}
+  .views button{min-height:46px;font-size:13px;gap:7px}
+  footer,.playing .film-controls{min-height:64px;padding-bottom:env(safe-area-inset-bottom)}
+  .toolbar{width:100%;justify-content:space-between;gap:0}.guide{font-size:12px;gap:6px;letter-spacing:0}
+  .guide svg{display:none}.note{display:block;position:absolute;top:79px;right:var(--edge);font-size:11px;letter-spacing:.05em;color:var(--sub);pointer-events:none}.tools button{min-width:44px}output{font-size:14px;min-width:42px}
+  #reset{margin-left:4px}
+  .playing main{min-height:max(340px,calc(100svh - 178px - env(safe-area-inset-bottom)));display:block}
+  .playing footer,.playing .film-controls{min-height:110px}
+  .playing .film-controls{display:grid;gap:0;grid-template-columns:1fr auto;grid-template-rows:46px 50px;align-content:center}
+  .timeline{grid-row:1;grid-column:1/-1}.versions{gap:0}.versions button{padding-inline:9px}
+  .playing .note{top:26px;max-width:48%;font-size:12px;line-height:1.35;letter-spacing:0;text-align:right}
+  .playing .note span{display:none}
+  .playing.show-original #comparison{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:14px;padding:16px 0}
+  #variant-art{min-height:0;height:100%;grid-row:2}
+  #variant-art svg{width:min(70%,245px);max-height:100%}
+  #original-copy{font-size:17px}
+  #original-copy strong{font-size:34px;margin-bottom:10px}
+  #original-copy span{margin-top:12px;width:100%}
+  .playing .lockup{left:50%;top:68%;transform:translate(-50%,-12%);white-space:nowrap}
+  @media(max-height:650px){
+    .playing .lockup{font-size:29px;top:70%}
+    .lockup .monogram{font-size:24px;margin-bottom:3px}
+    .lockup small{line-height:1.4}
+  }
+  .intro-actions{gap:15px}.lockup small{font-size:13px;margin-top:4px}
+}
+@media(max-width:365px){
+  .guide{max-width:100px}.swatches{gap:7px}.views button{gap:4px}
+  .description{font-size:13px;letter-spacing:.02em}
+}
+</style>
+</head>
+<body>
+<div class="exhibit">
+<svg class="grain" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".74" numOctaves="3" stitchTiles="stitch"/></filter>
+  <rect width="100%" height="100%" filter="url(#paper)" stroke="none"/>
+</svg>
+<header>
+  <div class="brand"><span class="monogram" aria-hidden="true">YY</span>永裕工藝</div>
+  <button class="action" id="play"><span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5 13 8l-8 5.5z" fill="currentColor" stroke="none"/></svg></span>開場比較</button>
+</header>
+<main>
+  <figure class="stage" aria-label="六爪單鑽戒三維設計示意">
+    <div id="shade"></div>
+    <canvas tabindex="0" aria-label="合成模型，概念展示。方向鍵轉動，加減鍵縮放，歸位鍵重設。" aria-describedby="instructions"></canvas>
+    <svg id="spark" width="120" height="120" viewBox="-60 -60 120 120" aria-hidden="true">
+      <path d="M0 -60 4 -5 60 0 4 5 0 60 -4 5 -60 0 -4 -5Z"/>
+      <path d="M0 -29 3 -3 29 0 3 3 0 29 -3 3 -29 0 -3 -3Z" transform="rotate(45)"/>
+    </svg>
+    <div id="error" role="status" class="busy">
+      <svg viewBox="-70 -78 140 155" aria-hidden="true"><path d="M-18 -47A54 54 0 1 0 18 -47M-14 -39A46 46 0 1 0 14 -39M-30 -54 -15 -69 15 -69 30 -54 0 -29Z M-30 -54H30M-15 -69 -10 -54 0 -29 10 -54 15 -69M-10 -54 0 -69 10 -54"/></svg>
+      <p>正在準備立體戒指</p>
+    </div>
+  </figure>
+  <section class="details" aria-label="設計與材質">
+    <div class="caption">圓形明亮式切工</div>
+    <h1>六爪單鑽戒</h1>
+    <p class="description">六道金爪沿戒肩向上收攏，托起一顆圓鑽。</p>
+    <div class="divider"></div>
+    <p class="legend" id="metal-title">18K 戒圈材質</p>
+    <div class="swatches" role="group" aria-labelledby="metal-title">
+      <button aria-pressed="true" data-metal="0"><i style="--alloy:linear-gradient(135deg,#acaaa5,#fff 31%,#a29f98 62%,#faf5ee 91%)"></i>白金</button>
+      <button aria-pressed="false" data-metal="1"><i style="--alloy:linear-gradient(135deg,#ad7929,#fff0b6 32%,#ba843f 64%,#ffdc8a 92%)"></i>黃金</button>
+      <button aria-pressed="false" data-metal="2"><i style="--alloy:linear-gradient(135deg,#b55f46,#ffdac1 32%,#b46b50 64%,#ffd6be 92%)"></i>玫瑰金</button>
+    </div>
+    <div class="views" role="group" aria-label="觀看角度">
+      <button aria-pressed="true" data-angle="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 7.2a7.9 7.9 0 1 0 6.4 0M9.8 9.3a5.7 5.7 0 1 0 4.4 0M7 5l2.5-3h5L17 5l-5 5zM7 5h10"/></svg>全貌</button>
+      <button aria-pressed="false" data-angle="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8zM10 7h4l3 3v4l-3 3h-4l-3-3v-4zM8 2l2 5-8 1 5 2M16 2l-2 5 8 1-5 2M2 16l5-2M8 22l2-5-8-1M16 22l-2-5 8-1-5-2"/></svg>主鑽</button>
+      <button aria-pressed="false" data-angle="2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l4-4h10l4 4-9 9zM3 7h18M7 3l2 4 3 9 3-9 2-4M2 11l6 7h8l6-7M2 20l6-2M22 20l-6-2"/></svg>鑲座</button>
+    </div>
+  </section>
+  <!-- 現行版的向量路徑與漸層取自基準版 RingHero.tsx。僅在本機比較，不導向商品頁。 -->
+  <div id="comparison" aria-hidden="true">
+    <div id="variant-art">
+      <svg class="ring-drawing" viewBox="275 245 450 480">
+        <defs><linearGradient id="bandGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2DCAC" />
+      <stop offset="0.5" stop-color="#C49A5A" />
+      <stop offset="1" stop-color="#5E4526" />
+    </linearGradient>
+    <linearGradient id="diaGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2F8FF" />
+      <stop offset="0.5" stop-color="#C4D4EC" />
+      <stop offset="1" stop-color="#93A9C8" />
+    </linearGradient></defs>
+        <g><circle cx="500" cy="500" r="200" fill="none" stroke="#241b10" stroke-width="2" />
+      <circle cx="500" cy="500" r="170" fill="none" stroke="#241b10" stroke-width="2" />
+      <circle cx="500" cy="500" r="185" fill="none" stroke="url(#bandGold)" stroke-width="30" />
+      <circle cx="500" cy="500" r="197" fill="none" stroke="rgba(251,235,200,0.4)" stroke-width="1.2" />
+      <circle cx="500" cy="500" r="173" fill="none" stroke="rgba(94,69,38,0.8)" stroke-width="1.2" /></g>
+        <g class="ring-diamond">
+      <path d="M452 300 L446 324 M548 300 L554 324 M500 292 L500 322" stroke="#C49A5A" stroke-width="4" stroke-linecap="round" />
+      <ellipse cx="500" cy="322" rx="34" ry="9" fill="#8C6E42" opacity="0.7" />
+
+      <polygon points="470,268 530,268 560,296 500,350 440,296" fill="url(#diaGrad)" stroke="#F4F9FF" stroke-width="1.3" />
+      <line x1="440" y1="296" x2="560" y2="296" stroke="#F4F9FF" stroke-width="1" opacity="0.75" />
+      <line x1="470" y1="268" x2="530" y2="268" stroke="#FFFFFF" stroke-width="1" />
+      <line x1="470" y1="268" x2="452" y2="296" stroke="#FFFFFF" stroke-width="0.8" opacity="0.6" />
+      <line x1="530" y1="268" x2="548" y2="296" stroke="#FFFFFF" stroke-width="0.8" opacity="0.6" />
+      <line x1="470" y1="268" x2="500" y2="296" stroke="#FFFFFF" stroke-width="0.6" opacity="0.4" />
+      <line x1="530" y1="268" x2="500" y2="296" stroke="#FFFFFF" stroke-width="0.6" opacity="0.4" />
+      <line x1="440" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.8" opacity="0.5" />
+      <line x1="560" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.8" opacity="0.5" />
+      <line x1="500" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.6" opacity="0.4" />
+      <line x1="470" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.5" opacity="0.3" />
+      <line x1="530" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.5" opacity="0.3" /></g>
+        <g class="ring-sparkle" style="animation-delay:4.4s"><g transform="translate(500 300) rotate(0) scale(0.85)"><path d="M0 -60 L5 -6 L60 0 L5 6 L0 60 L-5 6 L-60 0 L-5 -6 Z" fill="#FFFFFF" opacity="0.95" />
+
+        <path d="M0 -26 L3 -3 L26 0 L3 3 L0 26 L-3 3 L-26 0 L-3 -3 Z" fill="#EAF2FF" opacity="0.8" transform="rotate(45)" />
+        <circle r="3.5" fill="#FFFFFF" /></g></g>
+        <g class="ring-sparkle" style="animation-delay:5.15s"><g transform="translate(500 300) rotate(24) scale(0.65)"><path d="M0 -60 L5 -6 L60 0 L5 6 L0 60 L-5 6 L-60 0 L-5 -6 Z" fill="#FFFFFF" opacity="0.95" />
+
+        <path d="M0 -26 L3 -3 L26 0 L3 3 L0 26 L-3 3 L-26 0 L-3 -3 Z" fill="#EAF2FF" opacity="0.8" transform="rotate(45)" />
+        <circle r="3.5" fill="#FFFFFF" /></g></g>
+      </svg>
+    </div>
+    <div id="original-copy"><strong>永裕工藝</strong>珠寶與戒指<span>瀏覽作品</span></div>
+  </div>
+  <div class="lockup" aria-hidden="true"><span class="monogram">YY</span>永裕工藝<small>台灣手工金工</small></div>
+</main>
+<footer>
+  <div class="toolbar">
+    <div class="guide" id="instructions">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V5a1.5 1.5 0 0 1 3 0v6-9a1.5 1.5 0 0 1 3 0v9-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7q0 7-7 7h-1q-3 0-5-3l-4-6q-.2-3 2.5-1L8 15z"/></svg>
+      <span class="mouse">拖曳旋轉・滾輪縮放</span><span class="touch">單指旋轉・雙指縮放</span>
+    </div>
+    <div class="tools">
+      <button id="out" aria-label="縮小"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14"/></svg></button>
+      <output aria-label="縮放比例">100%</output>
+      <button id="in" aria-label="放大"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14M10 3v14"/></svg></button>
+      <button id="reset" aria-label="重設視角" title="重設視角"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8a7 7 0 1 1 1.5 7M3 3v5h5"/></svg></button>
+    </div>
+  </div>
+  <p class="note">合成模型・概念展示<span>，非商品實拍</span></p>
+  <div class="film-controls">
+    <div class="versions" role="group" aria-label="同一時間切換開場">
+      <button id="original" aria-pressed="false">現行</button><button id="study" aria-pressed="true">研發</button>
+    </div>
+    <div class="timeline">
+      <input id="seek" type="range" min="0" max="7200" step="10" value="0" aria-label="開場時間，調整即暫停">
+      <span id="clock">0.00 / 7.20 秒</span>
+    </div>
+    <div class="intro-actions"><button id="pause">暫停動畫</button><button id="skip">略過開場</button></div>
+  </div>
+</footer>
+</div>
+<noscript>請開啟瀏覽器的指令碼功能以操作戒指。這是設計示意，非商品實拍。</noscript>
+
+<!-- 模型座標中 Y 軸朝向鑽石，鏡頭位於視圖座標的正 Z 軸。 -->
+<script type="x-shader/x-vertex" id="vertex">#version 300 es
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+uniform mat3 rotation, spin;
+uniform vec2 projection, offset;
+uniform float focus, lift;
+uniform bool stone;
+out vec3 localPosition, localNormal, viewPosition;
+void main(){
+  localPosition=position;
+  localNormal=normal;
+  vec3 p=stone ? spin*position*.495+vec3(0.,1.515+lift,0.) : position;
+  viewPosition=rotation*(p-vec3(0.,focus,0.));
+  float w=1.-viewPosition.z/8.;
+  gl_Position=vec4(viewPosition.xy*projection+offset*w,-viewPosition.z*.22,w);
+}
+</script>
+<script type="x-shader/x-fragment" id="fragment">#version 300 es
+precision highp float;
+in vec3 localPosition, localNormal, viewPosition;
+uniform vec3 metal;
+uniform mat3 rotation, spin;
+uniform bool stone;
+uniform vec4 planes[89];
+uniform int planeCount, maxBounces, channels;
+out vec4 color;
+
+// 攝影棚用長條反光板、黑旗和一面暖牆塑造輪廓，取樣方向固定在視圖空間。
+float strip(float x,float center,float width,float feather){
+  return 1.-smoothstep(width,width+feather,abs(x-center));
+}
+vec3 studio(vec3 d){
+  float y=d.y+.13*d.x-.08*d.z;
+  float s=d.x-.32*d.y+.15*d.z;
+  vec3 l=vec3(.022,.020,.018)+vec3(.26,.23,.20)*smoothstep(-.4,1.,y);
+  l+=vec3(1.12,1.08,1.03)*strip(y,.53,.17,.19)*(.35+.65*smoothstep(-.75,.3,d.z));
+  l+=vec3(.60,.63,.68)*strip(y,-.49,.17,.31);
+  l+=vec3(.31,.25,.18)*strip(y,-.88,.08,.16);
+  l*=1.-.94*strip(y,.12,.076,.065);
+  l*=1.-.88*strip(s,.41,.09,.08);
+  l+=vec3(3.5,3.55,3.6)*strip(s,-.68,.095,.065)*smoothstep(-.6,.32,d.y);
+  l+=vec3(2.7,2.45,2.1)*strip(s,.79,.035,.027)*smoothstep(-.85,.34,d.z);
+  l+=vec3(1.65,1.69,1.75)*strip(y,-.21,.016,.018);
+  l+=vec3(3.7,3.65,3.6)*strip(y,.84,.035,.06);
+  l+=vec3(1.15,1.13,1.09)*strip(s,.07,.12,.13)*smoothstep(.12,.78,d.z);
+  return l;
+}
+vec3 goldsmith(vec3 v){
+  vec3 n=normalize(rotation*localNormal);
+  if(dot(n,v)<0.) n=-n;
+  vec3 r=reflect(-v,n);
+  float edge=pow(1.-clamp(dot(n,v),0.,1.),5.);
+  vec3 F=metal+(1.-metal)*edge;
+  vec3 env=studio(r);
+  // 戒圈的內壁可見對側戒身，鑲座下方則以局部遮蔽壓低亮度。
+  vec3 p=localPosition;
+  float inner=smoothstep(.0,.93,dot(localNormal.xy,normalize(p.xy)))*(1.-smoothstep(.98,1.18,p.y));
+  float occlusion=1.-.48*inner;
+  float under=1.-smoothstep(.25,.66,length(p-vec3(0.,1.49,0.)));
+  occlusion*=1.-.55*under*(1.-smoothstep(1.23,1.52,p.y));
+  env=mix(env,studio(vec3(r.x,-r.y,r.z))*metal*.67,inner*strip(p.z,0.,.072,.046)*.76);
+  vec3 spec=pow(env,vec3(1.14))*F*occlusion*.76;
+  spec+=1.9*F*pow(max(0.,dot(r,normalize(vec3(-.68,.64,.38)))),150.);
+  spec+=.035*F*(.45+.55*n.y);
+  return spec;
+}
+
+// 內部光線與凸多面體的出射面取最近交點。各色獨立通過臨界角與反射判斷。
+vec3 lightBox(vec3 d){
+  float a=d.x+.21*d.z, b=d.y-.27*d.x;
+  float window=strip(a,-.44,.26,.032)+strip(a,.43,.19,.025)+strip(b,.72,.18,.018);
+  float flag=strip(b,-.08,.11,.03)+strip(a,.03,.047,.015);
+  vec3 c=mix(vec3(.015,.020,.037),vec3(.24,.29,.4),.5+.5*d.y);
+  c+=vec3(1.12,1.22,1.44)*window;
+  c*=1.-.985*min(1.,flag);
+  c*=1.-.96*strip(b+.48*a,.42,.05,.018);
+  c+=vec3(4.,4.,4.)*strip(b-.19*a,.18,.02,.006);
+  c+=vec3(3.,2.55,1.9)*strip(b,-.57,.05,.012);
+  c+=vec3(5.2)*strip(a,.85,.05,.01);
+  return c;
+}
+float travel(vec3 origin,vec3 incident,vec3 outward,float ior,int channel,mat3 turn){
+  vec3 rd=refract(incident,outward,1./ior);
+  vec3 p=origin+rd*.00001;
+  float attenuation=1.;
+  for(int bounce=0;bounce<maxBounces;bounce++){
+    float dist=10.;
+    vec3 face=outward;
+    for(int j=0;j<planeCount;j++){
+      vec4 plane=planes[j];
+      float denom=dot(rd,plane.xyz);
+      float numerator=plane.w-dot(p,plane.xyz);
+      if(denom>.00001 && numerator<dist*denom && numerator>.000001){
+        dist=numerator/denom;
+        face=plane.xyz;
+      }
+    }
+    if(dist>5.) break;
+    p+=rd*dist;
+    vec3 exitRay=refract(rd,-face,ior);
+    if(dot(exitRay,exitRay)>.01){
+      vec3 sky=lightBox(turn*exitRay);
+      return attenuation*sky[channel];
+    }
+    rd=reflect(rd,face);
+    attenuation*=.92;
+  }
+  return attenuation*lightBox(turn*rd)[channel]*.28;
+}
+vec3 diamond(vec3 v){
+  mat3 turn=rotation*spin;
+  vec3 ray=transpose(turn)*(-v);
+  vec3 n=normalize(localNormal);
+  vec3 spectrum=vec3(0.);
+  const vec3 indices=vec3(2.407,2.420,2.445);
+  for(int c=0;c<channels;c++)spectrum[c]=travel(localPosition,ray,n,indices[c],c,turn);
+  float normalF=pow((2.42-1.)/(2.42+1.),2.);
+  float F=normalF+(1.-normalF)*pow(1.-clamp(dot(-ray,n),0.,1.),5.);
+  vec3 reflected=turn*reflect(ray,n);
+  vec3 flash=.41*studio(reflected)+vec3(4.)*strip(reflected.x-.3*reflected.z,.13,.028,.02);
+  vec3 fire=mix(vec3(dot(spectrum,vec3(.25,.6,.15))),spectrum,.9);
+  return mix(fire*.81,flash,F)+vec3(.009,.011,.015);
+}
+void main(){
+  vec3 eye=normalize(vec3(0.,0.,8.)-viewPosition);
+  vec3 value=stone?diamond(eye):goldsmith(eye);
+  vec3 mapped=clamp((value*(2.51*value+.03))/(value*(2.43*value+.59)+.14),0.,1.);
+  color=vec4(pow(mapped,vec3(1./2.2)),1.);
+}
+</script>
+<script>
+'use strict'
+const $ = selector => document.querySelector(selector)
+const canvas = $('canvas'), stage = $('.stage')
+const metals = [...document.querySelectorAll('[data-metal]')]
+const views = [...document.querySelectorAll('[data-angle]')]
+</script>
+<script id="geometry">
+'use strict'
+const {sin, cos, PI, hypot, min, max, abs, pow} = Math
+const tau = 2*PI
+const clamp = (x,a=0,b=1) => max(a,min(x,b))
+const mix = (a,b,t) => a+(b-a)*t
+const ease = t => t*t*(3-2*t)
+const phase = (t,a,b) => ease(clamp((t-a)/(b-a)))
+const add = (a,b) => a.map((v,i)=>v+b[i])
+const sub = (a,b) => a.map((v,i)=>v-b[i])
+const mul = (a,f) => a.map(v=>v*f)
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+const norm = a => mul(a,1/(hypot(...a)||1))
+const cross = ([x,y,z],[u,v,w]) => [y*w-z*v,z*u-x*w,x*v-y*u]
+const polar = (r,y,a) => [r*cos(a),y,r*sin(a)]
+const turnY = a => [cos(a),0,-sin(a),0,1,0,sin(a),0,cos(a)]
+function transform(m,[x,y,z]){
+  return [0,1,2].map(i=>x*m[i]+y*m[i+3]+z*m[i+6])
+}
+function compose(a,b){
+  return [0,3,6].flatMap(i=>transform(a,b.slice(i,i+3)))
+}
+function orient(x,y,z){
+  const tilt=[1,0,0,0,cos(x),sin(x),0,-sin(x),cos(x)]
+  const roll=[cos(z),sin(z),0,-sin(z),cos(z),0,0,0,1]
+  return compose(roll,compose(tilt,turnY(y)))
+}
+
+// 平滑曲面共用頂點，鑽石各面則保留獨立法線。
+function mesh(){return {vertices:[],indices:[]}}
+function surface(target,along,around,point,closed=false){
+  const start=target.vertices.length/6, du=.0001, dv=.0001
+  for(let i=0;i<=along;i++){
+    const u=i/along, lo=closed?u-du:max(0,u-du), hi=closed?u+du:min(1,u+du)
+    for(let j=0;j<around;j++){
+      const v=j*tau/around, a=sub(point(hi,v),point(lo,v)), b=sub(point(u,v+dv),point(u,v-dv))
+      const n=norm(cross(a,b))
+      target.vertices.push(...point(u,v),...n)
+      if(i<along){
+        const h=start+i*around, k=h+j, l=h+(j+1)%around
+        target.indices.push(k,l,k+around,l,l+around,k+around)
+      }
+    }
+  }
+}
+
+function metalwork(){
+  const target=mesh()
+  // 圓角舒適內圈，外背圓拱，往鑲座收窄。參數由圈頂往右沿順時針方向行進。
+  const power=(v,e)=>Math.sign(v)*pow(abs(v),e)
+  surface(target,208,44,(u,v)=>{
+    const angle=tau*u, q=cos(angle), shoulder=phase(q,.45,.97)
+    const t=power(cos(v),.76), back=t<0 ? .069 : .102
+    const r=.992+t*back+shoulder*(.027+.02*t)
+    const width=(.133-.047*shoulder)*(1.-.09*t)
+    return [r*sin(angle),r*q,width*power(sin(v),.78)]
+  },true)
+  // 沿三次貝茲曲線掃出爪與拱橋的截面。基準軸垂直於該曲線所在的平面。
+  function sweep(points,side,radius,count=24){
+    const at=t=>{
+      const a=1-t
+      return [0,1,2].map(i=>a*a*a*points[0][i]+3*a*a*t*points[1][i]+3*a*t*t*points[2][i]+t*t*t*points[3][i])
+    }
+    surface(target,count,18,(u,v)=>{
+      const tangent=norm(sub(at(u+.0001),at(u-.0001)))
+      const other=norm(cross(side,tangent)), [x,y]=radius(u)
+      return add(at(u),add(mul(side,x*sin(v)),mul(other,y*cos(v))))
+    })
+  }
+  function bead(center,radius){
+    surface(target,12,20,(u,v)=>add(center,polar(radius*sin(PI*u),radius*cos(PI*u),v)))
+  }
+  for(const sign of [-1,1]){
+    sweep([[sign*.82,.55,0],[sign*.561,.867,0],[sign*.545,1.26,0],[sign*.363,1.386,0]],
+      [0,0,1],t=>[.094-.053*t,.059-.021*t],40)
+  }
+  for(let j=0;j<6;j++){
+    const a=(j+.5)*tau/6, side=[-sin(a),0,cos(a)]
+    const path=[[.075,1.063],[.305,1.139],[.516,1.404],[.486,1.545]].map(([r,y])=>polar(r,y,a))
+    sweep(path,side,t=>[.054-.019*t,.05-.014*t])
+    const tip=polar(.433,1.583,a)
+    sweep([path[3],polar(.48,1.574,a),polar(.456,1.582,a),tip],side,t=>[.035-.007*t,.036-.008*t],12)
+    bead(tip,.028)
+  }
+  // 腰下環箍連接六爪，側面保留透光的鏤空。
+  surface(target,100,14,(u,v)=>polar(.392+.028*cos(v),1.386+.023*sin(v),u*tau),true)
+  return target
+}
+
+function brilliant(){
+  const target=mesh(), planes=[]
+  function facet(...points){
+    const a=points[0]
+    let n=norm(cross(sub(points[1],a),sub(points[2],a)))
+    if(dot(n,a)<0)n=mul(n,-1)
+    planes.push(...n,dot(n,a))
+    const first=target.vertices.length/6
+    for(const p of points)target.vertices.push(...p,...n)
+    for(let j=1;j<points.length-1;j++)target.indices.push(first,first+j,first+j+1)
+  }
+  const step=PI/4, half=cos(step/2)
+  const table=i=>polar(.565,.322,i*step)
+  const star=i=>polar(.803,.022+.3*(1-.803*half)/.435,(i+.5)*step)
+  const top=i=>polar(1,.022,i*step), low=i=>polar(1,-.022,i*step)
+  const halfTip=i=>polar(.239,-.88+.858*.239*half,(i+.5)*step)
+  const culet=[0,-.88,0]
+  // 腰圍每段再細分。新增的弧中點仍在原主切面上，因此冠、亭各面保持平直。
+  function arc(a,b,apex,angle){
+    const n=cross(sub(b,a),sub(apex,a)), mid=polar(1,0,angle)
+    mid[1]=dot(n,sub(a,mid))/n[1]
+    return mid
+  }
+  facet(...Array.from({length:8},(_,i)=>table(i)))
+  for(let i=0;i<8;i++){
+    facet(table(i),table(i+1),star(i))
+    facet(table(i),star(i),top(i),star(i-1))
+    facet(culet,halfTip(i),low(i),halfTip(i-1))
+    for(const k of [i,i+.5]){
+      const a=top(k), b=top(k+.5), c=low(k), d=low(k+.5)
+      const high=arc(a,b,star(i),(k+.25)*step)
+      const deep=arc(c,d,halfTip(i),(k+.25)*step)
+      facet(a,high,b,star(i))
+      facet(c,deep,d,halfTip(i))
+      facet(a,high,deep,c)
+      facet(high,b,d,deep)
+    }
+  }
+  return {target,planes}
+}
+
+</script>
+<script>
+'use strict'
+async function renderer(gl){
+  const parallel=gl.getExtension('KHR_parallel_shader_compile')
+  const program=gl.createProgram()
+  for(const [type,id] of [[gl.VERTEX_SHADER,'#vertex'],[gl.FRAGMENT_SHADER,'#fragment']]){
+    const shader=gl.createShader(type)
+    gl.shaderSource(shader,$(id).textContent)
+    gl.compileShader(shader)
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader))
+    gl.attachShader(program,shader)
+    gl.deleteShader(shader)
+  }
+  gl.linkProgram(program)
+  const gem=brilliant(), band=metalwork()
+  while(parallel&&!gl.getProgramParameter(program,parallel.COMPLETION_STATUS_KHR)){
+    if(gl.isContextLost())return null
+    await new Promise(requestAnimationFrame)
+  }
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+  gl.useProgram(program)
+  const loc=name=>gl.getUniformLocation(program,name)
+  const u=Object.fromEntries(['stone','rotation','spin','offset','projection','focus','lift','metal'].map(key=>[key,loc(key)]))
+  function upload({vertices,indices}){
+    const vao=gl.createVertexArray()
+    gl.bindVertexArray(vao)
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW)
+    for(const i of [0,1]){
+      gl.enableVertexAttribArray(i)
+      gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,12*i)
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW)
+    const count=indices.length
+    return ()=>{
+      gl.bindVertexArray(vao)
+      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0)
+    }
+  }
+  const drawMetal=upload(band), drawGem=upload(gem.target)
+  gl.uniform4fv(loc('planes[0]'),new Float32Array(gem.planes))
+  gl.uniform1i(loc('planeCount'),gem.planes.length/4)
+  gl.uniform1i(loc('maxBounces'),5)
+  gl.uniform1i(loc('channels'),3)
+  gl.enable(gl.DEPTH_TEST)
+  gl.clearColor(0,0,0,0)
+  const alloys=[[.94,.914,.883],[1.,.56,.168],[1.,.434,.277]]
+  return (pose,alloy)=>{
+    const {x,y,z,zoom,focus,lift=0,twist=0,dx=0,dy=0,flash=0,roll=0}=pose
+    const {width:w,height:h}=stage.getBoundingClientRect()
+    if(!w||!h)return
+    const dpr=min(devicePixelRatio||1,2,Math.sqrt(2200000/(w*h)))
+    const width=Math.round(w*dpr),height=Math.round(h*dpr)
+    if(canvas.width!==width||canvas.height!==height){
+      canvas.width=width
+      canvas.height=height
+      gl.viewport(0,0,width,height)
+    }
+    const rot=orient(x,y,z), spin=turnY(twist)
+    const size=min(w/2.72,h/3.04)*zoom
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+    gl.uniform2f(u.projection,2*size/w,2*size/h)
+    gl.uniform2f(u.offset,dx*2,dy*2-.06*clamp(1.5-zoom)*2)
+    gl.uniformMatrix3fv(u.rotation,false,rot)
+    gl.uniformMatrix3fv(u.spin,false,spin)
+    gl.uniform1f(u.focus,focus)
+    gl.uniform1f(u.lift,lift)
+    gl.uniform1i(u.stone,0)
+    gl.uniform3fv(u.metal,alloys[alloy])
+    drawMetal()
+    gl.uniform1i(u.stone,1)
+    drawGem()
+    $('#shade').style.opacity=clamp((1.42-zoom)*2.4)*(1-clamp(abs(dx)*5))
+    const star=$('#spark')
+    star.style.opacity=flash
+    if(flash){
+      const [px,py,pz]=transform(rot,add([0,1.515+lift-focus,0],transform(spin,[-.175,.159,.16])))
+      star.style.left=w*(.5+dx)+px*size/(1-pz/8)+'px'
+      star.style.top=h*(.5-dy+.06*clamp(1.5-zoom))-py*size/(1-pz/8)+'px'
+      star.style.transform='translate(-50%,-50%) rotate('+roll+'deg) scale('+flash*min(1.35,size/175)+')'
+    }
+  }
+}
+
+const presets=[
+  {x:.65,y:.61,z:-.43,zoom:1,focus:.29},
+  {x:1.43,y:.21,z:-.08,zoom:2.03,focus:1.498},
+  {x:.105,y:-.33,z:0,zoom:1.86,focus:1.17}
+]
+const mobile=matchMedia('(max-width:760px)')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const duration=7200
+function opening(ms){
+  const t=ms/1000, pulse=phase(t,0,.86)-phase(t,.86,1.88)
+  const turn=phase(t,1.71,3.42), drop=phase(t,3.31,4.39)
+  const rise=phase(t,.41,1.22), settle=phase(t,4.35,5.85), end=phase(t,5.35,6.55)
+  const lift=rise*(1-drop)*1.34
+  const entrance=phase(t,0,1.63), angle=phase(t,3.45,4.58)
+  const framing=mobile.matches ? 0 : .165
+  const glint=(at,width)=>pow(max(0,1-abs(t-at)/width),1.48)
+  return {
+    x:.65-.48*entrance+.28*angle-.32*end,
+    y:.61*(1-entrance)+tau*turn-.37*angle+.37*end,
+    z:-.43*(1-entrance)+.12*angle-.12*end,
+    zoom:1+.74*pulse-.24*entrance+.185*angle+.015*settle-(mobile.matches ? .46 : .40)*end-framing*(entrance-drop),
+    focus:.29+.52*(rise-drop),lift,twist:1.75*(rise-drop),
+    dx:mobile.matches?0:-.165*end,dy:mobile.matches ? .16*end : 0,
+    flash:glint(4.55,.25)+.72*glint(5.19,.23),roll:t<4.9?9:33,
+    title:phase(t,5.76,6.54)
+  }
+}
+
+let pose={...presets[0]}, angleIndex=0, alloy=0, tween=null, film=null, draw, pending=0, first=true
+const points=new Map()
+function schedule(){
+  if(draw&&!pending&&!document.hidden)pending=requestAnimationFrame(frame)
+}
+function frame(now){
+  pending=0
+  if(!draw)return
+  if(film){
+    if(!film.paused)film.time=clamp(now-film.start,0,duration)
+    if(film.time>=duration&&!film.paused){finish();return}
+    const scene=opening(film.time)
+    if(film.original){
+      for(const animation of film.animations)animation.currentTime=film.time
+    }else{
+      draw(scene,alloy)
+    }
+    $('.lockup').style.opacity=scene.title
+    $('.exhibit').style.setProperty('--header-opacity',film.original?1:1-scene.title)
+    $('#seek').value=film.time
+    const seconds=(film.time/1000).toFixed(2)
+    $('#seek').setAttribute('aria-valuetext',seconds+' 秒')
+    $('#clock').textContent=seconds+' / 7.20 秒'
+    if(!film.paused)schedule()
+  }else{
+    if(tween){
+      const t=phase(now,tween.start,tween.start+620)
+      for(const key in pose)pose[key]=mix(tween.from[key],tween.to[key],t)
+      if(t===1)tween=null
+      else schedule()
+    }
+    draw(pose,alloy)
+    $('output').value=Math.round(pose.zoom*100)+'%'
+    $('#out').disabled=pose.zoom<=.62
+    $('#in').disabled=pose.zoom>=3.3
+  }
+  if(first){
+    first=false
+    performance.mark('ring-drawn')
+    requestAnimationFrame(()=>performance.mark('ring-next-frame'))
+  }
+}
+function select(group,index){
+  group.forEach((button,i)=>button.setAttribute('aria-pressed',String(index===i)))
+}
+function preset(i){
+  angleIndex=i
+  const from={...pose},to=presets[i]
+  for(const k of ['x','y'])from[k]-=Math.round((from[k]-to[k])/tau)*tau
+  if(reduced.matches){pose={...to};tween=null}
+  else tween={from,to,start:performance.now()}
+  select(views,i)
+  schedule()
+}
+function zoomBy(scale){
+  tween=null
+  pose.zoom=clamp(pose.zoom*scale,.62,3.3)
+  const goal=angleIndex?presets[angleIndex]:{zoom:2.35,focus:1.45}
+  pose.focus=mix(presets[0].focus,goal.focus,phase(pose.zoom,1,goal.zoom))
+  schedule()
+}
+function rotate(dx,dy){
+  tween=null
+  pose.y+=dx
+  pose.x+=dy
+  select(views,-1)
+  schedule()
+}
+metals.forEach((button,i)=>button.onclick=()=>{alloy=i;select(metals,i);schedule()})
+views.forEach((button,i)=>button.onclick=()=>preset(i))
+$('#reset').onclick=()=>preset(0)
+$('#out').onclick=()=>zoomBy(1/1.18)
+$('#in').onclick=()=>zoomBy(1.18)
+canvas.addEventListener('wheel',e=>{
+  if(!draw||film||e.ctrlKey)return
+  e.preventDefault()
+  zoomBy(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?300:1),-240,240)*.0015))
+},{passive:false})
+canvas.onpointerdown=e=>{
+  if(film||!draw||e.button!==0||points.size>=2)return
+  canvas.setPointerCapture(e.pointerId)
+  points.set(e.pointerId,[e.clientX,e.clientY])
+}
+function distance(){
+  const [a,b]=points.values()
+  return max(1,hypot(a[0]-b[0],a[1]-b[1]))
+}
+canvas.onpointermove=e=>{
+  const prev=points.get(e.pointerId)
+  if(!prev||film)return
+  const pinch=points.size===2?distance():0
+  points.set(e.pointerId,[e.clientX,e.clientY])
+  if(pinch)zoomBy(distance()/pinch)
+  else{
+    const speed=4.2/max(280,min(canvas.clientWidth,canvas.clientHeight))
+    rotate((e.clientX-prev[0])*speed,(e.clientY-prev[1])*speed)
+  }
+}
+for(const name of ['pointerup','pointercancel','lostpointercapture']){
+  canvas.addEventListener(name,e=>points.delete(e.pointerId))
+}
+canvas.onkeydown=e=>{
+  if(film||!draw)return
+  const actions={
+    ArrowLeft:()=>rotate(-.14,0),ArrowRight:()=>rotate(.14,0),
+    ArrowUp:()=>rotate(0,-.14),ArrowDown:()=>rotate(0,.14),
+    '+':()=>zoomBy(1.15),'=':()=>zoomBy(1.15),'-':()=>zoomBy(1/1.15),Home:()=>preset(0)
+  }
+  if(Object.hasOwn(actions,e.key)){e.preventDefault();actions[e.key]()}
+}
+function toggle(){
+  if(!film)return
+  film.paused=!film.paused
+  film.start=performance.now()-film.time
+  $('#pause').textContent=film.paused?'繼續動畫':'暫停動畫'
+  schedule()
+}
+function finish(){
+  film=null
+  $('.exhibit').classList.remove('playing','show-original')
+  canvas.tabIndex=0
+  $('#play').focus({preventScroll:true})
+  schedule()
+}
+$('#play').onclick=()=>{
+  points.clear()
+  tween=null
+  film={time:0,start:performance.now(),paused:reduced.matches,original:false,animations:[]}
+  $('.exhibit').style.removeProperty('--header-opacity')
+  $('.exhibit').classList.add('playing')
+  if(mobile.matches)window.scrollTo(0,0)
+  $('.lockup').style.opacity=0
+  $('#spark').style.opacity=0
+  select([$('#original'),$('#study')],1)
+  $('#pause').textContent=film.paused?'播放動畫':'暫停動畫'
+  canvas.tabIndex=-1
+  $('#pause').focus({preventScroll:true})
+  schedule()
+}
+function compare(original){
+  if(!film)return
+  film.original=original
+  $('.exhibit').classList.toggle('show-original',original)
+  select([$('#original'),$('#study')],original?0:1)
+  if(original)film.animations=$('#comparison').getAnimations({subtree:true})
+  schedule()
+}
+$('#original').onclick=()=>compare(true)
+$('#study').onclick=()=>compare(false)
+$('#seek').oninput=e=>{
+  if(!film)return
+  if(!film.paused)toggle()
+  film.time=Number(e.target.value)
+  schedule()
+}
+reduced.onchange=()=>{
+  if(reduced.matches){
+    if(film&&!film.paused)toggle()
+    if(tween){pose={...tween.to};tween=null;schedule()}
+  }
+}
+$('#skip').onclick=finish
+$('#pause').onclick=toggle
+document.addEventListener('keydown',e=>{if(film&&e.key==='Escape')finish()})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&film&&!film.paused)toggle()
+  if(!document.hidden)schedule()
+})
+new ResizeObserver(schedule).observe(stage)
+function unavailable(){
+  generation++
+  draw=null
+  if(film)finish()
+  $('#error').classList.remove('busy')
+  $('#error p').textContent='目前無法顯示立體戒指，請啟用瀏覽器的硬體加速後重新整理。'
+  $('#error').hidden=false
+  canvas.hidden=true
+  for(const b of document.querySelectorAll('button'))b.disabled=true
+}
+let generation=0
+async function init(){
+  const attempt=++generation
+  try{
+    const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'})
+    if(!gl){unavailable();return}
+    const ready=await renderer(gl)
+    if(attempt!==generation||!ready||gl.isContextLost())return
+    draw=ready
+    $('#error').hidden=true
+    canvas.hidden=false
+    for(const b of document.querySelectorAll('button'))b.disabled=false
+    schedule()
+  }catch(error){
+    console.error(error)
+    unavailable()
+  }
+}
+for(const b of document.querySelectorAll('button'))b.disabled=true
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();unavailable()})
+canvas.addEventListener('webglcontextrestored',init)
+// 先送出品牌與戒形草圖，避免首次編譯期間整頁空白。
+requestAnimationFrame(()=>requestAnimationFrame(init))
+</script>
+</body>
+</html>
