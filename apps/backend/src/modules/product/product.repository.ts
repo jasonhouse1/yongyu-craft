@@ -2,6 +2,7 @@
 import type { ProjectMedia } from "../work/public-media";
 import { readPair } from "../../shared/shutdown";
 import { prisma } from "../../shared/db/prisma";
+import { publicPrice } from "../work/public-price";
 
 export type PriceType = "fixed" | "range" | "inquiry";
 
@@ -41,9 +42,7 @@ function mapWorkToProduct(work: WorkRecord, project: ProjectMedia): Product {
     category: work.categoryId,
     description: work.descriptionZh,
     priceType: work.priceType as PriceType,
-    price: work.price ? Number(work.price) : undefined,
-    priceMin: work.priceMin ? Number(work.priceMin) : undefined,
-    priceMax: work.priceMax ? Number(work.priceMax) : undefined,
+    ...publicPrice(work),
     currency: work.currency,
     imageUrl: project(work).coverImage || undefined,
     isAvailable: work.isAvailable,

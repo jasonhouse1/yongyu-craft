@@ -1,5 +1,6 @@
 ﻿import { readPair } from "../../shared/shutdown";
 import { prisma } from "../../shared/db/prisma";
+import { publicPrice } from "./public-price";
 import type { ProjectMedia } from "./public-media";
 import { WorkSnapshot } from "./work-snapshot";
 
@@ -80,9 +81,7 @@ export class WorkRepository {
       weight: work.weight ?? undefined,
       year: work.year ?? undefined,
       priceType: work.priceType as WorkPriceTypeValue,
-      price: work.price ? Number(work.price) : undefined,
-      priceMin: work.priceMin ? Number(work.priceMin) : undefined,
-      priceMax: work.priceMax ? Number(work.priceMax) : undefined,
+      ...publicPrice(work),
       currency: work.currency,
       isAvailable: work.isAvailable,
       isCustomizable: work.isCustomizable,
