@@ -2,9 +2,11 @@ import 'global-jsdom/register'
 import { test, before, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement } from 'react'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import userEvent from '@testing-library/user-event'
 import InquiryForm from '../app/inquiry/_components/InquiryForm'
+import { readAttempt } from '../app/inquiry/_components/attempt'
 
 // React 需要知道這是 act 測試環境。
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -26,6 +28,107 @@ async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/Email/), 'a@example.test')
   await user.type(screen.getByLabelText(/需求說明/), '請問可以調整尺寸嗎？')
 }
+
+test('RT-03／08 同一網址由甲改指乙，仍送甲，表單與回執都不顯示乙', async () => {
+  const user = userEvent.setup({ delay: null })
+  const sent: unknown[] = []
+  nextFetch = async (body, init) => {
+    sent.push([body.workId, body.inquiryType, new Headers(init.headers).get('Idempotency-Key')])
+    return sent.length === 1 ? fail() : ok()
+  }
+  const first = render(createElement(InquiryForm, { requestedWorkId: 'alias', workId: 'A' }))
+  await fillRequired(user)
+  await user.click(screen.getByRole('button'))
+  await screen.findByRole('alert')
+  first.unmount()
+  render(createElement(InquiryForm, { requestedWorkId: 'alias', workId: 'B', initialType: 'custom',
+    workTitle: '作品乙', workContext: '作品乙' }))
+  await screen.findByText(/沿用原作品編號核對/)
+  assert.equal(screen.queryByText(/作品乙/), null)
+  await fillRequired(user)
+  await user.click(screen.getByRole('button'))
+  await screen.findByRole('heading')
+  assert.equal(screen.queryByText(/作品乙/), null)
+  assert.deepEqual(sent[1], sent[0])
+  assert.deepEqual((sent[1] as unknown[]).slice(0, 2), ['A', 'artwork'])
+})
+
+test('RT-04 舊紀錄無法還原時不代送，明確另填才解除，可靠的一般模式可還原', async () => {
+  const scope = 'yyc-inquiry:work:alias'
+  const old = { expires: Date.now() + 60000, value: crypto.randomUUID() }
+  for (const extra of [{ detached: true }, { workId: null }]) {
+    window.sessionStorage.setItem(scope, JSON.stringify({ ...old, ...extra }))
+    assert.equal(readAttempt(scope)?.workId, null)
+  }
+  window.sessionStorage.setItem('yyc-inquiry:general', JSON.stringify(old))
+  assert.equal(readAttempt('yyc-inquiry:general')?.workId, null)
+  window.sessionStorage.setItem(scope, JSON.stringify(old))
+  assert.equal(readAttempt(scope)?.workId, undefined)
+  const user = userEvent.setup({ delay: null })
+  render(createElement(InquiryForm, { workId: 'B', requestedWorkId: 'alias' }))
+  await screen.findByText(/舊紀錄無法確認/)
+  assert.equal(document.querySelector('form'), null)
+  assert.ok(readAttempt(scope)?.value === old.value)
+  await user.click(screen.getByRole('button', { name: '另填一筆新需求' }))
+  assert.equal(readAttempt(scope), undefined)
+  assert.ok(screen.getByRole('button', { name: '送出詢價' }))
+})
+
+test('RT-05／06 修改內容仍拒絕，按下另送前不能因表單提交而換識別', async () => {
+  const user = userEvent.setup({ delay: null })
+  const keys: (string | null)[] = []
+  nextFetch = async (_, init) => {
+    keys.push(new Headers(init.headers).get('Idempotency-Key'))
+    if (keys.length === 1) return fail()
+    if (keys.length === 2) return { ok: false, status: 409, json: async () => ({ code: 'ATTEMPT_CONFLICT' }) }
+    return ok()
+  }
+  render(createElement(InquiryForm, { workId: 'A' }))
+  await fillRequired(user)
+  await user.click(screen.getByRole('button'))
+  await screen.findByRole('alert')
+  await user.type(screen.getByLabelText(/需求說明/), '修改')
+  await user.click(screen.getByRole('button'))
+  const another = await screen.findByRole('button', { name: '將新內容另送一筆' })
+  fireEvent.submit(another.closest('form')!)
+  assert.equal(keys.length, 2)
+  assert.ok(keys[0] && keys[0] === keys[1])
+  await user.click(another)
+  await screen.findByRole('heading')
+  assert.equal(keys.length, 3)
+  assert.ok(keys[2] && keys[2] !== keys[0])
+})
+
+test('RT-07 伺服器首屏鎖定，儲存停用時同頁連按與重試仍沿用識別', async () => {
+  const html = renderToString(createElement(InquiryForm))
+  assert.match(html, /<fieldset[^>]*disabled/)
+  assert.match(html, /<button[^>]*disabled/)
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'sessionStorage')!
+  Object.defineProperty(window, 'sessionStorage', { configurable: true, get() { throw Error('disabled') } })
+  try {
+    const user = userEvent.setup({ delay: null })
+    const keys: (string | null)[] = []
+    let unblock!: (result: FetchResult) => void
+    nextFetch = async (_, init) => {
+      keys.push(new Headers(init.headers).get('Idempotency-Key'))
+      return keys.length === 1 ? new Promise(resolve => { unblock = resolve }) : ok()
+    }
+    render(createElement(InquiryForm))
+    await fillRequired(user)
+    const form = screen.getByRole('button').closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    assert.equal(keys.length, 1)
+    unblock(await fail())
+    await screen.findByRole('alert')
+    assert.ok(screen.getByText(/請留在本頁重試/))
+    await user.click(screen.getByRole('button'))
+    await screen.findByRole('heading')
+    assert.deepEqual(keys, [keys[0], keys[0]])
+  } finally {
+    Object.defineProperty(window, 'sessionStorage', descriptor)
+  }
+})
 
 test('需求說明與姓名不得只填空白，信箱格式交給後端判斷並聚焦錯誤欄位', async () => {
   let calls = 0

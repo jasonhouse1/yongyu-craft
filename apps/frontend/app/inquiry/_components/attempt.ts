@@ -8,7 +8,9 @@ export function readAttempt(scope: string): { value: string; detached: boolean; 
       return {
         value: record.value,
         detached: record.detached === true,
-        workId: typeof record.workId === "string" || record.workId === null ? record.workId : undefined,
+        // 舊版缺欄位時，只有明確改送一般詢價或原本就沒有作品參數才能還原。
+        workId: record.detached === true || scope === "yyc-inquiry:general" || record.workId === null
+          ? null : typeof record.workId === "string" && record.workId.trim() ? record.workId : undefined,
       };
     }
     window.sessionStorage.removeItem(scope);
@@ -19,5 +21,6 @@ export function saveAttempt(scope: string, value?: string, detached = false, wor
   try {
     if (value) window.sessionStorage.setItem(scope, JSON.stringify({ value, detached, workId, expires: Date.now() + lifetime }));
     else window.sessionStorage.removeItem(scope);
-  } catch { /* 以元件內的識別繼續送出。 */ }
+    return true;
+  } catch { return false; }
 }

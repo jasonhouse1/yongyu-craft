@@ -35,32 +35,37 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
   const [inquiryType, setInquiryType] = useState<string>(initialType);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState<Problem>();
-  const [status, setStatus] = useState<"idle" | "pending" | "sending" | "success" | "previous">("idle");
+  const [status, setStatus] = useState<"checking" | "unresolved" | "idle" | "pending" | "sending" | "success" | "previous">("checking");
   const [detached, setDetached] = useState(false);
+  const [pageOnly, setPageOnly] = useState(false);
   const attempt = useRef<string | undefined>(undefined);
   const locked = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
-  const [recoveringId, setRecoveringId] = useState<string>();
-  const linkedId = workId ?? recoveringId;
+  // undefined 是新表單，null 是首次送出時明確無作品。不可用 ?? 回填新作品。
+  const [originalId, setOriginalId] = useState<string | null>();
+  const linkedId = detached ? undefined : originalId === undefined ? workId : originalId ?? undefined;
+  const originalUnavailable = Boolean(linkedId && linkedId !== workId);
+  const showWork = Boolean(linkedId && linkedId === workId);
   const scopeId = requestedWorkId || workId;
   const scope = "yyc-inquiry:" + (scopeId ? "work:" + scopeId : "general");
   const sending = status === "sending";
+  const disabled = sending || status === "checking";
   const received = status === "success" || status === "previous";
 
   useEffect(() => {
-    // 逾時後重整可能遇到作品下架。只有本站先前保存的同作品紀錄才可恢復關聯。
     const saved = readAttempt(scope);
-    if (!workId && requestedWorkId && saved && !saved.detached) {
-      setRecoveringId(saved.workId === undefined ? requestedWorkId : saved.workId ?? undefined);
-    }
-    setDetached(saved?.detached ?? false);
-    if (saved?.value === "done") setStatus("previous");
-    else if (saved) {
+    if (!saved) setStatus("idle");
+    else if (saved.value === "done") setStatus("previous");
+    else if (saved.workId === undefined) setStatus("unresolved");
+    else {
       attempt.current = saved.value;
+      setOriginalId(saved.workId);
+      setDetached(saved.detached);
+      if (saved.workId !== workId) setInquiryType("artwork");
       setStatus("pending");
     }
-  }, [scope, workId, requestedWorkId]);
+  }, [scope, workId]);
 
   useEffect(() => {
     if (received) {
@@ -77,7 +82,8 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
     setStatus("idle");
     setProblem(undefined);
     setDetached(false);
-    setRecoveringId(undefined);
+    setPageOnly(false);
+    setOriginalId(undefined);
     setName("");
     setEmail("");
     setPhone("");
@@ -86,9 +92,9 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
     requestAnimationFrame(() => document.getElementById("f-name")?.focus());
   }
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (locked.current || received) return;
+  async function send(another = false) {
+    if (disabled || locked.current || received || status === "unresolved") return;
+    if (problem === "conflict" && !another) return;
     const missing = !name.trim() ? "name" : !email.trim() ? "email" : !message.trim() ? "message" : null;
     if (missing) {
       setProblem(missing);
@@ -96,14 +102,15 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
       return;
     }
     locked.current = true;
-    const withoutWork = detached || problem === "work" || (Boolean(recoveringId) && problem === "conflict");
-    if (problem === "conflict" || problem === "work") attempt.current = undefined;
+    const withoutWork = detached || problem === "work" || (originalUnavailable && another);
+    if (another || problem === "work") attempt.current = undefined;
     setDetached(withoutWork);
     setProblem(undefined);
     setStatus("sending");
     try {
       attempt.current ??= crypto.randomUUID();
-      saveAttempt(scope, attempt.current, withoutWork, withoutWork ? null : linkedId ?? null);
+      const stored = saveAttempt(scope, attempt.current, withoutWork, withoutWork ? null : linkedId ?? null);
+      setPageOnly(!stored);
       await submitInquiry({
         name: name.trim(), email: email.trim(), phone: phone.trim() || undefined,
         inquiryType: withoutWork ? "artwork" : inquiryType,
@@ -121,13 +128,22 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
     }
   }
 
+  if (status === "unresolved") {
+    return (
+      <div className="inquiry-receipt">
+        <p role="status">上次詢價結果尚未確認。舊紀錄無法確認原作品，請先查看收件信箱，避免重複送出。</p>
+        <button type="button" onClick={beginAnother}>另填一筆新需求</button>
+      </div>
+    );
+  }
+
   if (received) {
     return (
       <div role="status" aria-live="polite" className="inquiry-receipt">
         <h2 ref={heading} tabIndex={-1}>{t.successTitle}</h2>
         <p>
           {status === "previous" ? "此分頁稍早已送出一筆詢價。" :
-            workTitle && !detached ? `已收到您對「${workTitle}」的詢問。` : "已收到您的詢問。"}
+            workTitle && showWork ? `已收到您對「${workTitle}」的詢問。` : "已收到您的詢問。"}
           請留意您填寫的電子郵件，無需重複送出。
         </p>
         <Link href="/works">← {messages.works.backToWorks}</Link>
@@ -145,14 +161,15 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
   );
 
   return (
-    <form className="inquiry-form" onSubmit={handleSubmit} noValidate>
-      {detached ? <p className="inquiry-work">一般詢價</p> : workContext}
+    <form className="inquiry-form" onSubmit={e => { e.preventDefault(); void send(); }} noValidate>
+      {status === "checking" ? null : detached || originalId === null ? <p className="inquiry-work">一般詢價</p>
+        : originalUnavailable ? <p className="inquiry-work">原作品目前無法顯示。請選擇上次的詢價類型，系統會沿用原作品編號核對。</p>
+          : workContext}
       <p>標有 * 的欄位為必填。</p>
       {status === "pending" && (
         <p role="status">上次送出結果尚未確認。為保護隱私，本頁未儲存填寫內容。請重新填入相同的姓名、電子郵件、電話（如有）、詢價類型與需求說明，再送出核對。</p>
       )}
-      {recoveringId && !detached && <p>原作品目前無法顯示。請選擇上次的詢價類型，系統會沿用原作品編號核對。</p>}
-      <fieldset disabled={sending} aria-busy={sending}>
+      <fieldset disabled={disabled} aria-busy={disabled}>
         <div>
           <label htmlFor="f-name">您的名字 *</label>
           <input id="f-name" required value={name} autoComplete="name" {...invalid("name")}
@@ -190,7 +207,7 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
         <div>
           <label htmlFor="f-message">需求說明 *</label>
           <textarea id="f-message" rows={3} required value={message} {...invalid("message")}
-            placeholder={workId && !detached ? "想了解價格、尺寸調整或製作時間？" : "請描述您想詢問的作品、款式或服務。"}
+            placeholder={linkedId ? "想了解價格、尺寸調整或製作時間？" : "請描述您想詢問的作品、款式或服務。"}
             onChange={({ currentTarget }) => {
               currentTarget.setCustomValidity(currentTarget.value.trim() ? "" : errors.message);
               setMessage(currentTarget.value);
@@ -200,12 +217,20 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
         </div>
       </fieldset>
       {problem && !["name", "email", "message"].includes(problem) && errorMessage}
+      {pageOnly && problem === "unknown" && (
+        <p>瀏覽器無法保留核對紀錄。請留在本頁重試，不要重新整理或關閉分頁。</p>
+      )}
       <div role="status" aria-live="polite" className="sr-only">{sending ? t.submitting : ""}</div>
-      <button type="submit" className="btn-cta-outline" disabled={sending} aria-busy={sending}
-        aria-describedby={problem ? "inquiry-submit-error" : undefined}>
-        {sending ? t.submitting : problem === "work" ? "改用一般詢價送出" :
-          problem === "conflict" ? recoveringId ? "改用一般詢價另送一筆" : "將新內容另送一筆" : t.submit}
-      </button>
+      {problem === "conflict" ? (
+        <button type="button" className="btn-cta-outline" onClick={() => void send(true)} aria-describedby="inquiry-submit-error">
+          {originalUnavailable ? "改用一般詢價另送一筆" : "將新內容另送一筆"}
+        </button>
+      ) : (
+        <button type="submit" className="btn-cta-outline" disabled={disabled} aria-busy={disabled}
+          aria-describedby={problem ? "inquiry-submit-error" : undefined}>
+          {sending ? t.submitting : problem === "work" ? "改用一般詢價送出" : t.submit}
+        </button>
+      )}
     </form>
   );
 }
