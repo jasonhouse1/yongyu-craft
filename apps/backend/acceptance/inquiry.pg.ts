@@ -34,6 +34,7 @@ const isolated = vi.hoisted(() => {
   process.env.RESEND_FROM_EMAIL = "test-from@example.invalid";
   process.env.INQUIRY_NOTIFY_EMAIL = "test-studio@example.invalid";
   return {
+    beforeMemberUpdate: undefined as (() => Promise<void>) | undefined,
     url: "", beforeReviewScan: undefined as (() => Promise<void>) | undefined, afterEvents: undefined as (() => Promise<void>) | undefined, failEvent: false, rejectConfirmation: false, session,
     connection: {
       host: "127.0.0.1", port: 54329, user: "yy_r5_test", database: "yongyu_r5_acceptance",
@@ -51,6 +52,11 @@ vi.mock("../src/shared/db/prisma", async () => {
   return { prisma: client.$extends({ query: { inquiry: {
     async findMany({ args, query }) {
       if (args.select?.id === true && Object.keys(args.select).length === 1) await isolated.beforeReviewScan?.();
+      return query(args);
+    },
+  }, member: {
+    async updateMany({ args, query }) {
+      await isolated.beforeMemberUpdate?.();
       return query(args);
     },
   }, outboxEvent: {
@@ -85,6 +91,31 @@ async function listen(server: ReturnType<typeof createServer>) {
   if (!address || typeof address === "string") throw Error("測試服務啟動失敗");
   return "http://127.0.0.1:" + address.port;
 }
+
+if (process.env.YY_FIX_CHECK) it("FIX01 發布阻塞定向驗收", async () => {
+  try {
+    const [guard] = await prisma.$queryRaw<{ ok: boolean }[]>`
+      SELECT current_database() = 'yongyu_r5_acceptance' AND current_user = 'yy_r5_test'
+        AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 54329 AS ok`;
+    if (!guard?.ok || await prisma.inquiry.count() || await prisma.outboxEvent.count()
+      || await prisma.work.count() || await prisma.member.count()) throw Error("拒絕使用非空或非隔離驗收庫");
+    const check = process.env.YY_FIX_CHECK;
+    if (check === "ALL" || check === "RF01") {
+      const { checkRetry } = await import("./release-retry.pg");
+      await checkRetry();
+    }
+    if (check === "ALL" || check === "RF02") {
+      const { checkPrice } = await import("./release-price.pg");
+      await checkPrice(isolated.session);
+    }
+    if (check === "ALL" || check === "RF03") {
+      const { checkMember } = await import("./release-member.pg");
+      await checkMember(isolated);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+}, 300_000);
 
 if (process.env.YY_CAPACITY_CHECK === "RH3") it("RH3 隔離主庫版本與媒體壓力", async () => {
   const reader = new PrismaClient({ adapter: new PrismaPg({ ...isolated.connection, max: 2 }) });

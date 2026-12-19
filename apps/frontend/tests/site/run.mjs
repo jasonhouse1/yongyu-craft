@@ -73,6 +73,8 @@ function sandbox() {
     'app/globals.css', 'app/layout.tsx', 'app/page.tsx', 'app/works', 'app/contact', 'app/inquiry', 'app/about',
     'app/admin/layout.tsx', 'app/admin/page.tsx', 'app/admin/login', 'app/admin/inquiries', 'app/member/layout.tsx', 'app/member/favorites',
     'app/member/page.tsx', 'app/member/inquiries',
+    ...(process.argv.includes('release-member') ? ['app/member/register', 'app/member/forgot-password',
+      'app/member/verify', 'app/member/reset-password', 'app/member/useMailCredential.ts'] : []),
     ...(controlledMedia ? ['public/robots.txt', 'next.config.ts', 'app/media', 'app/api/admin/media', 'lib/server/media'] :
       ['main','angle-side','detail-1','detail-2'].map(name => 'public' + image(name)))]) {
     fs.cpSync(path.join(frontend, item), path.join(dir, item), {
@@ -94,10 +96,11 @@ function sandbox() {
 async function run() {
   const suites = ['inquiry', 'admin', 'gallery', 'regression', 'brand-member', 'work-detail', 'favorites', 'admin-login', 'inquiry-detached', 'work-visibility', 'media-approval']
   const selected = process.argv.slice(2)
-  const postgresLogin = selected.length === 1 && selected[0] === 'admin-login-pg'
+  const checkPrice = selected.length === 1 && selected[0] === 'release-price'
+  const isolatedBackend = checkPrice || (selected.length === 1 && ['admin-login-pg', 'release-fix-pg'].includes(selected[0]))
   const backend = process.env.YY_PG_BROWSER_ORIGIN
-  if (postgresLogin && !/^http:\/\/127\.0\.0\.1:\d+$/.test(backend ?? '')) {
-    throw Error('實庫登入驗收僅接受隔離後端')
+  if (isolatedBackend && !/^http:\/\/127\.0\.0\.1:\d+$/.test(backend ?? '')) {
+    throw Error('此驗收僅接受隔離後端')
   }
   sandbox()
   if (checkRsc) media = await (await import('./media-http.mjs')).setupMedia(dir)
@@ -105,7 +108,7 @@ async function run() {
   service.listen(0, host)
   await once(service, 'listening')
   const env = { ...media?.env, TEMP: dir, TMP: dir, TMPDIR: dir, NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'development',
-    NEXT_PUBLIC_API_URL: postgresLogin ? backend : origin(service.address().port) }
+    NEXT_PUBLIC_API_URL: isolatedBackend ? backend : origin(service.address().port) }
   for (const k of ['SystemRoot','PATH','COMSPEC','PATHEXT','WINDIR','ProgramFiles','ProgramFiles(x86)']) {
     if (process.env[k]) env[k] = process.env[k]
   }
@@ -114,6 +117,11 @@ async function run() {
   try {
     const [port] = await Promise.race([once(child, 'message'), once(child, 'exit').then(() => { throw Error('Next 已停止') })])
     site = origin(port)
+    if (checkPrice) {
+      const { default: verify } = await import('./release-price.mjs')
+      await verify(site)
+      return
+    }
     if (checkRsc) {
       const { default: verify } = await import('./media-rsc.mjs')
       await verify(site)
@@ -140,7 +148,7 @@ async function run() {
     const context = { site, api, works, out, makePage, shot }
     if (checkLive) await media.check(context)
     else for (const suite of selected.length ? selected : suites) {
-      if (!suites.includes(suite) && !postgresLogin) throw Error('未知測試')
+      if (!suites.includes(suite) && !isolatedBackend && !['release-retry', 'release-member'].includes(suite)) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')
       await check.default(context)
       console.log('通過', suite)

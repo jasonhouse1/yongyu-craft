@@ -12,6 +12,9 @@ const database = "yongyu_r5_acceptance";
 const approval = "AP-R10-disposable-only";
 const versionCheck = process.env.YY_VERSION_CHECK;
 const capacity = process.env.YY_CAPACITY_CHECK;
+const fix = process.env.YY_FIX_CHECK;
+if (fix !== undefined && (!["RF01", "RF02", "RF03", "ALL"].includes(fix)
+  || versionCheck !== undefined || capacity !== undefined)) throw Error("FIX_CHECK_INVALID");
 if (capacity !== undefined && (capacity !== "RH3" || versionCheck !== undefined)) {
   throw Error("CAPACITY_CHECK_INVALID");
 }
@@ -127,7 +130,8 @@ try {
 
   stage = "Vitest 實庫驗收";
   await run(stage, ["node_modules/vitest/vitest.mjs", "run", "-c", "acceptance/pg.config.ts",
-    ...(capacity ? ["-t", "RH3"] : [])], {
+    ...(fix ? ["-t", "FIX01 發布"] : capacity ? ["-t", "RH3"] : [])], {
+    ...(fix && { YY_FIX_CHECK: fix }),
     ...(capacity && { YY_CAPACITY_CHECK: capacity }),
     YY_APPROVED_LOCAL_PG: approval, YY_R5_PG_PASSWORD: password,
     ...(versionCheck && { YY_VERSION_CHECK: versionCheck }),
