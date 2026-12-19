@@ -1,0 +1,123 @@
+.site-width {
+  width: min(100% - 48px, 90rem);
+  width: min(100% - clamp(48px, 10vw, 144px), 81rem);
+  margin-inline: auto;
+}
+
+.ring-hero {
+  min-height: calc(100svh - 72px);
+  padding-block: 2rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(24px, 5vw, 64px);
+  align-items: center;
+}
+
+.ring-hero-copy h1 {
+  font: 400 clamp(2.25rem, 5vw, 4rem)/1.2 var(--font-noto-serif-tc);
+  letter-spacing: .12em;
+}
+
+.ring-hero-copy p {
+  margin-block: 1rem 1.5rem;
+  font-size: 1.25rem;
+  color: var(--color-text-secondary);
+}
+
+.ring-hero-cta {
+  display: inline-flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  min-width: 176px;
+  min-height: 48px;
+  padding: .5rem 1.5rem;
+  background: var(--color-gold);
+  color: var(--color-bg-primary);
+  font-weight: 500;
+}
+
+.ring-hero-cta:hover { background: var(--color-text-primary); }
+
+.ring-stage {
+  min-height: clamp(260px, 38vw, 560px);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 1100px;
+}
+
+.ring-drawing {
+  width: min(72%, 440px);
+  overflow: visible;
+}
+
+.ring-sparkle { opacity: 0; }
+.ring-drawing[data-playing="true"] { animation: ring-opening 7.2s ease-in-out both; }
+.ring-drawing[data-playing="true"] .ring-diamond { animation: ring-diamond-drop 7.2s both; }
+.ring-drawing[data-playing="true"] .ring-sparkle { animation: ring-facet .6s ease-out both; }
+.ring-drawing[data-paused="true"],
+.ring-drawing[data-paused="true"] * { animation-play-state: paused; }
+
+@keyframes ring-opening {
+  0%, 28% { transform: scale(1) rotateY(0); }
+  14% { transform: scale(1.6) rotateY(0); }
+  45%, 81% { transform: scale(1.08) rotateY(360deg); }
+  100% { transform: scale(1) rotateY(360deg); }
+}
+
+@keyframes ring-diamond-drop {
+  0%, 5%, 62%, 100% { opacity: 1; transform: none; }
+  12%, 44% { opacity: 0; transform: translateY(-100px) rotate(-12deg); }
+}
+
+@keyframes ring-facet {
+  0%, 100% { opacity: 0; }
+  35% { opacity: 1; }
+}
+
+.ring-hero-art { padding-bottom: 44px; position: relative; }
+.ring-controls {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  gap: 1.25rem;
+}
+.ring-controls button {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--color-text-secondary);
+  font-size: .875rem;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+  cursor: pointer;
+}
+.ring-controls button:disabled {
+  color: var(--color-text-tertiary);
+  text-decoration: none;
+  cursor: default;
+}
+
+@media (max-width: 767px) {
+  .ring-hero {
+    min-height: calc(100svh - 64px);
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 24px;
+  }
+  .ring-hero-cta { width: 100%; }
+  .ring-drawing { width: min(70%, 245px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-drawing[data-playing="true"] { animation: ring-opening-soft .6s ease-out both; animation-duration: .6s !important; }
+  .ring-drawing[data-playing="true"] .ring-diamond,
+  .ring-drawing[data-playing="true"] .ring-sparkle { animation: none; }
+}
+
+@keyframes ring-opening-soft {
+  from { opacity: .8; }
+  to { opacity: 1; }
+}

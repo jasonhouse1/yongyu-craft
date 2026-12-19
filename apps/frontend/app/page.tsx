@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import InnerNav from "@/components/ui/InnerNav";
 import { getWorks } from "@/lib/api";
 import { categoryLabel } from "@/lib/categories";
 import WorkThumbnail from "@/components/works/WorkThumbnail";
@@ -6,17 +8,24 @@ import Link from "next/link";
 import RingHero from "@/components/hero/RingHero";
 import CraftSection from "@/components/hero/CraftSection";
 
-export default async function HomePage() {
+export default function HomePage() {
+  return (
+    <main style={{ backgroundColor: "#080706" }}>
+      <InnerNav />
+      <RingHero />
+      <CraftSection />
+      <Suspense><SelectedWorks /></Suspense>
+    </main>
+  );
+}
+
+async function SelectedWorks() {
   const { items: works } = await getWorks({ limit: 3 }).catch(() => ({
     items: [],
   }));
 
   return (
-    <main style={{ backgroundColor: "#080706" }}>
-      <RingHero />
-      <CraftSection />
-
-      <section style={{ padding: "6rem 3rem", backgroundColor: "#080706" }}>
+    <section style={{ padding: "6rem 3rem", backgroundColor: "#080706" }}>
         <p style={{
           fontSize: "0.75rem",
           letterSpacing: "0.5em",
@@ -103,6 +112,5 @@ export default async function HomePage() {
           </div>
         )}
       </section>
-    </main>
   );
 }
