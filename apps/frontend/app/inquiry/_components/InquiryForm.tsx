@@ -21,7 +21,7 @@ const errors = {
   work: "這件作品已無法選取，詢價尚未送出。請在需求說明中寫下作品名稱，再改用一般詢價送出。",
   conflict: "前一筆詢價已收到。這次填寫的內容不同，尚未送出。",
   limit: "短時間內送出次數過多，請稍後再試。您填寫的內容還在。",
-  size: "詢價內容過長。請縮短需求說明或其他欄位後再送出，已填內容會保留。",
+  size: "內容太長，尚未送出。請縮短需求說明或其他欄位後再試。本頁已填內容會保留。",
   unknown: "暫時無法確認是否收到詢價。請保留原內容重試，系統會核對是否已收件。",
 };
 
@@ -147,9 +147,9 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
   return (
     <form className="inquiry-form" onSubmit={handleSubmit} noValidate>
       {detached ? <p className="inquiry-work">一般詢價</p> : workContext}
-      <p>標有 * 的欄位為必填。整份詢價內容上限為 100 KiB，中文字及特殊符號可能占用多個位元組。</p>
+      <p>標有 * 的欄位為必填。請簡述想詢問的作品或需求。</p>
       {status === "pending" && (
-        <p role="status">上次送出結果尚未確認。為保護隱私，本頁未儲存填寫內容。重新填入相同內容送出即可核對，無需另開分頁。</p>
+        <p role="status">上次送出結果尚未確認。為保護隱私，本頁未儲存填寫內容。請重新填入相同的姓名、電子郵件、電話（如有）、詢價類型與需求說明，再送出核對。</p>
       )}
       {recoveringId && !detached && <p>原作品目前無法顯示。請選擇上次的詢價類型，系統會沿用原作品編號核對。</p>}
       <fieldset disabled={sending} aria-busy={sending}>
