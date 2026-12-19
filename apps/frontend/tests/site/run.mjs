@@ -34,6 +34,7 @@ const works = [work, { ...work, id: 'test-custom', slug: 'test-custom-slug', tit
   { ...work, id: 'test-single', slug: 'test-single', coverImage: image('angle-side'), images: [] }]
 const api = inquiryFixture(works)
 let site
+let media
 const service = http.createServer(async (req, res) => {
   if (req.headers.origin && req.headers.origin !== site) { res.writeHead(403); res.end(); return }
   res.setHeader('Access-Control-Allow-Origin', site)
@@ -44,6 +45,7 @@ const service = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return reply({})
   const url = new URL(req.url, origin(service.address().port))
   const route = url.pathname
+  if (media && route.startsWith('/api/works/media/')) return media.resolve(route, reply)
   const visible = works.slice(0, 3).filter(({ status }) => status === 'published')
   if (route === '/api/works') return reply({ items: visible, total: visible.length,
     page: Number(url.searchParams.get('page') ?? 1), limit: Number(url.searchParams.get('limit') ?? 20) })
@@ -67,7 +69,7 @@ function sandbox() {
     'app/globals.css', 'app/layout.tsx', 'app/page.tsx', 'app/works', 'app/contact', 'app/inquiry', 'app/about',
     'app/admin/layout.tsx', 'app/admin/page.tsx', 'app/admin/login', 'app/admin/inquiries', 'app/member/layout.tsx', 'app/member/favorites',
     'app/member/page.tsx', 'app/member/inquiries',
-    ...(checkRsc ? ['public/robots.txt', 'next.config.ts'] :
+    ...(checkRsc ? ['public/robots.txt', 'next.config.ts', 'app/media', 'app/api/admin/media', 'lib/server/media'] :
       ['main','angle-side','detail-1','detail-2'].map(name => 'public' + image(name)))]) {
     fs.cpSync(path.join(frontend, item), path.join(dir, item), {
       recursive: true, filter: file => !path.basename(file).startsWith('.') && path.basename(file) !== 'server',
@@ -94,9 +96,10 @@ async function run() {
     throw Error('實庫登入驗收僅接受隔離後端')
   }
   sandbox()
+  if (checkRsc) media = await (await import('./media-http.mjs')).setupMedia(dir)
   service.listen(0, host)
   await once(service, 'listening')
-  const env = { TEMP: dir, TMP: dir, TMPDIR: dir, NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'development',
+  const env = { ...media?.env, TEMP: dir, TMP: dir, TMPDIR: dir, NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'development',
     NEXT_PUBLIC_API_URL: postgresLogin ? backend : origin(service.address().port) }
   for (const k of ['SystemRoot','PATH','COMSPEC','PATHEXT','WINDIR','ProgramFiles','ProgramFiles(x86)']) {
     if (process.env[k]) env[k] = process.env[k]
@@ -109,6 +112,7 @@ async function run() {
     if (checkRsc) {
       const { default: verify } = await import('./media-rsc.mjs')
       await verify(site)
+      await media.check(site)
       return
     }
     browser = await chromium.launch({ channel: 'msedge', headless: true, env, args: [
