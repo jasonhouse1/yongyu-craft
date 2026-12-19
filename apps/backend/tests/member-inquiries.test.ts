@@ -63,13 +63,13 @@ it("收藏查詢與新增限公開作品，下架後仍可移除", async () => {
     test.work.mockImplementation(async ({ where }) => statuses.get(where.id) === where.status ? row : null);
     test.favorites.mockImplementation(async ({ where, select }) => {
       expect(where).toEqual({ memberId, work: { status: "published" } });
-      expect(select).toEqual({ work: { select: { id: true, titleZh: true, categoryId: true, coverImage: true, images: true } } });
-      return statuses.get("ring") === where.work.status ? [{ work: row }] : [];
+      expect(select).toEqual({ work: { select: { id: true, titleZh: true, categoryId: true, status: true, coverImage: true, images: true, videoUrl: true } } });
+      return statuses.get("ring") === where.work.status ? [{ work: { ...row, status: "published" } }] : [];
     });
     expect((await request("POST", "/ring")).status).toBe(200);
     const published = await request("GET");
     expect(published.headers.get("cache-control")).toBe("private, no-store");
-    expect(await published.json()).toEqual({ items: [row] });
+    expect(await published.json()).toEqual({ items: [{ ...row, coverImage: "" }] });
     for (const status of ["archived", "draft"]) {
       statuses.set("ring", status);
       expect(await (await request("GET")).json()).toEqual({ items: [] });
@@ -77,7 +77,7 @@ it("收藏查詢與新增限公開作品，下架後仍可移除", async () => {
     }
     expect(test.remove).not.toHaveBeenCalled();
     statuses.set("ring", "published");
-    expect(await (await request("GET")).json()).toEqual({ items: [row] });
+    expect(await (await request("GET")).json()).toEqual({ items: [{ ...row, coverImage: "" }] });
     statuses.set("ring", "archived");
     const draft = await request("POST", "/draft");
     const missing = await request("POST", "/missing");
