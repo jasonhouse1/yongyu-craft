@@ -26,7 +26,7 @@ function redact(output) {
   return output.replace(/postgres(?:ql)?:\/\/[^\s"'<>]+/gi, "[連線字串已遮蔽]");
 }
 
-function run(args, extraEnv) {
+function run(label, args, extraEnv) {
   const env = Object.fromEntries(
     ["Path", "SystemRoot", "ComSpec", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
       "WINDIR", "ProgramFiles", "ProgramFiles(x86)"]
@@ -48,7 +48,7 @@ function run(args, extraEnv) {
       const output = Buffer.concat(stdout).toString("utf8");
       console.log(redact(output));
       console.error(redact(Buffer.concat(stderr).toString("utf8")));
-      console.log(`子程序結果 ${code}，${Math.round(performance.now() - start)} ms`);
+      console.log(`耗時｜${label}｜${Math.round(performance.now() - start)} ms（子程序結束碼 ${code}）`);
       if (code === 0) resolve();
       else reject(Error("SUBPROCESS_FAILED"));
     });
@@ -92,7 +92,7 @@ try {
 
   stage = "產生及套用現行 schema DDL";
   const ddlFile = fileURLToPath(new URL("../../../.hub/c4a.sql", import.meta.url));
-  await run(["node_modules/prisma/build/index.js", "migrate", "diff", "--config", "acceptance/prisma.pg.config.ts",
+  await run("DDL 產生", ["node_modules/prisma/build/index.js", "migrate", "diff", "--config", "acceptance/prisma.pg.config.ts",
     "--from-empty", "--to-schema", "prisma/schema.prisma", "--script", "--output", ddlFile], {});
   const ddl = readFileSync(ddlFile, "utf8");
   if (!ddl.includes('CREATE TABLE "works"') || !ddl.includes('CREATE TABLE "outbox_events"')) {
@@ -112,13 +112,13 @@ try {
     const { rows: [tables] } = await provisioner.query(
       "SELECT count(*)::int AS count FROM pg_tables WHERE schemaname = 'public'",
     );
-    console.log(`現行 DDL 建立 ${tables.count} 張表，${Math.round(performance.now() - start)} ms`);
+    console.log(`耗時｜DDL 套用與核對｜${Math.round(performance.now() - start)} ms（建立 ${tables.count} 張表）`);
   } finally {
     await provisioner.end();
   }
 
   stage = "Vitest 實庫驗收";
-  await run(["node_modules/vitest/vitest.mjs", "run", "-c", "acceptance/pg.config.ts"], {
+  await run(stage, ["node_modules/vitest/vitest.mjs", "run", "-c", "acceptance/pg.config.ts"], {
     YY_APPROVED_LOCAL_PG: approval, YY_R5_PG_PASSWORD: password,
   });
 } catch (error) {
@@ -126,6 +126,7 @@ try {
   console.error(`${stage}失敗（${safeCode}）`);
   process.exitCode = 1;
 } finally {
+  const cleanupStart = performance.now();
   try {
     if (createdDatabase) await admin.query(`DROP DATABASE ${database}`);
     if (createdRole) await admin.query(`DROP ROLE ${role}`);
@@ -142,5 +143,6 @@ try {
     process.exitCode = 1;
   } finally {
     await admin?.end().catch(() => {});
+    console.log(`耗時｜資料庫及角色清理｜${Math.round(performance.now() - cleanupStart)} ms`);
   }
 }

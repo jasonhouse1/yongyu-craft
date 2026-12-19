@@ -86,6 +86,9 @@ async function listen(server: ReturnType<typeof createServer>) {
 }
 
 it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () => {
+  let phase = "詢價／對帳群";
+  let phaseStart = performance.now();
+  const logPhase = () => console.log(`耗時｜${phase}｜${Math.round(performance.now() - phaseStart)} ms`);
   const workId = "test-ap-r10-ring";
   const inbox: { to: string; html: string; subject: string }[] = [];
   const sink = createServer(async (req, res) => {
@@ -438,11 +441,22 @@ it("AP-R10 隔離整合驗收，僅供董事長核准後手動執行", async () 
       }
     }
     await checkReviewSlots(id);
+    logPhase();
+    phase = "Edge 步驟";
+    phaseStart = performance.now();
+    console.log(`開始｜${phase}`);
     await checkAdminBrowser();
   } finally {
-    server.close();
-    sink.close();
-    await Promise.all([prisma.$disconnect(), reader.$disconnect()]);
+    logPhase();
+    phase = "測試連線清理";
+    phaseStart = performance.now();
+    try {
+      server.close();
+      sink.close();
+      await Promise.all([prisma.$disconnect(), reader.$disconnect()]);
+    } finally {
+      logPhase();
+    }
   }
 }, 300_000);
 
