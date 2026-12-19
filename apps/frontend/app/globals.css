@@ -198,38 +198,6 @@ select {
   }
 }
 
-/* Homepage works card hover overlay */
-.works-card-thumb {
-  aspect-ratio: 3/4;
-  background-color: rgba(184,150,90,0.06);
-  border: 1px solid rgba(184,150,90,0.1);
-  margin-bottom: 1.25rem;
-  position: relative;
-  overflow: hidden;
-}
-.works-card-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(0,0,0,0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.works-card-thumb:hover .works-card-overlay {
-  opacity: 1;
-}
-.works-card-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 0.6s ease;
-}
-.works-card-thumb:hover .works-card-img {
-  transform: scale(1.04);
-}
 .works-card-fallback {
   width: 100%;
   height: 100%;
@@ -252,10 +220,7 @@ select {
   color: var(--color-gold);
   opacity: 0.12;
 }
-@media (prefers-reduced-motion: reduce) {
-  .works-card-img { transition: none; }
-  .works-card-thumb:hover .works-card-img { transform: none; }
-}
+
 
 .campaign-banner {
   height: 52px;
@@ -346,8 +311,6 @@ select {
   .hero-brand-name { font-size: clamp(2rem, 10vw, 4rem) !important; }
   .btn-cta-outline { padding: 12px 32px; font-size: 0.875rem; }
   section { padding: 4rem 1.5rem !important; }
-  .works-grid { grid-template-columns: 1fr !important; }
-  .works-card-thumb:has(.works-card-fallback) { aspect-ratio: auto; height: 12rem; }
   .works-card-fallback { gap: 0.75rem; }
   .works-card-fallback span { font-size: 4rem; }
   .admin-table { font-size: 0.8rem; }

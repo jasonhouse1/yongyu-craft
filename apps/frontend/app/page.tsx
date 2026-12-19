@@ -1,9 +1,7 @@
 import { Suspense } from "react";
 import InnerNav from "@/components/ui/InnerNav";
 import { getWorks } from "@/lib/api";
-import { categoryLabel } from "@/lib/categories";
-import WorkThumbnail from "@/components/works/WorkThumbnail";
-import { workOffer } from "@/lib/workOffer";
+import WorksGallery from "@/components/works/WorksGallery";
 import Link from "next/link";
 import RingHero from "@/components/hero/RingHero";
 import CraftSection from "@/components/hero/CraftSection";
@@ -25,7 +23,7 @@ async function SelectedWorks() {
   }));
 
   return (
-    <section style={{ padding: "6rem 3rem", backgroundColor: "#080706" }}>
+    <section className="site-width home-selected">
         <p style={{
           fontSize: "0.75rem",
           letterSpacing: "0.5em",
@@ -33,49 +31,10 @@ async function SelectedWorks() {
           marginBottom: "3rem",
           textTransform: "uppercase",
         }}>
-          SELECTED WORKS
+          精選作品
         </p>
         {works.length > 0 ? (
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
-            gap: "2rem",
-          }}>
-            {works.map((work) => (
-              <Link
-                key={work.id}
-                href={`/works/${work.categoryId}/${work.id}`}
-                style={{ display: "block" }}
-              >
-                <div className="works-card-thumb">
-                  <WorkThumbnail work={work} />
-                  <div className="works-card-overlay">
-                    <span style={{ color: "#E8ECF0", fontSize: "0.85rem", letterSpacing: "0.15em" }}>
-                      查看作品 →
-                    </span>
-                  </div>
-                </div>
-                <p style={{
-                  fontSize: "0.75rem",
-                  letterSpacing: "0.12em",
-                  color: "rgba(196,154,90,0.75)",
-                  marginBottom: "0.5rem",
-                }}>
-                  {categoryLabel(work.categoryId)}
-                </p>
-                <p style={{
-                  fontSize: "0.9375rem",
-                  letterSpacing: "0.05em",
-                  color: "#E8ECF0",
-                }}>
-                  {work.titleZh}
-                </p>
-                <p style={{ fontSize: "0.875rem", color: "var(--color-gold)", marginTop: "0.5rem" }}>
-                  {workOffer(work).summary}
-                </p>
-              </Link>
-            ))}
-          </div>
+          <WorksGallery works={works} />
         ) : (
           <div style={{ paddingTop: "1rem", borderTop: "1px solid rgba(196,154,90,0.12)" }}>
             <p style={{

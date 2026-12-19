@@ -1,0 +1,55 @@
+.catalogue-page { min-height: 100vh; }
+.catalogue-content { padding-block: 1rem 6rem; }
+.catalogue-heading { margin-bottom: 1rem; }
+.catalogue-heading h1 {
+  font: 400 clamp(2rem, 4vw, 2.5rem)/1.25 var(--font-noto-serif-tc);
+  margin-bottom: .5rem;
+}
+.catalogue-heading p { color: var(--color-text-secondary); font-size: .9375rem; line-height: 1.5; }
+.catalogue-filters, .catalogue-filters details div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.catalogue-filters { margin-bottom: 1rem; }
+.catalogue-filters details { flex-basis: 100%; }
+.catalogue-filters details div { margin-top: 8px; }
+.catalogue-filters a, .catalogue-filters summary {
+  min-height: 44px;
+  min-width: 44px;
+  border: 1px solid var(--color-gold-dark);
+  padding: .5rem clamp(.625rem, 3vw, 1.5rem);
+  font-size: .875rem;
+}
+.catalogue-filters a { display: inline-flex; align-items: center; }
+.catalogue-filters summary { width: fit-content; cursor: pointer; }
+.catalogue-filters a[aria-current] {
+  color: var(--color-bg-primary) !important;
+  background: var(--color-gold);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.catalogue-filters a:hover, .catalogue-filters summary:hover { border-color: var(--color-gold); }
+.works-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3rem;
+}
+.home-selected { padding-block: 4rem 6rem; }
+.home-selected .works-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.works-card { display: block; overflow-wrap: anywhere; }
+.works-card-thumb {
+  aspect-ratio: 4 / 3;
+  background: var(--color-bg-secondary);
+  margin-bottom: 12px;
+}
+.works-card-img { width: 100%; height: 100%; object-fit: contain; }
+.works-card h2 { font: 400 1.25rem/1.3 var(--font-noto-serif-tc); }
+.works-card:hover h2 { text-decoration: underline; text-underline-offset: .2em; }
+.works-card p { color: var(--color-text-secondary); font-size: .875rem; line-height: 1.57; margin-top: 4px; }
+.works-card .works-card-offer { color: var(--color-gold); font-size: 1.125rem; line-height: 1.33; margin-top: 8px; }
+
+@media (max-width: 767px) {
+  .works-grid, .home-selected .works-grid { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  .works-card-thumb { aspect-ratio: 1; }
+}

@@ -28,80 +28,38 @@ export default async function WorksPage({
     ? allWorks.filter((w) => w.categoryId === category)
     : allWorks;
 
+  const visibleCategories = categories.length > 4 ? categories.slice(0, 3) : categories;
+  const moreCategories = categories.slice(visibleCategories.length);
+  const categoryLink = (id: string) => (
+    <Link
+      key={id}
+      href={`/works?category=${encodeURIComponent(id)}`}
+      aria-current={category === id ? "true" : undefined}
+    >
+      {categoryLabel(id)}
+    </Link>
+  );
+
   return (
-    <main style={{ backgroundColor: "#080706", minHeight: "100vh" }}>
+    <main className="catalogue-page">
       <InnerNav />
-      <header style={{ padding: "clamp(7rem, 12vw, 10rem) clamp(1.5rem, 5vw, 3rem) 3rem" }}>
-        <p style={{
-          fontSize: "0.6875rem",
-          letterSpacing: "0.25em",
-          color: "rgba(196,154,90,0.75)",
-          marginBottom: "1rem",
-          textTransform: "uppercase",
-        }}>
-          CATALOGUE
-        </p>
-        <h1 style={{
-          fontFamily: "var(--font-noto-serif-tc)",
-          fontSize: "clamp(1.75rem, 4vw, 2.5rem)",
-          fontWeight: 300,
-          letterSpacing: "0.08em",
-          color: "#E8ECF0",
-          marginBottom: "0.75rem",
-        }}>
-          {t.works.pageTitle}
-        </h1>
-        <p style={{ fontSize: "0.875rem", color: "#A8A39D", letterSpacing: "0.05em" }}>
-          {t.works.pageSubtitle}
-        </p>
-      </header>
-
-      {/* Category filter */}
-      {categories.length > 1 && (
-        <div style={{
-          padding: "0 clamp(1.5rem, 5vw, 3rem) 2rem",
-          display: "flex",
-          gap: "0.5rem",
-          flexWrap: "wrap",
-          borderBottom: "1px solid rgba(196,154,90,0.08)",
-          marginBottom: "1rem",
-        }}>
-          <Link
-            href="/works"
-            style={{
-              fontSize: "0.75rem",
-              letterSpacing: "0.1em",
-              color: !category ? "#C49A5A" : "rgba(232,236,240,0.6)",
-              padding: "0.375rem 1.25rem",
-              border: "1px solid",
-              borderColor: !category ? "rgba(196,154,90,0.4)" : "rgba(196,154,90,0.1)",
-              fontWeight: 300,
-            }}
-          >
-            {t.works.filterAll}
-          </Link>
-          {categories.map((cat) => (
-            <Link
-              key={cat}
-              href={`/works?category=${encodeURIComponent(cat)}`}
-              style={{
-                fontSize: "0.75rem",
-                letterSpacing: "0.1em",
-                color: category === cat ? "#C49A5A" : "rgba(232,236,240,0.6)",
-                padding: "0.375rem 1.25rem",
-                border: "1px solid",
-                borderColor: category === cat ? "rgba(196,154,90,0.4)" : "rgba(196,154,90,0.1)",
-                fontWeight: 300,
-              }}
-            >
-              {categoryLabel(cat)}
-            </Link>
-          ))}
-        </div>
-      )}
-
-      {/* Gallery */}
-      <div style={{ padding: "0 clamp(1.5rem, 5vw, 3rem) 6rem" }}>
+      <div className="site-width catalogue-content">
+        <header className="catalogue-heading">
+          <h1>{t.works.pageTitle}</h1>
+          <p>{t.works.pageSubtitle}</p>
+        </header>
+        {categories.length > 0 && (
+          <nav className="catalogue-filters" aria-label="作品分類">
+            <Link href="/works" aria-current={!category ? "true" : undefined}>{t.works.filterAll}</Link>
+            {visibleCategories.map(categoryLink)}
+            {moreCategories.length > 0 && (
+              <details open={moreCategories.includes(category ?? "") || undefined}>
+                <summary>更多分類</summary>
+                <div>{moreCategories.map(categoryLink)}</div>
+              </details>
+            )}
+          </nav>
+        )}
         {works.length ? <WorksGallery works={works} /> : (
           <div style={{ borderTop: "1px solid var(--yyc-border)", paddingTop: "2rem" }}>
             <h2>{!result ? "作品暫時無法載入" : category ? "這個分類目前沒有作品" : t.works.noWorks}</h2>
