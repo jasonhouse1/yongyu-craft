@@ -21,9 +21,8 @@ export default async function InquiryPage({
   return (
     <main className="inquiry-page">
       <header>
-        <p className="section-label">INQUIRY</p>
         <h1>作品與客製詢價</h1>
-        <p>留下您的問題與電子郵件，方便我們回覆。送出詢價不會成立訂單。</p>
+        <p>送出詢價不會成立訂單。</p>
       </header>
       <InquiryForm
         key={JSON.stringify([work?.id, workId])}

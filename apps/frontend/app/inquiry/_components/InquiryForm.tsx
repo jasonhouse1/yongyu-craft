@@ -147,7 +147,7 @@ export default function InquiryForm({ workId, requestedWorkId, workTitle, workCo
   return (
     <form className="inquiry-form" onSubmit={handleSubmit} noValidate>
       {detached ? <p className="inquiry-work">一般詢價</p> : workContext}
-      <p>標有 * 的欄位為必填。請簡述想詢問的作品或需求。</p>
+      <p>標有 * 的欄位為必填。</p>
       {status === "pending" && (
         <p role="status">上次送出結果尚未確認。為保護隱私，本頁未儲存填寫內容。請重新填入相同的姓名、電子郵件、電話（如有）、詢價類型與需求說明，再送出核對。</p>
       )}
