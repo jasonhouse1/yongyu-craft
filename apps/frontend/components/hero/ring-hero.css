@@ -3,10 +3,12 @@
   padding-block: 2rem;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "art copy";
   gap: clamp(24px, 5vw, 64px);
   align-items: center;
 }
 
+.ring-hero-copy { grid-area: copy; }
 .ring-hero-copy h1 {
   font: 400 clamp(2.25rem, 5vw, 4rem)/1.2 var(--font-noto-serif-tc);
   letter-spacing: .12em;
@@ -71,7 +73,7 @@
   35% { opacity: 1; }
 }
 
-.ring-hero-art { padding-bottom: 44px; position: relative; }
+.ring-hero-art { grid-area: art; padding-bottom: 44px; position: relative; }
 .ring-controls {
   position: absolute;
   inset: auto 0 0;
@@ -98,6 +100,7 @@
   .ring-hero {
     min-height: calc(100svh - 64px);
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "copy" "art";
     align-content: start;
     gap: 24px;
   }

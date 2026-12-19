@@ -18,13 +18,13 @@
 | 次文字 | `#B8B3AD` / `#A8A39D` | 說明、標籤、空狀態 |
 | 弱文字 | `#9A9590` | 版權、極次要資訊（仍需 ≥4.5:1） |
 | 錯誤 | `#f87171` | 暗底可讀的紅（勿用 `#c0392b`/`#666`，對比不足） |
-| 邊框 | `rgba(196,154,90,0.08 – 0.30)` | 金色低透明度；輸入底線 ≥0.30 才看得見 |
+| 邊框 | `rgba(196,154,90,0.08 – 0.30)` | 金色低透明度用於裝飾；操作邊界採實色深金，焦點採品牌金 |
 | 點綴 | 玉 `#3D6B5C`、燼 `#8B4A28` | 極少用，非必要不出現 |
 
 **已淘汰**：`tailwind.config.ts` 原本那組淺色 `yyc.*` 色票（與暗色站矛盾、零使用）已移除。
 
 ### 禁用的低對比值（過不了 WCAG，勿再出現於文字）
-`#6B6560`、`#666`、`#555`、`rgba(255,255,255,0.18/0.3)`、`rgba(232,236,240,0.18/0.25/0.3/0.4)`、`rgba(196,154,90,0.5/0.55)` 作為文字色。導覽未選態最低用 `0.6`，金色標籤最低 `0.75`。
+`#6B6560`、`#666`、`#555`、`rgba(255,255,255,0.18/0.3)`、`rgba(232,236,240,0.18/0.25/0.3/0.4)`、`rgba(196,154,90,0.5/0.55)` 作為文字色。導覽與金色標籤採實色，依實際底色量測。
 
 ---
 
@@ -48,18 +48,18 @@
 ---
 
 ## 元件與範式 Patterns
-- **作品卡縮圖** `.works-card-thumb`（3:4）：有 `coverImage` → `.works-card-img`（`object-fit:cover`，hover 微放大 1.04，尊重 reduced-motion）；無圖 → `.works-card-fallback`（襯線字首字、`opacity:0.12`）。**首頁與型錄一致。**
+- **作品卡縮圖** `.works-card-thumb` 桌面 4:3、手機 1:1。核准封面採 `object-fit: contain` 保留完整輪廓，缺圖時顯示「尚無作品照片」。首頁精選與型錄共用。
 - **作品詳情 Hero 影片**（可選）：少數作品配有 bespoke 氛圍循環影片（1920×1080、約 10s 無縫循環、近黑底金光、無文字）。`lib/heroVideos.ts` 以 coverImage 的資料夾 slug（`/images/works/<slug>/…`）對照 `/videos/…`；命中則詳情頁 Section 1 用 `WorkHeroVideo`（`muted/autoplay/loop/playsInline`、`object-fit:cover`、poster=封面、尊重 `prefers-reduced-motion` 時只顯示靜態 poster），未命中則回退 `WorkHeroImage`。影片本身在倉庫外的 HyperFrames 專案產生，成片置於 `public/videos/`。**首頁 hero 已是互動式戒指 hero，不套用此影片**（避免兩只戒指打架或失去互動）。
 - **空狀態**：資料為 0 時必須有設計過的空狀態（標題＋說明＋導流 CTA），不可讓區塊直接消失。
 - **CTA 按鈕** `.btn-cta-outline`：金色描邊，hover 由左 `scaleX` 填滿、文字轉深色。
 - **頁尾**：左品牌（襯線，金 `0.85`）／右版權（`#9A9590`）。全站統一。
-- **導覽**：fixed、`rgba(8,7,6,0.85)` + `backdrop-filter: blur(12px)`、底部金色細線；未選態文字 `0.6`。
+- **導覽**採實色底及文流排版。手機以按鈕開合，Esc 關閉回到按鈕。無 JavaScript 時可直接使用所有連結。
 
 ## 分類中文化
 `lib/categories.ts` 的 `categoryLabel(id)`：ring→戒指、necklace→項鍊、bracelet→手鍊、bangle→手環、earring→耳環、pendant→墜飾…未收錄者原樣退回。**前台不可出現原始英文 id**（首頁卡、型錄篩選、作品卡、詳情頁 eyebrow 皆已接）。
 
 ## 動態 Motion（無障礙）
-- 尊重 `prefers-reduced-motion`：`SmoothScrollProvider` 在使用者要求減少動態時停用 Lenis、回原生捲動；`globals.css` 有全站 CSS reduced-motion 重置。
+- 尊重 `prefers-reduced-motion`：`SmoothScrollProvider` 在使用者要求減少動態時停用 Lenis、回原生捲動；`globals.css` 有全站 CSS reduced-motion 重置。首頁戒指用約 0.6 秒的無位移淡入。
 - 動態克制：一個主要動態時刻，hover/進場細微即可（exponential ease-out）。
 - **游標用原生**（已移除全站自訂游標；電商需精準點擊）。
 

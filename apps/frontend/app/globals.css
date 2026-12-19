@@ -79,10 +79,15 @@ a {
 }
 
 .site-header :focus-visible,
-.site-header + #site-content :focus-visible,
+:where(.site-header + #site-content) :focus-visible,
 .site-footer :focus-visible {
   outline: 2px solid var(--color-gold);
   outline-offset: 3px;
+}
+
+.campaign-dismiss:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: -3px;
 }
 
 /* Nav link hover underline slide-in */
@@ -318,7 +323,7 @@ select {
   .hero-split .btn-cta-outline { display: inline-block; margin: 0 auto; }
   .hero-brand-name { font-size: clamp(2rem, 10vw, 4rem) !important; }
   .btn-cta-outline { padding: 12px 32px; font-size: 0.875rem; }
-  section { padding: 4rem 1.5rem !important; }
+  section:not(.ring-hero, .home-selected) { padding: 4rem 1.5rem !important; }
   .works-card-fallback { gap: 0.75rem; }
   .works-card-fallback span { font-size: 4rem; }
   .admin-table { font-size: 0.8rem; }

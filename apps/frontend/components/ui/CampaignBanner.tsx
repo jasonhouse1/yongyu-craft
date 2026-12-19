@@ -131,24 +131,22 @@ export default function CampaignBanner() {
       <button
         onClick={dismiss}
         aria-label="關閉活動通知"
+        className="campaign-dismiss"
         style={{
           position: 'absolute',
-          right: '1rem',
+          right: '0.5rem',
           top: '50%',
           transform: 'translateY(-50%)',
-          background: 'none',
           border: 'none',
-          color: campaign.accentColor,
+          backgroundColor: 'var(--color-bg-primary)',
+          color: 'var(--color-text-primary)',
           fontSize: '1.1rem',
           lineHeight: 1,
           cursor: 'pointer',
-          padding: '4px 6px',
-          opacity: 0.45,
-          transition: 'opacity 0.2s ease',
+          minWidth: 44,
+          minHeight: 44,
           fontFamily: 'inherit',
         }}
-        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.opacity = '1' }}
-        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.opacity = '0.45' }}
       >
         ×
       </button>
