@@ -1,4 +1,5 @@
 ﻿import { publicMedia } from "../work/public-media";
+import { readPair } from "../../shared/shutdown";
 import { prisma } from "../../shared/db/prisma";
 
 export type PriceType = "fixed" | "range" | "inquiry";
@@ -89,7 +90,7 @@ export class ProductRepository {
       ...(options?.priceType ? { priceType: options.priceType } : {}),
     };
 
-    const [works, total] = await Promise.all([
+    const [works, total] = await readPair([
       prisma.work.findMany({
         where,
         orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createPollLoop } from "../src/shared/outbox/poll-loop";
-import { createShutdown } from "../src/shared/shutdown";
+import { createHttpWork, createShutdown, readPair } from "../src/shared/shutdown";
 
 afterEach(() => vi.useRealTimers());
 
@@ -46,3 +46,33 @@ for (const stuck of [false, true]) {
     expect(exit.mock.calls).toEqual([[stuck ? 1 : 0]]);
   });
 }
+
+it("排空包含停止後才由處理中的請求派生的工作", async () => {
+  const work = createHttpWork();
+  let finish!: () => void;
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  const parent = work.run(async () => {
+    await Promise.resolve();
+    void work.run(() => held);
+  });
+  let drained = false;
+  const draining = work.drain().then(() => { drained = true; });
+  await parent;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(drained).toBe(false);
+  finish();
+  await draining;
+  expect(drained).toBe(true);
+});
+
+it("平行讀取其中一條失敗，仍等待另一條完成", async () => {
+  let finish!: () => void;
+  let done = false;
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  const result = readPair([Promise.reject(Error("測試錯誤")), held]).catch(() => { done = true; });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(done).toBe(false);
+  finish();
+  await result;
+  expect(done).toBe(true);
+});

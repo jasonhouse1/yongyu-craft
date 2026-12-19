@@ -1,4 +1,5 @@
-﻿import { prisma } from "../../shared/db/prisma";
+﻿import { readPair } from "../../shared/shutdown";
+import { prisma } from "../../shared/db/prisma";
 import { publicMedia } from "./public-media";
 import { WorkSnapshot } from "./work-snapshot";
 
@@ -47,7 +48,7 @@ export class WorkRepository {
         : {}),
     };
 
-    const [items, total] = await Promise.all([
+    const [items, total] = await readPair([
       prisma.work.findMany({
         where,
         orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }, { id: "asc" }],

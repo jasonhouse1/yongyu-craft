@@ -1,4 +1,4 @@
-import { trackHttp } from "../../shared/shutdown";
+import { trackBackground, trackHttp } from "../../shared/shutdown";
 import { inquiryLimits } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
@@ -59,14 +59,13 @@ memberAuthRouter.post("/register", trackHttp(async (req: Request, res: Response)
   const verifyUrl = `${BACKEND_URL}/api/member/verify?token=${verifyToken}`;
   const resend = getResend();
   if (resend) {
-    resend.emails
+    trackBackground(req, () => resend.emails
       .send({
         from: FROM,
         to: email,
         subject: "永裕工藝 · 驗證您的信箱",
         html: `<p style="font-family:serif">歡迎加入永裕工藝會員。<br><br>請點擊以下連結完成信箱驗證：<br><br><a href="${verifyUrl}">${verifyUrl}</a><br><br>連結有效期為 24 小時。</p>`,
-      })
-      .catch(() => {});
+      }));
   }
 
   return res.status(201).json({ message: "請檢查信箱完成驗證" });
@@ -190,14 +189,13 @@ memberAuthRouter.post(
     const resetUrl = `${FRONTEND_URL}/member/reset-password?token=${resetToken}`;
     const resend = getResend();
     if (resend) {
-      resend.emails
+      trackBackground(req, () => resend.emails
         .send({
           from: FROM,
           to: body.data.email,
           subject: "永裕工藝 · 重設密碼",
           html: `<p style="font-family:serif">您的重設密碼連結（1 小時內有效）：<br><br><a href="${resetUrl}">${resetUrl}</a></p>`,
-        })
-        .catch(() => {});
+        }));
     }
 
     return res.json({ message: "重設密碼連結已寄出" });

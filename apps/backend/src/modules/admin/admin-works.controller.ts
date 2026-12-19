@@ -1,4 +1,4 @@
-import { trackHttp } from "../../shared/shutdown";
+import { readPair, trackHttp } from "../../shared/shutdown";
 import { adminOperation } from "../../shared/middleware/inquiry-limits";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
@@ -72,7 +72,7 @@ adminWorksRouter.get("/", trackHttp(async (req: Request, res: Response) => {
   const skip = (page - 1) * limit;
   const where = status ? { status } : {};
 
-  const [items, total] = await Promise.all([
+  const [items, total] = await readPair([
     prisma.work.findMany({
       where,
       orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],

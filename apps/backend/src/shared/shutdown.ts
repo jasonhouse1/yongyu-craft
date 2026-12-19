@@ -8,7 +8,10 @@ export function createHttpWork() {
       active.add(task);
       try { return await task; } finally { active.delete(task); }
     },
-    drain: () => Promise.allSettled(active),
+    async drain() {
+      // 進行中的 HTTP handler 可能在第一輪快照之後才派生工作。
+      while (active.size) await Promise.allSettled([...active]);
+    },
   };
 }
 
@@ -17,6 +20,20 @@ export function trackHttp<P>(handler: (req: Request<P>, res: Response) => Promis
     const work: ReturnType<typeof createHttpWork> | undefined = req.app.locals.httpWork;
     return work ? work.run(() => handler(req, res)) : handler(req, res);
   };
+}
+
+export function trackBackground(req: Request, task: () => Promise<unknown>) {
+  const work: ReturnType<typeof createHttpWork> | undefined = req.app.locals.httpWork;
+  const pending = work ? work.run(task) : Promise.resolve().then(task);
+  void pending.catch(() => console.error("BACKGROUND_WORK_FAILED"));
+}
+
+// 其中一條查詢拋錯時也等另一條落定，避免 handler 提早釋放停機追蹤。
+export async function readPair<A, B>(pair: [PromiseLike<A>, PromiseLike<B>]): Promise<[A, B]> {
+  const [a, b] = await Promise.allSettled(pair);
+  if (a.status === "rejected") throw a.reason;
+  if (b.status === "rejected") throw b.reason;
+  return [a.value, b.value];
 }
 
 export function createShutdown(options: {

@@ -1,4 +1,4 @@
-import { trackHttp } from "../../shared/shutdown";
+import { trackBackground, trackHttp } from "../../shared/shutdown";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { WorkService } from "./work.service";
@@ -89,9 +89,10 @@ workRouter.get("/:id", trackHttp(async (req: Request, res: Response) => {
     return res.status(404).json({ code: "WORK_NOT_FOUND", message: "Work not found" });
   }
 
-  prisma.work
-    .update({ where: { id: snapshot.id }, data: { viewCount: { increment: 1 } } })
-    .catch(() => {});
+  const workId = snapshot.id;
+  trackBackground(req, () => prisma.work.update({
+    where: { id: workId }, data: { viewCount: { increment: 1 } },
+  }));
 
   // B1: fetch 2 related works from same category
   const relatedWorks = await prisma.work.findMany({
