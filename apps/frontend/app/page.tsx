@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { getWorks } from "@/lib/api";
-import WorksGallery from "@/components/works/WorksGallery";
+import WorksGallery, { galleryCard } from "@/components/works/WorksGallery";
 import Link from "next/link";
 import RingHero from "@/components/hero/RingHero";
 import CraftSection from "@/components/hero/CraftSection";
@@ -32,7 +32,7 @@ async function SelectedWorks() {
           精選作品
         </p>
         {works.length > 0 ? (
-          <WorksGallery works={works} />
+          <WorksGallery works={works.map(galleryCard)} />
         ) : (
           <div style={{ paddingTop: "1rem", borderTop: "1px solid rgba(196,154,90,0.12)" }}>
             <p style={{

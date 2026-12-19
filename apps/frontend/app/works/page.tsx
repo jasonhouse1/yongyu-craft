@@ -2,7 +2,7 @@ import { loadCatalogue } from "@/lib/catalogue";
 import { categoryLabel } from "@/lib/categories";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
-import WorksGallery from "@/components/works/WorksGallery";
+import WorksGallery, { galleryCard } from "@/components/works/WorksGallery";
 import type { Metadata } from "next";
 
 // 作品列表頁的 SEO／分享標題與描述（套用全站 %s | 永裕工藝 範本）。
@@ -58,7 +58,7 @@ export default async function WorksPage({
             )}
           </nav>
         )}
-        {works.length ? <WorksGallery works={works} /> : (
+        {works.length ? <WorksGallery works={works.map(galleryCard)} /> : (
           <div style={{ borderTop: "1px solid var(--yyc-border)", paddingTop: "2rem" }}>
             <h2>{!result ? "作品暫時無法載入" : category ? "這個分類目前沒有作品" : t.works.noWorks}</h2>
             <p style={{ margin: "1rem 0 2rem", color: "var(--color-text-secondary)" }}>

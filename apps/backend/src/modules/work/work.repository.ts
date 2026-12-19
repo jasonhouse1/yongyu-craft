@@ -1,4 +1,5 @@
 ﻿import { prisma } from "../../shared/db/prisma";
+import { publicMedia } from "./public-media";
 import { WorkSnapshot } from "./work-snapshot";
 
 export type WorkStatusValue = "draft" | "published" | "archived";
@@ -86,24 +87,14 @@ export class WorkRepository {
       isCustomizable: work.isCustomizable,
       isFeatured: work.isFeatured,
       status: work.status as WorkStatusValue,
-      coverImage: work.coverImage,
-      images: Array.isArray(work.images)
-        ? ((work.images as unknown) as WorkSnapshot["images"])
-        : [],
-      videoUrl: work.videoUrl ?? undefined,
+      ...publicMedia.project(work),
       sortOrder: work.sortOrder,
       seoTitleZh: work.seoTitleZh ?? undefined,
       seoTitleEn: work.seoTitleEn ?? undefined,
       seoDescriptionZh: work.seoDescriptionZh ?? undefined,
       seoDescriptionEn: work.seoDescriptionEn ?? undefined,
-      aiSummaryZh: work.aiSummaryZh ?? undefined,
-      aiSummaryEn: work.aiSummaryEn ?? undefined,
-      aiKnowledgeZh: work.aiKnowledgeZh ?? undefined,
-      aiKnowledgeEn: work.aiKnowledgeEn ?? undefined,
       careInstructionsZh: work.careInstructionsZh ?? undefined,
       careInstructionsEn: work.careInstructionsEn ?? undefined,
-      inquiryNotesZh: work.inquiryNotesZh ?? undefined,
-      inquiryNotesEn: work.inquiryNotesEn ?? undefined,
       createdAt: work.createdAt.toISOString(),
       updatedAt: work.updatedAt.toISOString(),
     };

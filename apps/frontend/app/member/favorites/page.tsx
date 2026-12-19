@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { workImagesFor } from '@/lib/standInImages'
 import WorkThumbnail from '@/components/works/WorkThumbnail'
 import { categoryLabel } from '@/lib/categories'
 import { useMember } from '@/lib/member-context'
@@ -53,7 +54,7 @@ export default function MemberFavoritesPage() {
                 aspectRatio: '3/4', backgroundColor: 'rgba(196,154,90,0.06)',
                 border: '1px solid rgba(196,154,90,0.1)', overflow: 'hidden', marginBottom: '1rem',
               }}>
-                <WorkThumbnail work={work} />
+                <WorkThumbnail title={work.titleZh} images={workImagesFor(work)} />
               </div>
               <p style={{ fontFamily: 'var(--font-noto-serif-tc)', fontSize: '1rem', color: '#E8ECF0', fontWeight: 300, marginBottom: '0.25rem' }}>
                 {work.titleZh}

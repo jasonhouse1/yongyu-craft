@@ -2,16 +2,18 @@ import 'server-only'
 import { constants } from 'node:fs'
 import { lstat, realpath, readdir, statfs, open, link, unlink } from 'node:fs/promises'
 import path from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { mediaFilename } from '../../media-path'
+import { byteRange, notFound } from './access'
+import { createHash, randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { checkSignal, MediaError, policy, unavailable } from './policy'
 interface StorageOptions { quota: number; free: number; id: () => string; tempId?: () => string; onStage?: (stage: 'written' | 'published') => void | Promise<void> }
 
 export const filenamePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.webp$/
-export interface StoredImage { body: ReadableStream<Uint8Array> | null; size: number }
+export interface StoredImage { body: ReadableStream<Uint8Array> | null; size: number; contentRange?: string }
 export interface StorageAdapter {
   put(bytes: Buffer, signal: AbortSignal): Promise<string>
-  get(filename: string, signal: AbortSignal, head?: boolean): Promise<StoredImage>
+  get(filename: string, signal: AbortSignal, head?: boolean, sha256?: string, range?: string | null): Promise<StoredImage>
 }
 
 export class LocalMediaStorage implements StorageAdapter {
@@ -22,6 +24,10 @@ export class LocalMediaStorage implements StorageAdapter {
 
   private async directory(writing = false) {
     if (!path.isAbsolute(this.root)) throw unavailable()
+    for (const folder of ['public', '.next']) {
+      const relative = path.relative(path.resolve(folder), this.root)
+      if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) throw unavailable()
+    }
     const info = await lstat(this.root)
     const canonical = await realpath(this.root)
     const normalize = (value: string) => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value)
@@ -106,8 +112,8 @@ export class LocalMediaStorage implements StorageAdapter {
     }
   }
 
-  async get(filename: string, signal: AbortSignal, head = false): Promise<StoredImage> {
-    if (!filenamePattern.test(filename)) throw new MediaError(404, 'MEDIA_NOT_FOUND', '找不到圖片')
+  async get(filename: string, signal: AbortSignal, head = false, sha256?: string, range?: string | null): Promise<StoredImage> {
+    if (!mediaFilename.test(filename)) throw new MediaError(404, 'MEDIA_NOT_FOUND', '找不到圖片')
     try {
       checkSignal(signal)
       await this.directory()
@@ -122,10 +128,38 @@ export class LocalMediaStorage implements StorageAdapter {
           throw new MediaError(404, 'MEDIA_NOT_FOUND', '找不到圖片')
         }
         checkSignal(signal)
-        if (head) return { body: null, size: opened.size }
-        const stream = handle.createReadStream({ autoClose: true, highWaterMark: 64 * 1024, signal })
+        const part = byteRange(range ?? null, opened.size)
+        const meta = part ? {
+          size: part.end - part.start + 1, contentRange: 'bytes ' + part.start + '-' + part.end + '/' + opened.size,
+        } : { size: opened.size }
+        if (sha256 !== undefined) {
+          // 核對及交付同一份有上限的內容，避免查核後檔案遭替換。HEAD／Range 也要驗完整版本。
+          const bytes = Buffer.alloc(opened.size)
+          let offset = 0
+          while (offset < bytes.length) {
+            checkSignal(signal)
+            const { bytesRead } = await handle.read(bytes, offset, Math.min(65536, bytes.length - offset), offset)
+            if (!bytesRead) throw notFound()
+            offset += bytesRead
+          }
+          if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw notFound()
+          checkSignal(signal)
+          if (head) return { body: null, ...meta }
+          let cursor = part?.start ?? 0
+          const limit = cursor + meta.size
+          return { ...meta, body: new ReadableStream<Uint8Array>({
+            pull(controller) {
+              if (cursor >= limit) return controller.close()
+              const end = Math.min(cursor + 65536, limit)
+              controller.enqueue(bytes.subarray(cursor, end))
+              cursor = end
+            },
+          }, { highWaterMark: 0 }) }
+        }
+        if (head) return { body: null, ...meta }
+        const stream = handle.createReadStream({ ...part, autoClose: true, highWaterMark: 64 * 1024, signal })
         streaming = true
-        return { body: Readable.toWeb(stream) as ReadableStream<Uint8Array>, size: opened.size }
+        return { body: Readable.toWeb(stream) as ReadableStream<Uint8Array>, ...meta }
       } finally { if (!streaming) await handle.close() }
     } catch (error) {
       if (signal.aborted) checkSignal(signal)

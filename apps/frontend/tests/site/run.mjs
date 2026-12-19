@@ -8,6 +8,7 @@ import { once } from 'node:events'
 import { chromium } from '@playwright/test'
 import { inquiryFixture } from './inquiry-fixture.mjs'
 
+const checkRsc = process.argv.length === 3 && process.argv[2] === 'media-rsc'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const frontend = path.resolve(here, '../..')
 const round = ['4', '5', '6'].includes(process.env.SITE_CHECK_ROUND) ? process.env.SITE_CHECK_ROUND : '3'
@@ -66,20 +67,22 @@ function sandbox() {
     'app/globals.css', 'app/layout.tsx', 'app/page.tsx', 'app/works', 'app/contact', 'app/inquiry', 'app/about',
     'app/admin/layout.tsx', 'app/admin/page.tsx', 'app/admin/login', 'app/admin/inquiries', 'app/member/layout.tsx', 'app/member/favorites',
     'app/member/page.tsx', 'app/member/inquiries',
-    ...['main','angle-side','detail-1','detail-2'].map(name => 'public' + image(name))]) {
+    ...(checkRsc ? ['public/robots.txt', 'next.config.ts'] :
+      ['main','angle-side','detail-1','detail-2'].map(name => 'public' + image(name)))]) {
     fs.cpSync(path.join(frontend, item), path.join(dir, item), {
       recursive: true, filter: file => !path.basename(file).startsWith('.') && path.basename(file) !== 'server',
     })
   }
   const approved = Object.fromEntries(works.filter(({ id }) => id !== 'test-empty').map(({ id, coverImage, images, videoUrl }) =>
     [id, { images: [coverImage, ...images.map(({ url }) => url)], video: videoUrl }]))
-  fs.writeFileSync(path.join(dir, 'lib/approvedWorkMedia.ts'),
-    'export const approvedWorkMedia: Readonly<Record<string, { images: string[]; video?: string } | undefined>> = ' + JSON.stringify(approved))
+  if (!checkRsc) fs.writeFileSync(path.join(dir, 'lib/approvedWorkMedia.ts'),
+    'const samples: Record<string, {images: string[]; video?: string}> = ' + JSON.stringify(approved) +
+    '\nexport function isPublishedMedia(id: string, url: string, kind: string) { return kind === "image" ? samples[id]?.images.includes(url) : samples[id]?.video === url }')
   fs.symlinkSync(path.join(frontend, 'node_modules'), path.join(dir, 'node_modules'), 'junction')
   const layout = path.join(dir, 'app/layout.tsx')
   fs.writeFileSync(layout, fs.readFileSync(layout, 'utf8').replace(/import .* from "next\/font\/google";/, '')
     .replace(/const notoSansTC =[\s\S]*?export const metadata/, 'const notoSansTC = {variable:""}, notoSerifTC = notoSansTC;\nexport const metadata'))
-  fs.writeFileSync(path.join(dir, 'next.config.mjs'), 'export default { devIndicators: false }')
+  if (!checkRsc) fs.writeFileSync(path.join(dir, 'next.config.mjs'), 'export default { devIndicators: false }')
 }
 
 async function run() {
@@ -103,6 +106,11 @@ async function run() {
   try {
     const [port] = await Promise.race([once(child, 'message'), once(child, 'exit').then(() => { throw Error('Next 已停止') })])
     site = origin(port)
+    if (checkRsc) {
+      const { default: verify } = await import('./media-rsc.mjs')
+      await verify(site)
+      return
+    }
     browser = await chromium.launch({ channel: 'msedge', headless: true, env, args: [
       '--disable-background-networking', '--disable-sync', '--no-first-run', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
     ] })

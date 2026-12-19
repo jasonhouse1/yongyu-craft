@@ -35,7 +35,8 @@ WORKDIR /app/apps/frontend
 COPY --from=builder /app/node_modules /app/node_modules
 COPY --from=builder /app/apps/frontend/node_modules ./node_modules
 COPY --from=builder /app/apps/frontend/.next ./.next
-COPY --from=builder /app/apps/frontend/public ./public
+# 逐檔允許。核准素材只由受控 /media 路由提供。
+COPY --from=builder /app/apps/frontend/public/robots.txt ./public/robots.txt
 COPY --from=builder /app/apps/frontend/package.json ./package.json
 COPY --from=builder /app/apps/frontend/next.config.ts ./next.config.ts
 COPY --from=builder /app/apps/frontend/messages ./messages

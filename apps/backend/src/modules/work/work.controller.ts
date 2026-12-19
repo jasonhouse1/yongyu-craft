@@ -4,6 +4,7 @@ import type { Router as ExpressRouter } from "express";
 import { WorkService } from "./work.service";
 import { WorkRepository } from "./work.repository";
 import { prisma } from "../../shared/db/prisma";
+import { cardSelect, mediaSelect, publicCard, publicMedia } from "./public-media";
 import { z } from "zod";
 
 export const workRouter: ExpressRouter = Router();
@@ -39,6 +40,14 @@ workRouter.get("/featured", trackHttp(async (_req: Request, res: Response) => {
   res.json({ items });
 }));
 
+// 不依賴上次 DTO 或瀏覽器身分。每次送檔前，以當下仍發布的有效關聯查核版本。
+workRouter.get("/media/:filename", trackHttp(async (req: Request<{ filename: string }>, res) => {
+  const decision = await publicMedia.resolve("/media/" + req.params.filename, ids =>
+    prisma.work.findMany({ where: { id: { in: ids }, status: "published" }, select: mediaSelect })).catch(() => undefined);
+  if (!decision) return res.status(404).end();
+  res.json(decision);
+}));
+
 // B2: search?q= — must be before /:id
 workRouter.get("/search", trackHttp(async (req: Request, res: Response) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
@@ -57,10 +66,10 @@ workRouter.get("/search", trackHttp(async (req: Request, res: Response) => {
     },
     take: 10,
     orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
-    select: { id: true, slug: true, titleZh: true, titleEn: true, categoryId: true, coverImage: true },
+    select: cardSelect,
   });
 
-  res.json({ items });
+  res.json({ items: items.map(publicCard) });
 }));
 
 // B1: id-or-slug lookup + viewCount increment + relatedWorks
@@ -93,8 +102,8 @@ workRouter.get("/:id", trackHttp(async (req: Request, res: Response) => {
     },
     take: 2,
     orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
-    select: { id: true, slug: true, titleZh: true, coverImage: true, categoryId: true },
+    select: cardSelect,
   });
 
-  res.json({ ...snapshot, relatedWorks });
+  res.json({ ...snapshot, relatedWorks: relatedWorks.map(publicCard) });
 }));

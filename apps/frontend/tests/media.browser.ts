@@ -1,11 +1,9 @@
 import { test, expect } from '@playwright/test'
 import sharp from 'sharp'
 
-// 後台「新增作品」頁已改為多視角圖片管理器（WorkImagesManager）。
-// 本測試對應該 UI，驗證：公開安全提示可見、真實上傳成功並可公開讀取、
-// 偽造圖片被 415 拒絕且不新增縮圖、既有種子圖維持公開可讀。
-// 全程走容器內真實 POST/GET，無正式 API/DB。
-test('public product upload (multi-image manager): reminder, real upload, forged rejection, existing image', async ({ page, context, baseURL }, testInfo) => {
+// 真實上傳只允許驗權預覽，既有種子圖不得進入發布映像。
+test('管理預覽、未核准素材與舊網址隔離', async ({ page, context, baseURL }, testInfo) => {
+  await context.addCookies([{ name: 'admin_key', value: 'sec001-fixture-key-not-production', url: baseURL! }])
   await context.addCookies([{ name: 'admin_key', value: 'sec001-fixture-key-not-production', url: baseURL! }])
   await page.goto('/admin/works/new')
   const fonts = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter(font => font.status === 'loaded').map(font => font.family) })
@@ -13,7 +11,7 @@ test('public product upload (multi-image manager): reminder, real upload, forged
   await testInfo.attach('loaded-fonts.json', { body: JSON.stringify(fonts), contentType: 'application/json' })
 
   // 公開上傳安全提示必須對管理者顯示。
-  await expect(page.getByText('商品圖片上傳後可公開讀取。')).toBeVisible()
+  await expect(page.getByText('圖片須經核准且作品已發布才會公開。')).toBeVisible()
 
   const input = page.locator('input[type=file]')
   const pixels = Buffer.alloc(512 * 256 * 4)
@@ -30,11 +28,13 @@ test('public product upload (multi-image manager): reminder, real upload, forged
     expect(uploaded.status()).toBe(200)
     const returned = await uploaded.json()
     uploadedUrls.push(returned.url)
-    const thumb = page.locator(`img[src="${returned.url}"]`).first()
+    const thumb = page.locator(`img[src="/api/admin${returned.url}"]`).first()
     await expect(thumb).toBeVisible()
     await expect(thumb).toHaveJSProperty('naturalWidth', 512)
-    // 上傳後的圖片可公開讀取。
-    expect((await page.request.head(returned.url)).status()).toBe(200)
+    expect((await page.request.head(returned.url)).ok()).toBe(false)
+    const preview = await page.request.head('/api/admin' + returned.url)
+    expect(preview.status()).toBe(200)
+    expect(preview.headers()['cache-control']).toContain('private, no-store')
   }
   await expect(page.locator('img')).toHaveCount(uploadedUrls.length)
 
@@ -45,9 +45,9 @@ test('public product upload (multi-image manager): reminder, real upload, forged
   await expect(page.getByText('僅接受實際格式相符的')).toBeVisible()
   await expect(page.locator('img')).toHaveCount(uploadedUrls.length)
 
-  // 既有種子圖維持公開可讀。
+  // 未核准舊檔排除。
   const existing = await page.request.get('/images/works/lumiere-ring/main.png')
-  expect(existing.status()).toBe(200)
+  expect(existing.status()).toBe(404)
 
   await page.screenshot({ path: testInfo.outputPath('public-product-uploader.png'), fullPage: true })
 })

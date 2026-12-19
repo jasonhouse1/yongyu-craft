@@ -1,5 +1,6 @@
 "use client";
 
+import { previewPath } from "@/lib/media-path";
 import { useRef, useState } from "react";
 
 export interface WorkImg {
@@ -80,11 +81,14 @@ export default function WorkImagesManager({ images, coverImage, onImagesChange, 
   };
 
   const thumb = (im: WorkImg) => {
+    const preview = previewPath(im.url);
     const isCover = im.url === coverImage;
     return (
       <div key={im.id} style={{ position: "relative", border: `2px solid ${isCover ? "#c4a87a" : "#2a2a2a"}`, borderRadius: 6, overflow: "hidden", background: "#0d0d0d" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={im.url} alt={im.altZh ?? ""} style={{ width: "100%", height: 110, objectFit: "cover", display: "block" }} />
+        {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview} alt={im.altZh ?? ""} style={{ width: "100%", height: 110, objectFit: "cover", display: "block" }} />
+        ) : <span>非站內上傳，無法預覽</span>}
         {isCover && (
           <span style={{ position: "absolute", top: 4, left: 4, background: "#c4a87a", color: "#0a0a0a", fontSize: 10, padding: "2px 6px", borderRadius: 3, letterSpacing: "0.05em" }}>封面</span>
         )}
@@ -102,9 +106,8 @@ export default function WorkImagesManager({ images, coverImage, onImagesChange, 
 
   return (
     <div>
-      {/* SEC-001 公開上傳安全提示：上傳圖片會公開可讀，提醒勿放私密資料。 */}
       <p style={{ color: "#A8A39D", fontSize: 12, marginBottom: 8 }}>
-        商品圖片上傳後可公開讀取。請勿上傳客戶照片、私密設計稿或證書。
+        圖片須經核准且作品已發布才會公開。請勿上傳客戶照片、私密設計稿或證書。
       </p>
       {images.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: 10, marginBottom: 12 }}>
@@ -118,7 +121,7 @@ export default function WorkImagesManager({ images, coverImage, onImagesChange, 
         <button type="button" onClick={addUrl} style={{ ...btn, padding: "8px 12px" }}>貼上 URL</button>
         <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files?.length) handleFiles(e.target.files); }} />
       </div>
-      <p style={{ color: "#777", fontSize: 11, marginTop: 8 }}>第一張自動設為封面；點各圖「設封面」可改。封面顯示於卡片/詳情主圖，全部圖片用於多視角圖廊。</p>
+      <p style={{ color: "#777", fontSize: 11, marginTop: 8 }}>第一張自動設為封面；點各圖「設封面」可改。僅核准的站內素材會顯示於作品卡與圖廊。</p>
       {err && <p style={{ color: "#f87171", fontSize: 12, marginTop: 6 }}>{err}</p>}
     </div>
   );

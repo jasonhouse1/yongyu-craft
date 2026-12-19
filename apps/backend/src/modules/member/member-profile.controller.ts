@@ -1,6 +1,7 @@
 import { trackHttp } from "../../shared/shutdown";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
+import { mediaSelect, publicCard } from "../work/public-media";
 import bcrypt from "bcryptjs";
 import { prisma } from "../../shared/db/prisma";
 import { memberAuthMiddleware, type MemberRequest } from "../../shared/middleware/member-auth.middleware";
@@ -103,17 +104,13 @@ memberProfileRouter.get(
       select: {
         work: {
           select: {
-            id: true,
-            titleZh: true,
-            categoryId: true,
-            coverImage: true,
-            images: true,
+            ...mediaSelect, titleZh: true, categoryId: true,
           },
         },
       },
       orderBy: { createdAt: "desc" },
     });
-    return res.json({ items: favs.map(({ work }) => ({ ...work, images: Array.isArray(work.images) ? work.images : [] })) });
+    return res.json({ items: favs.map(({ work }) => publicCard(work)) });
   })
 );
 

@@ -9,3 +9,7 @@
 artifacts
 **/test-results
 **/playwright-report
+# 未核准作品、影片及未來新增檔均不進入建置內容。
+apps/frontend/public/**
+!apps/frontend/public/robots.txt
+.hub

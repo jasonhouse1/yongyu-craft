@@ -19,7 +19,7 @@ try{
     process.env.SEC001_GALLERY_IMAGE??'sec001-integration:test')
   created=true
   for(let i=0;i<60;i++){
-    try{if((await fetch(base+'/images/works/lumiere-ring/main.png')).ok)break}catch{/* startup */}
+    try{if((await fetch(base+'/robots.txt')).ok)break}catch{/* startup */}
     await new Promise(resolve=>setTimeout(resolve,500))
   }
   const raw=Buffer.alloc(2048*1024*4)

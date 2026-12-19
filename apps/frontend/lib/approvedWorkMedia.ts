@@ -1,5 +1,6 @@
-/** 逐件核對後，才把該作品已核准公開展示的實拍網址登錄在這裡。 */
-export const approvedWorkMedia: Readonly<Record<string, {
-  images: readonly string[];
-  video?: string;
-} | undefined>> = {};
+import { publishedPath } from "./media-path";
+
+// 授權紀錄只在後端。這裡拒絕舊版原始資料及非受控來源，避免把授權清冊打包到瀏覽器。
+export function isPublishedMedia(_workId: string, url: string, kind: "image" | "video") {
+  return publishedPath(url, kind);
+}

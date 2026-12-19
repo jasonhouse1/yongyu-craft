@@ -11,6 +11,9 @@ import { createAdmission, policy, MediaError } from '../lib/server/media/policy'
 
 const key = 'sec001-fictional-test-key-not-production'
 const origin = 'http://127.0.0.1:4311'
+const preview = (config: MediaConfig, method = 'GET') => new Request(origin, {
+  method, headers: { cookie: 'admin_key=' + encodeURIComponent(config.key!) },
+})
 const signal = () => new AbortController().signal
 const fixture = async (format: 'png' | 'jpeg' | 'webp' = 'png') => sharp({ create: { width: 64, height: 48, channels: 4, background: '#c49a5acc' } }).toFormat(format).toBuffer()
 function request(bytes: Buffer, type = 'image/png', extra: Record<string, string> = {}, name = 'test.png', requestSignal?: AbortSignal) {
@@ -52,7 +55,7 @@ for (const [name, config, headers, expected] of [
   })
 }
 
-for (const format of ['png', 'jpeg', 'webp'] as const) test(`real ${format}: upload, immediate GET/HEAD, disabled writes retain reads`, async () => {
+for (const format of ['png', 'jpeg', 'webp'] as const) test(`real ${format}: upload, authorized preview GET/HEAD, disabled writes retain previews`, async () => {
   const c = await setup()
   try {
     const response = await c.service.upload(request(await fixture(format), `image/${format}`))
@@ -60,13 +63,13 @@ for (const format of ['png', 'jpeg', 'webp'] as const) test(`real ${format}: upl
     const { url } = await response.json()
     assert.match(url, /^\/media\/[0-9a-f-]+\.webp$/)
     const filename = url.split('/').pop()
-    c.config.enabled = false; c.config.key = undefined
-    const get = await c.service.read(new Request(origin + url), filename)
+    c.config.enabled = false
+    const get = await c.service.preview(preview(c.config), filename)
     assert.equal(get.status, 200); assert.equal(get.headers.get('content-type'), 'image/webp')
     assert.equal(get.headers.get('x-content-type-options'), 'nosniff')
     const metadata = await sharp(Buffer.from(await get.arrayBuffer())).metadata()
     assert.equal(metadata.width, 64); assert.equal(metadata.height, 48); assert.ok(metadata.icc)
-    const head = await c.service.read(new Request(origin + url, { method: 'HEAD' }), filename)
+    const head = await c.service.preview(preview(c.config, 'HEAD'), filename)
     assert.equal(head.status, 200); assert.equal(await head.text(), ''); assert.ok(Number(head.headers.get('content-length')) > 0)
     assert.equal((await c.service.upload(request(await fixture()))).status, 503)
     assert.equal((await readdir(c.directory)).length, 1)
@@ -188,13 +191,13 @@ test('path and symlink boundaries, unknown ID, dedicated root required', async (
   const outside = await mkdtemp(path.join(os.tmpdir(), 'sec001-outside-'))
   try {
     for (const filename of ['../secret', '%2e%2e%2fsecret', 'x.html', '00000000-0000-4000-8000-000000000000.webp']) {
-      assert.equal((await c.service.read(new Request(origin), filename)).status, 404)
+      assert.equal((await c.service.preview(preview(c.config), filename)).status, 404)
     }
     await writeFile(path.join(outside, 'secret'), 'outside')
     const filename = '00000000-0000-4000-8000-000000000002.webp'
     try {
       await symlink(path.join(outside, 'secret'), path.join(c.directory, filename))
-      assert.equal((await c.service.read(new Request(origin), filename)).status, 404)
+      assert.equal((await c.service.preview(preview(c.config), filename)).status, 404)
       assert.equal((await c.service.upload(request(await fixture()))).status, 503)
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error }
     await assert.rejects(new LocalMediaStorage('relative/path').put(await fixture(), signal()))
@@ -305,8 +308,8 @@ test('idle read deadlines cancel streams and recover every read slot', async () 
   }})
   try {
     for(let round=0;round<2;round++){
-      for(let i=0;i<16;i++)assert.equal((await service.read(new Request(origin),'fixture')).status,200)
-      assert.equal((await service.read(new Request(origin),'fixture')).status,429)
+      for(let i=0;i<16;i++)assert.equal((await service.preview(preview(c.config),'00000000-0000-4000-8000-000000000002.webp')).status,200)
+      assert.equal((await service.preview(preview(c.config),'00000000-0000-4000-8000-000000000002.webp')).status,429)
       await new Promise(resolve=>setTimeout(resolve,50))
     }
     assert.equal(cancelled,32)
@@ -347,11 +350,11 @@ test('GET streams are bounded independently; HEAD never reads an image body', as
     const uploaded = await c.service.upload(request(await fixture()))
     const filename = (await uploaded.json()).url.split('/').pop()
     const held: Response[] = []
-    for (let i=0;i<16;i++) held.push(await c.service.read(new Request(origin), filename))
+    for (let i=0;i<16;i++) held.push(await c.service.preview(preview(c.config), filename))
     assert.ok(held.every(response => response.status === 200))
-    assert.equal((await c.service.read(new Request(origin), filename)).status,429)
+    assert.equal((await c.service.preview(preview(c.config), filename)).status,429)
     for(const response of held) await response.body!.cancel()
-    for(let i=0;i<32;i++) assert.equal((await c.service.read(new Request(origin,{method:'HEAD'}),filename)).status,200)
+    for(let i=0;i<32;i++) assert.equal((await c.service.preview(preview(c.config,'HEAD'),filename)).status,200)
   } finally { await c.cleanup() }
 })
 

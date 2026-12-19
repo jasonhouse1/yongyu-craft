@@ -1,5 +1,7 @@
 "use client";
 
+import { previewPath } from "@/lib/media-path";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -110,11 +112,12 @@ function lineArt(categoryId: string, materials: string[]) {
 }
 
 function Thumb({ w }: { w: WorkRow }) {
-  if (w.coverImage) {
+  const preview = previewPath(w.coverImage);
+  if (preview) {
     return (
       <div className="thumb" aria-label={`${w.titleZh} 封面`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={w.coverImage} alt="" loading="lazy" />
+        <img src={preview} alt="" loading="lazy" />
       </div>
     );
   }

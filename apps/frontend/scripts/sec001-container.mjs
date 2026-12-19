@@ -47,7 +47,7 @@ async function start(suffix, { enabled = true, storage = true, readonly = false,
     // Use a referenced socket with a finite timeout while next start is booting.
     // Do not leave a top-level undici startup request waiting with no active handle.
     const ready = await new Promise(resolve => {
-      const probe = httpRequest(base+'/images/works/lumiere-ring/main.png', response => {
+      const probe = httpRequest(base+'/robots.txt', response => {
         response.resume(); resolve(response.statusCode === 200)
       })
       probe.once('error', () => resolve(false))
@@ -79,10 +79,12 @@ try {
     assert.equal(response.status, 200, await response.clone().text())
     url = (await response.json()).url
     assert.match(url, /^\/media\/[0-9a-f-]+\.webp$/)
-    const get = await fetch(base+url); assert.equal(get.status,200)
+    assert.equal((await fetch(base+url)).ok,false)
+    const get = await fetch(base+'/api/admin'+url,{headers}); assert.equal(get.status,200)
+    assert.match(get.headers.get('cache-control'),/private, no-store/)
     assert.equal(get.headers.get('x-content-type-options'),'nosniff')
-    assert.equal((await fetch(base+url,{method:'HEAD'})).status,200)
-    record(`HTTP real ${format}, arbitrary client filename, immediate GET/HEAD`)
+    assert.equal((await fetch(base+'/api/admin'+url,{method:'HEAD',headers})).status,200)
+    record(`HTTP real ${format}, arbitrary client filename, private preview GET/HEAD`)
   }
   // Hold two actual chunked HTTP uploads at reception; the third must not enter.
   const holds=[]
@@ -124,16 +126,16 @@ try {
     req.setTimeout(40_000,()=>{req.destroy();reject(new Error('Upload did not enforce its deadline'))})
   })
   assert.equal(slowStatus,408);record('production slow request reaches deadline',{elapsedMs:Math.round(performance.now()-slowStart)})
-  const before = Buffer.from(await (await fetch(base+url)).arrayBuffer())
+  const before = Buffer.from(await (await fetch(base+'/api/admin'+url,{headers})).arrayBuffer())
   stop(name)
   name=await start('rebuilt-disabled',{enabled:false})
-  assert.deepEqual(Buffer.from(await (await fetch(base+url)).arrayBuffer()),before)
+  assert.deepEqual(Buffer.from(await (await fetch(base+'/api/admin'+url,{headers})).arrayBuffer()),before)
   assert.equal((await post()).status,503)
-  assert.equal((await fetch(base+'/images/works/lumiere-ring/main.png')).status,200)
-  record('recreated container, same Volume, POST disabled, old/new images retained')
+  assert.equal((await fetch(base+'/images/works/lumiere-ring/main.png')).status,404)
+  record('recreated container, same Volume, POST disabled, private image retained, legacy URL absent')
   stop(name)
   name=await start('readonly',{readonly:true})
-  assert.equal((await post()).status,503);assert.equal((await fetch(base+url)).status,200)
+  assert.equal((await post()).status,503);assert.equal((await fetch(base+'/api/admin'+url,{headers})).status,200)
   record('read-only Volume rejects write, preserves read');stop(name)
   name=await start('unconfigured',{storage:false})
   assert.equal((await post()).status,503);record('missing storage fails closed');stop(name)

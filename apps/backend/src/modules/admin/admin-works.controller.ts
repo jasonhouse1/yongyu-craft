@@ -7,6 +7,10 @@ import { prisma } from "../../shared/db/prisma";
 import { adminAuthMiddleware } from "../../shared/middleware/admin-auth.middleware";
 
 export const adminWorksRouter: ExpressRouter = Router();
+adminWorksRouter.use((_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 adminWorksRouter.use(adminAuthMiddleware, adminOperation);
 
 const WorkSchema = z.object({

@@ -1,16 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { workImagesFor, type WorkMedia } from "@/lib/standInImages";
+type Props = { images: { url: string; altZh?: string }[]; title: string };
 
-type ThumbnailWork = WorkMedia & { id: string };
-
-export default function WorkThumbnail({ work }: { work: ThumbnailWork }) {
-  const images = workImagesFor(work);
-  return <Thumbnail key={JSON.stringify([work.id, images])} images={images} title={work.titleZh} />;
+export default function WorkThumbnail({ images, title }: Props) {
+  return <Thumbnail key={JSON.stringify([title, images])} images={images} title={title} />;
 }
 
-function Thumbnail({ images, title }: { images: ReturnType<typeof workImagesFor>; title: string }) {
+function Thumbnail({ images, title }: Props) {
   const [index, setIndex] = useState(0);
   const image = images[index];
   if (image) {

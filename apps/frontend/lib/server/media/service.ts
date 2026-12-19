@@ -1,13 +1,15 @@
 import 'server-only'
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { mediaFilename } from '../../media-path'
+import { checkPublication, notFound, type CheckPublication } from './access'
 import { LocalMediaStorage, type StorageAdapter } from './storage'
 import { processImage, type ImageProcessor } from './image'
 import { cancelled, checkSignal, createAdmission, errorResponse, MediaError, policy, unavailable, type Admission } from './policy'
 
 export interface MediaConfig { key?: string; origin?: string; directory?: string; enabled: boolean }
-interface Dependencies { config: () => MediaConfig; storage?: StorageAdapter; image?: ImageProcessor; admission?: Admission; deadlineMs?: number }
+interface Dependencies { checkPublication?: CheckPublication; config: () => MediaConfig; storage?: StorageAdapter; image?: ImageProcessor; admission?: Admission; deadlineMs?: number }
 
-function authorize(request: Request, config: MediaConfig) {
+function authorize(request: Request, config: MediaConfig, preview = false) {
   if (!config.key || !config.origin) throw unavailable()
   const raw = request.headers.get('cookie')?.split(';').map(v => v.trim()).filter(v => v.startsWith('admin_key=')) ?? []
   let candidate = ''
@@ -19,6 +21,14 @@ function authorize(request: Request, config: MediaConfig) {
   let trusted: URL
   try { trusted = new URL(config.origin) } catch { throw unavailable() }
   if (!['http:', 'https:'].includes(trusted.protocol) || trusted.origin !== config.origin) throw unavailable()
+  if (preview) {
+    const site = request.headers.get('sec-fetch-site')
+    const origin = request.headers.get('origin')
+    if ((site && site !== 'same-origin' && site !== 'none') || (origin && origin !== trusted.origin)) {
+      throw new MediaError(403, 'PREVIEW_ORIGIN', '預覽來源驗證失敗')
+    }
+    return
+  }
   if (request.headers.get('origin') !== trusted.origin || request.headers.get('x-media-upload') !== '1') {
     throw new MediaError(403, 'UPLOAD_ORIGIN', '上傳來源驗證失敗')
   }
@@ -100,7 +110,7 @@ export function createMediaService(dependencies: Dependencies) {
     if (!store) { store = new LocalMediaStorage(config.directory); stores.set(config.directory, store) }
     return store
   }
-  return {
+  const delivery = {
     async upload(request: Request): Promise<Response> {
       let release: (() => void) | undefined
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -126,7 +136,7 @@ export function createMediaService(dependencies: Dependencies) {
         release?.()
       }
     },
-    async read(request: Request, filename: string): Promise<Response> {
+    async serve(request: Request, filename: string, preview: boolean): Promise<Response> {
       const controller = new AbortController()
       let cancelBody: (() => void) | undefined
       const abort = () => { controller.abort(); cancelBody?.() }
@@ -137,8 +147,18 @@ export function createMediaService(dependencies: Dependencies) {
       request.signal.addEventListener('abort', abort, { once: true })
       if (request.signal.aborted) abort()
       try {
+        const config = dependencies.config()
+        if (preview) authorize(request, config, true)
+        if (!mediaFilename.test(filename)) throw notFound()
         release = reads.acquire()
-        const stored = await storage(dependencies.config()).get(filename, controller.signal, request.method === 'HEAD')
+        let digest: string | undefined
+        if (!preview) {
+          digest = await dependencies.checkPublication?.(filename, controller.signal)
+          const query = new URL(request.url).search
+          if (!digest || !/^[a-f0-9]{64}$/.test(digest) || (query && query !== '?v=' + digest)) throw notFound()
+        }
+        checkSignal(controller.signal)
+        const stored = await storage(config).get(filename, controller.signal, request.method === 'HEAD', digest, request.headers.get('range'))
         let body: ReadableStream<Uint8Array> | null = null
         if (stored.body) {
           const reader = stored.body.getReader()
@@ -159,18 +179,28 @@ export function createMediaService(dependencies: Dependencies) {
           }, { highWaterMark: 0 })
           streaming = true
         }
-        return new Response(body, { headers: {
-          'Content-Type': 'image/webp', 'Content-Length': String(stored.size), 'X-Content-Type-Options': 'nosniff',
-          'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox",
+        return new Response(body, { status: stored.contentRange ? 206 : 200, headers: {
+          'Accept-Ranges': 'bytes', ...(stored.contentRange && { 'Content-Range': stored.contentRange }),
+          'Content-Type': filename.endsWith('.mp4') ? 'video/mp4' : 'image/webp', 'Content-Length': String(stored.size), 'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': preview ? 'private, no-store' : 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; sandbox",
         } })
-      } catch (error) { return errorResponse(error) }
-      finally { if (!streaming) finish() }
+      } catch (error) {
+        const response = errorResponse(error)
+        if (preview) response.headers.set('Cache-Control', 'private, no-store')
+        if (request.method === 'HEAD') return new Response(null, { status: response.status, headers: response.headers })
+        return response
+      } finally { if (!streaming) finish() }
     },
+  }
+  return {
+    upload: delivery.upload,
+    read: (request: Request, filename: string) => delivery.serve(request, filename, false),
+    preview: (request: Request, filename: string) => delivery.serve(request, filename, true),
   }
 }
 
 const globalMedia = globalThis as typeof globalThis & { sec001Media?: ReturnType<typeof createMediaService> }
-export const mediaService = globalMedia.sec001Media ??= createMediaService({ config: () => ({
+export const mediaService = globalMedia.sec001Media ??= createMediaService({ checkPublication, config: () => ({
   key: process.env.ADMIN_SECRET_KEY, origin: process.env.MEDIA_TRUSTED_ORIGIN,
   directory: process.env.MEDIA_STORAGE_DIR, enabled: process.env.MEDIA_UPLOAD_ENABLED === 'true',
 }) })

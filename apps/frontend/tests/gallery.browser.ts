@@ -1,14 +1,13 @@
 import {test,expect} from '@playwright/test'
 
-test('isolated PR31 gallery displays new media and legacy URL, zoom and navigation',async({page},testInfo)=>{
+test('核准圖可放大，未核准舊圖不進入圖廊',async({page},testInfo)=>{
   await page.goto('/works/ring/00000000-0000-4000-8000-000000000032')
   await expect(page.getByRole('heading',{name:'SEC-001 自製公開測試圖'})).toBeVisible()
   const first=page.getByRole('button',{name:/放大檢視第 1 張/})
   await first.scrollIntoViewIfNeeded()
   await expect(first.locator('img')).toHaveJSProperty('naturalWidth',2048)
   const second=page.getByRole('button',{name:/查看第 2 張/})
-  await second.scrollIntoViewIfNeeded()
-  await expect(second.locator('img')).not.toHaveJSProperty('naturalWidth',0)
+  await expect(second).toHaveCount(0)
   await first.click()
   const dialog=page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -17,9 +16,6 @@ test('isolated PR31 gallery displays new media and legacy URL, zoom and navigati
   await enlarged.click()
   await expect(enlarged).toHaveAttribute('style',/scale\(2\.5\)/)
   await page.screenshot({path:testInfo.outputPath('gallery-new-media-zoom.png')})
-  await dialog.getByRole('button',{name:'下一張'}).click()
-  await expect(enlarged).toHaveAttribute('src','/images/works/lumiere-ring/main.png')
-  await expect(enlarged).not.toHaveJSProperty('naturalWidth',0)
   await dialog.getByRole('button',{name:'關閉'}).click()
   await expect(dialog).toBeHidden()
 })
