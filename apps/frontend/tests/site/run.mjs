@@ -9,10 +9,12 @@ import { chromium } from '@playwright/test'
 import { inquiryFixture } from './inquiry-fixture.mjs'
 
 const checkRsc = process.argv.length === 3 && process.argv[2] === 'media-rsc'
+const checkLive = process.argv.length === 3 && process.argv[2] === 'media-live'
+const controlledMedia = checkRsc || checkLive
 const here = path.dirname(fileURLToPath(import.meta.url))
 const frontend = path.resolve(here, '../..')
 const round = ['4', '5', '6'].includes(process.env.SITE_CHECK_ROUND) ? process.env.SITE_CHECK_ROUND : '3'
-const out = path.resolve(frontend, '../../.hub/round-' + round + '-checks')
+const out = path.resolve(frontend, '../../.hub', checkLive ? 'hardening-02' : 'round-' + round + '-checks')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, 'next-'))
 process.env.TEMP = process.env.TMP = process.env.TMPDIR = out
@@ -69,7 +71,7 @@ function sandbox() {
     'app/globals.css', 'app/layout.tsx', 'app/page.tsx', 'app/works', 'app/contact', 'app/inquiry', 'app/about',
     'app/admin/layout.tsx', 'app/admin/page.tsx', 'app/admin/login', 'app/admin/inquiries', 'app/member/layout.tsx', 'app/member/favorites',
     'app/member/page.tsx', 'app/member/inquiries',
-    ...(checkRsc ? ['public/robots.txt', 'next.config.ts', 'app/media', 'app/api/admin/media', 'lib/server/media'] :
+    ...(controlledMedia ? ['public/robots.txt', 'next.config.ts', 'app/media', 'app/api/admin/media', 'lib/server/media'] :
       ['main','angle-side','detail-1','detail-2'].map(name => 'public' + image(name)))]) {
     fs.cpSync(path.join(frontend, item), path.join(dir, item), {
       recursive: true, filter: file => !path.basename(file).startsWith('.') && path.basename(file) !== 'server',
@@ -77,14 +79,14 @@ function sandbox() {
   }
   const approved = Object.fromEntries(works.filter(({ id }) => id !== 'test-empty').map(({ id, coverImage, images, videoUrl }) =>
     [id, { images: [coverImage, ...images.map(({ url }) => url)], video: videoUrl }]))
-  if (!checkRsc) fs.writeFileSync(path.join(dir, 'lib/approvedWorkMedia.ts'),
+  if (!controlledMedia) fs.writeFileSync(path.join(dir, 'lib/approvedWorkMedia.ts'),
     'const samples: Record<string, {images: string[]; video?: string}> = ' + JSON.stringify(approved) +
     '\nexport function isPublishedMedia(id: string, url: string, kind: string) { return kind === "image" ? samples[id]?.images.includes(url) : samples[id]?.video === url }')
   fs.symlinkSync(path.join(frontend, 'node_modules'), path.join(dir, 'node_modules'), 'junction')
   const layout = path.join(dir, 'app/layout.tsx')
   fs.writeFileSync(layout, fs.readFileSync(layout, 'utf8').replace(/import .* from "next\/font\/google";/, '')
     .replace(/const notoSansTC =[\s\S]*?export const metadata/, 'const notoSansTC = {variable:""}, notoSerifTC = notoSansTC;\nexport const metadata'))
-  if (!checkRsc) fs.writeFileSync(path.join(dir, 'next.config.mjs'), 'export default { devIndicators: false }')
+  if (!controlledMedia) fs.writeFileSync(path.join(dir, 'next.config.mjs'), 'export default { devIndicators: false }')
 }
 
 async function run() {
@@ -97,6 +99,7 @@ async function run() {
   }
   sandbox()
   if (checkRsc) media = await (await import('./media-http.mjs')).setupMedia(dir)
+  if (checkLive) media = await (await import('./media-live.mjs')).setupLiveMedia(dir, work)
   service.listen(0, host)
   await once(service, 'listening')
   const env = { ...media?.env, TEMP: dir, TMP: dir, TMPDIR: dir, NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'development',
@@ -133,7 +136,8 @@ async function run() {
       await page.screenshot({ path: path.join(out, name + '.png') })
     }
     const context = { site, api, works, out, makePage, shot }
-    for (const suite of selected.length ? selected : suites) {
+    if (checkLive) await media.check(context)
+    else for (const suite of selected.length ? selected : suites) {
       if (!suites.includes(suite) && !postgresLogin) throw Error('未知測試')
       const check = await import('./' + suite + '.mjs')
       await check.default(context)

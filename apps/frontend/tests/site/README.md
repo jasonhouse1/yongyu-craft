@@ -22,3 +22,17 @@ node tests/site/run.mjs
 `inquiry-fixture.mjs` 只轉譯指定的專案後端檔案。Express、Zod、管理路由及管理權限中介層均用實際程式。測試執行當下產生隔離管理身分，透過 Next 伺服器動作取得後端結果，未走登入頁。Prisma 使用記憶體替身，模擬序列化、主鍵衝突與回滾。郵件 SDK 由記憶體收件器接手。輪詢由腳本觸發，涵蓋分封拒收、回應不明、接單後回寫失敗。260 筆對帳測試涵蓋跨批次、漏事件與歷史合併事件。
 
 在 `apps/backend` 執行 `pnpm test` 可另測管理權限、會員欄位及限流。限流測試掛載實際中介層及測試端點，沒有啟動整個正式服務。以上均不驗證實際 PostgreSQL、正式環境設定、外部郵件投遞、真機或報讀器。實庫驗收須另行核准，詳見[驗收清單](../../../../docs/site/inquiry-pg-acceptance.md)。
+
+## 發布前素材驗收
+
+在 `apps/frontend` 以 Node 24 逐項執行，與實庫、其他瀏覽器套件錯開。無需下載素材。合成測試檔只寫在工作區內，未使用正式核准紀錄。
+
+```powershell
+node tests/site/run.mjs media-live
+node --conditions=react-server --test tests/site/media-withdrawal.mjs
+node --conditions=react-server --expose-gc tests/site/media-load.mjs
+```
+
+- `media-live` 需要本機 Edge 可錄製 MP4。空白頁產生三張有測試標記的 WebP 及無音軌影片。使用原版前端素材模組、後端授權函式及合成作品查詢。截圖位於 `.hub/hardening-02/synthetic-*.png`。不與使用舊參考圖的 gallery 混跑。
+- `media-withdrawal` 以可控制的等待點驗證查核、傳輸與撤回。負對照通過表示已重現舊副本仍可送檔的風險。測試內切換政策實例，未操作真實代理。
+- `media-load` 用 20 MiB 合成位元組驗傳輸成本，獨立程序在每波前回收記憶體。輸出延遲陣列依序為最小值、下中位數與最大值（ms）。loads 是載入器次數。後端另有 `tests/media-capacity.test.ts` 和 `tests/media-pool.test.ts` 驗證限流、查詢數及共用池排隊，均不連實庫。

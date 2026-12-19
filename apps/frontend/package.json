@@ -13,6 +13,9 @@
     "test:seo": "node --import tsx --test tests/work-metadata.test.ts",
     "test:media": "node --conditions=react-server --import tsx --test tests/media.test.ts tests/media-access.test.ts",
     "test:media:rsc": "node tests/site/run.mjs media-rsc",
+    "test:media:live": "node tests/site/run.mjs media-live",
+    "test:media:withdrawal": "node --conditions=react-server --test tests/site/media-withdrawal.mjs",
+    "test:media:load": "node --conditions=react-server --expose-gc tests/site/media-load.mjs",
     "test:media:browser": "playwright test --config tests/playwright.config.ts"
   },
   "dependencies": {

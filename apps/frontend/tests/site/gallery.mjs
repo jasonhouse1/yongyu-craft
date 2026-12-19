@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
 
-async function swipe(page, cdp, selector, direction) {
+export async function swipe(page, cdp, selector, direction) {
   // 連續瞬送 touchMove 會觸發 Chromium 慣性捲動，下一次點按只會停止捲動。
   // 模擬指尖移動的節奏，並在終點停留一拍再放開，保留原生 click 的驗收。
   const stepMs = 60
