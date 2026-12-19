@@ -22,7 +22,7 @@ export default async function InquiryPage({
     <main className="inquiry-page">
       <header>
         <h1>作品與客製詢價</h1>
-        <p>送出詢價不會成立訂單。</p>
+        <p>我們以電子郵件回覆。送出詢價不會成立訂單。</p>
       </header>
       <InquiryForm
         key={JSON.stringify([work?.id, workId])}
