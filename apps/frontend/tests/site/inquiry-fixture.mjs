@@ -78,7 +78,7 @@ function inquiryFixture(works = []) {
       async updateMany({ where, data }) {
         const row = await this.findUnique({ where })
         if (!row || (where.updatedAt && +row.updatedAt !== +where.updatedAt)) return { count: 0 }
-        Object.assign(row, { updatedAt: new Date() }, data)
+        Object.assign(row, { updatedAt: new Date(Math.max(Date.now(), +row.updatedAt + 1)) }, data)
         return { count: 1 }
       },
     },
@@ -141,6 +141,8 @@ function inquiryFixture(works = []) {
     ['node:util', loadPackage('node:util')],
     ['resend', { Resend: class { emails = transport } }],
     ['shared/db/prisma', { prisma }],
+    // 僅測畫面的更新／衝突流程。資料庫版本保證由實庫套件驗收。
+    ['modules/admin/inquiry-status', { updateInquiryStatus: args => prisma.inquiry.updateMany(args) }],
   ])
   const session = crypto.randomUUID()
   const env = {

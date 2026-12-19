@@ -11,6 +11,8 @@ const db = vi.hoisted(() => ({
   work: { findFirst: vi.fn() },
   $transaction: vi.fn(),
 }));
+// 此處只驗 HTTP 契約，跨程序／等鎖及版本值由 acceptance/versions.pg.ts 驗收。
+vi.mock("../src/modules/admin/inquiry-status", () => ({ updateInquiryStatus: db.inquiry.updateMany }));
 vi.mock("../src/shared/db/prisma", () => ({ prisma: db }));
 
 const session = randomUUID();
@@ -91,7 +93,7 @@ describe("實際 Express 與管理中介層，資料庫替身", () => {
     db.inquiry.findUnique.mockResolvedValue({ id: "test" });
     db.inquiry.updateMany.mockImplementation(async ({ where, data }) => {
       if (where.updatedAt.getTime() !== saved.updatedAt.getTime()) return { count: 0 };
-      saved = { ...saved, ...data };
+      saved = { ...saved, ...data, updatedAt: new Date(saved.updatedAt.getTime() + 1) };
       return { count: 1 };
     });
     const edits = [
@@ -108,7 +110,7 @@ describe("實際 Express 與管理中介層，資料庫替身", () => {
 
   it("缺版本或版本畸形時拒絕新增、修改及清空備註", async () => {
     for (const adminNote of ["測試備註", ""]) {
-      for (const updatedAt of [undefined, "", null, "2026-02-30T00:00:00Z"]) {
+      for (const updatedAt of [undefined, "", null, "2026-02-30T00:00:00Z", "2026-12-19T12:34:56.1234Z"]) {
         const res = await request("/admin/test/status", session, { status: "contacted", adminNote, updatedAt });
         expect(res.status).toBe(400);
         expect(await res.json()).toEqual({ code: "VALIDATION_ERROR" });

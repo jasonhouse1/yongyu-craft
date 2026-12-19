@@ -5,6 +5,7 @@ import type { Router as ExpressRouter } from "express";
 import { z } from "zod";
 import { prisma } from "../../shared/db/prisma";
 import { adminAuthMiddleware } from "../../shared/middleware/admin-auth.middleware";
+import { updateInquiryStatus } from "./inquiry-status";
 import { inquiryProducts } from "../inquiry/inquiry-products";
 import { orderBy, reviewPage, summary, withNotifications } from "./inquiry-reconciliation";
 
@@ -35,7 +36,7 @@ const QuerySchema = z.object({
 const UpdateStatusSchema = z.object({
   status: z.enum(INQUIRY_STATUSES),
   adminNote: z.string().max(4000).optional(),
-  updatedAt: z.string().datetime().optional(),
+  updatedAt: z.string().datetime().regex(/:\d{2}(?:\.\d{1,3})?Z$/).optional(),
 });
 
 // GET /api/admin/inquiries
@@ -99,11 +100,9 @@ adminInquiriesRouter.put("/:id/status", adminOperation, trackHttp(async (req: Re
   const { status, adminNote, updatedAt } = body.data;
   const id = req.params.id;
   const version = updatedAt === undefined ? undefined : new Date(updatedAt);
-  // 同一毫秒內的連續更新也必須產生新版本。
-  const nextVersion = version && new Date(Math.max(Date.now(), version.getTime() + 1));
-  const result = await prisma.inquiry.updateMany({
+  const result = await updateInquiryStatus({
     where: { id, ...(version && { updatedAt: version }) },
-    data: { status, ...(adminNote !== undefined && { adminNote }), ...(nextVersion && { updatedAt: nextVersion }) },
+    data: { status, ...(adminNote !== undefined && { adminNote }) },
   });
   if (result.count === 0) {
     const exists = await prisma.inquiry.findUnique({ where: { id }, select: { id: true } });
