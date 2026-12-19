@@ -9,7 +9,7 @@ const NAV_LINKS = [
 
 export default function Footer() {
   return (
-    <footer style={{
+    <footer className="site-footer" style={{
       backgroundColor: '#080706',
       borderTop: '1px solid #1A1815',
       padding: '3rem 5vw',
@@ -30,7 +30,7 @@ export default function Footer() {
           <p style={{
             fontSize: '0.65rem',
             letterSpacing: '0.25em',
-            color: '#6B6560',
+            color: 'var(--color-text-tertiary)',
             fontWeight: 300,
           }}>
             YONGYU CRAFT
@@ -52,8 +52,11 @@ export default function Footer() {
               style={{
                 fontSize: '0.75rem',
                 letterSpacing: '0.15em',
-                color: 'rgba(232,236,240,0.35)',
+                color: 'var(--color-text-secondary)',
                 fontWeight: 300,
+                display: 'inline-flex',
+                alignItems: 'center',
+                minHeight: 44,
                 transition: 'color 0.2s ease',
               }}
             >
@@ -66,7 +69,7 @@ export default function Footer() {
         <p style={{
           fontSize: '0.65rem',
           letterSpacing: '0.08em',
-          color: 'rgba(232,236,240,0.18)',
+          color: 'var(--color-text-tertiary)',
           textAlign: 'right',
           fontWeight: 300,
         }}>

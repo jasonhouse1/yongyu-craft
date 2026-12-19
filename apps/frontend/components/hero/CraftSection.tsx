@@ -16,10 +16,11 @@ export default function CraftSection() {
   const containerRef = useRef<HTMLElement>(null)
 
   useGSAP(() => {
+    const media = gsap.matchMedia()
     const rows = containerRef.current?.querySelectorAll('.craft-row')
     if (!rows || rows.length === 0) return
 
-    gsap.fromTo(
+    media.add('(prefers-reduced-motion: no-preference)', () => gsap.fromTo(
       rows,
       { x: -60, opacity: 0 },
       {
@@ -34,7 +35,8 @@ export default function CraftSection() {
           toggleActions: 'play none none reverse',
         },
       }
-    )
+    ))
+    return () => media.revert()
   }, { scope: containerRef })
 
   return (

@@ -10,6 +10,7 @@
   --color-text-primary: #F0EBE0;
   --color-text-secondary: #B8B3AD;
   --color-text-tertiary: #9A9590;
+  --color-error: #f87171;
   --color-jade: #3D6B5C;
   --color-ember: #8B4A28;
 
@@ -75,6 +76,13 @@ img {
 a {
   color: inherit;
   text-decoration: none;
+}
+
+.site-header :focus-visible,
+.site-header + #site-content :focus-visible,
+.site-footer :focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
 }
 
 /* Nav link hover underline slide-in */

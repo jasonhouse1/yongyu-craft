@@ -45,14 +45,16 @@ export default function FavoriteButton({ workId, categoryId }: Props) {
         border: 'none',
         cursor: loading ? 'not-allowed' : 'pointer',
         fontSize: '1.4rem',
-        color: favorited ? '#C49A5A' : 'rgba(232,236,240,0.35)',
+        color: favorited ? 'var(--color-gold)' : 'var(--color-text-secondary)',
         transition: 'color 0.2s ease',
         padding: '4px 8px',
+        minHeight: 44,
+        minWidth: 44,
         lineHeight: 1,
         opacity: loading ? 0.5 : 1,
       }}
       onMouseEnter={e => { if (!loading) (e.currentTarget as HTMLButtonElement).style.color = '#C49A5A' }}
-      onMouseLeave={e => { if (!loading && !favorited) (e.currentTarget as HTMLButtonElement).style.color = 'rgba(232,236,240,0.35)' }}
+      onMouseLeave={e => { if (!loading && !favorited) (e.currentTarget as HTMLButtonElement).style.color = 'var(--color-text-secondary)' }}
     >
       {isLoggedIn && state.kind !== 'ready' ? '—' : favorited ? '♥' : '♡'}
     </button>

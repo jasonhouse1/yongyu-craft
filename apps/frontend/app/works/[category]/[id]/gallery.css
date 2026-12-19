@@ -51,7 +51,10 @@
   font-size: 0.875rem;
   letter-spacing: 0.06em;
   color: var(--color-text-primary);
-  background: color-mix(in srgb, var(--color-bg-primary) 85%, transparent);
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-gold-dark);
+  min-height: 44px;
+  min-width: 44px;
 }
 
 .work-filmstrip, .work-viewer-bar {
@@ -126,11 +129,11 @@
   overflow: hidden;
 }
 .work-viewer-bar .work-counter { margin: auto; }
-.work-media button:focus-visible {
+.work-detail .work-media button:focus-visible {
   outline: 2px solid var(--color-gold);
   outline-offset: 2px;
 }
-.work-media .work-photo:focus-visible { outline-offset: -3px; }
+.work-detail .work-media :is(.work-photo, .work-expand):focus-visible { outline-offset: -4px; }
 
 @media (max-width: 768px) {
   .work-media, .work-photo-unavailable { flex: none; width: 100%; }

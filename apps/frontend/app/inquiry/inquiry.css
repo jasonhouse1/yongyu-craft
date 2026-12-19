@@ -55,14 +55,16 @@
   min-height: 48px;
   padding: 0.7rem 0;
   color: var(--color-text-primary);
-  border-bottom: 1px solid var(--color-text-tertiary);
+  border-bottom: 1px solid var(--color-gold-dark) !important;
   font-size: 1rem;
   resize: vertical;
 }
 
+.inquiry-form :is(input, textarea, select):focus { border-bottom-color: var(--color-gold) !important; }
+.inquiry-form :is(input, textarea, select)[aria-invalid="true"] { border-bottom-color: var(--color-error) !important; }
 .inquiry-form select { padding-right: 2rem; }
 .inquiry-form option { background: var(--color-bg-secondary); }
-.inquiry-form [role="alert"] { color: #f87171; font-size: 0.9375rem; }
+.inquiry-form [role="alert"] { color: var(--color-error); font-size: 0.9375rem; }
 .inquiry-form fieldset [role="alert"] { margin-top: 0.7rem; }
 .inquiry-form button, .inquiry-receipt :is(button, a) {
   justify-self: start;
@@ -79,11 +81,6 @@
   font: 300 1.75rem/1.5 var(--font-noto-serif-tc);
   color: var(--color-text-primary);
 }
-.inquiry-page :focus-visible {
-  outline: 2px solid var(--color-gold);
-  outline-offset: 4px;
-}
-
 .inquiry-page :is(input, select, textarea, h2, [role="alert"], button) {
   scroll-margin-top: 6rem;
 }
