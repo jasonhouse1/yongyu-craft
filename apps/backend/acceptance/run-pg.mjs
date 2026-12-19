@@ -10,6 +10,10 @@ const port = 54329;
 const role = "yy_r5_test";
 const database = "yongyu_r5_acceptance";
 const approval = "AP-R10-disposable-only";
+const versionCheck = process.env.YY_VERSION_CHECK;
+if (versionCheck !== undefined && !["baseline", "candidate"].includes(versionCheck)) {
+  throw Error("VERSION_CHECK_INVALID");
+}
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 
 if (process.env.YY_APPROVED_LOCAL_PG !== approval || process.argv.length !== 3) {
@@ -120,6 +124,7 @@ try {
   stage = "Vitest 實庫驗收";
   await run(stage, ["node_modules/vitest/vitest.mjs", "run", "-c", "acceptance/pg.config.ts"], {
     YY_APPROVED_LOCAL_PG: approval, YY_R5_PG_PASSWORD: password,
+    ...(versionCheck && { YY_VERSION_CHECK: versionCheck }),
   });
 } catch (error) {
   const safeCode = /^[0-9A-Z_]+$/.test(error?.code ?? "") ? error.code : (/^[A-Z_]+$/.test(error?.message ?? "") ? error.message : error?.name ?? "Error");
