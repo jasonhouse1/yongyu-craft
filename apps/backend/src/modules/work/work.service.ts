@@ -1,13 +1,14 @@
 ﻿import { WorkRepository, FindWorksOptions } from "./work.repository";
+import { publicMedia } from "./media-access";
 import { WorkSnapshot } from "./work-snapshot";
 import { outboxProcessor } from "../../shared/outbox/outbox-processor";
 
 export class WorkService {
   constructor(private readonly repo: WorkRepository) {}
 
-  async getWork(id: string): Promise<WorkSnapshot | null> {
+  async findDetail(id: string) {
     const work = await this.repo.findById(id);
-    if (!work) return null;
+    if (!work) return this.repo.findBySlug(id);
 
     await outboxProcessor.publish({
       aggregateType: "work",
@@ -16,13 +17,7 @@ export class WorkService {
       payload: { workId: id },
     });
 
-    return this.repo.toSnapshot(work);
-  }
-
-  async getWorkBySlug(slug: string): Promise<WorkSnapshot | null> {
-    const work = await this.repo.findBySlug(slug);
-    if (!work) return null;
-    return this.repo.toSnapshot(work);
+    return work;
   }
 
   async getWorks(options?: FindWorksOptions): Promise<{
@@ -32,14 +27,16 @@ export class WorkService {
     limit: number;
   }> {
     const result = await this.repo.findAll(options);
+    const project = await publicMedia.projector();
     return {
       ...result,
-      items: result.items.map((w) => this.repo.toSnapshot(w)),
+      items: result.items.map((w) => this.repo.toSnapshot(w, project)),
     };
   }
 
   async getFeaturedWorks(limit = 3): Promise<WorkSnapshot[]> {
     const result = await this.repo.findAll({ isFeatured: true, limit });
-    return result.items.map((w) => this.repo.toSnapshot(w));
+    const project = await publicMedia.projector();
+    return result.items.map((w) => this.repo.toSnapshot(w, project));
   }
 }

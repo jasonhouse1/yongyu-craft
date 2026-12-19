@@ -2,8 +2,11 @@ import { once } from "node:events";
 import express from "express";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createHttpWork } from "../src/shared/shutdown";
-import { workRouter } from "../src/modules/work/work.controller";
+import { workRouter, checkWorkMedia } from "../src/modules/work/work.controller";
 import { memberProfileRouter } from "../src/modules/member/member-profile.controller";
+import { mediaRevision } from "../src/modules/work/media-authority";
+import { createMediaAccess, publicMedia } from "../src/modules/work/media-access";
+import type { PrismaClient } from "../generated/prisma/client";
 
 const row = {
   id: "sample", slug: "sample-slug", categoryId: "ring", titleZh: "測試", status: "published",
@@ -26,6 +29,7 @@ vi.mock("../src/shared/middleware/member-auth.middleware", () => ({
 const app = express();
 const pending = createHttpWork();
 app.locals.httpWork = pending;
+app.get("/works/media/:filename", checkWorkMedia);
 app.use("/works", workRouter);
 app.use("/member", memberProfileRouter);
 const server = app.listen(0, "127.0.0.1");
@@ -43,13 +47,14 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise<void>(resolve => server.close(() => resolve())));
 
-for (const route of ["/works", "/works/featured", "/works/search?q=test", "/works/sample", "/works/sample-slug", "/member/favorites"]) {
+const routes = ["/works", "/works/featured", "/works/search?q=test", "/works/sample", "/works/sample-slug", "/member/favorites"];
+for (const route of routes) {
   it(route + " 不得回傳未核准網址及巢狀資料", async () => {
     const res = await fetch(base + route);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("no-store");
-    const body = await res.json();
-    const records = body.items ?? [body, ...body.relatedWorks];
+    const body = await res.json() as { items?: unknown[]; relatedWorks?: unknown[] };
+    const records = body.items ?? [body, ...(body.relatedWorks ?? [])];
     expect(records).toHaveLength(body.items ? 1 : 2);
     for (const record of records) {
       expect(record).toMatchObject({ id: row.id, coverImage: "", images: [] });
@@ -58,6 +63,39 @@ for (const route of ["/works", "/works/featured", "/works/search?q=test", "/work
     expect(JSON.stringify(body)).not.toMatch(/nested-private|pending-|\/media\//);
   });
 }
+
+it("六個 DTO 出口每份回應只核對一次，舊清冊在主庫撤回後隱藏所有圖及相關作品圖", async () => {
+  const sha256 = "a".repeat(64);
+  const at = "2020-01-01T00:00:00.000Z";
+  const first = { version: 1, revision: 1, withdrawals: [], approvals: [{
+    workId: row.id, url: row.coverImage, sha256, kind: "image", scope: "public-work", approvedAt: at, approvedBy: "合成測試",
+  }] };
+  const history = [mediaRevision(first).binding];
+  const tx = { $executeRaw: async () => 1, $queryRaw: vi.fn(async () => history) };
+  const access = createMediaAccess(first, {
+    $transaction: (read: (tx: unknown) => unknown) => read(tx),
+  } as unknown as PrismaClient);
+  const spy = vi.spyOn(publicMedia, "projector").mockImplementation(access.projector);
+  try {
+    for (const visible of [true, false]) {
+      if (!visible) history.unshift(mediaRevision({ ...first, revision: 2, withdrawals: [
+        { url: row.coverImage, sha256, withdrawnAt: at, reason: "測試撤回" },
+      ] }).binding);
+      for (const route of routes) {
+        tx.$queryRaw.mockClear();
+        const res = await fetch(base + route);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("x-media-policy")).toBe("revision-v1");
+        const body = await res.text();
+        expect(body.includes(row.coverImage + "?v=" + sha256)).toBe(visible);
+        if (!visible) expect(body).not.toContain("/media/");
+        expect(tx.$queryRaw).toHaveBeenCalledOnce();
+      }
+    }
+  } finally {
+    spy.mockRestore();
+  }
+});
 
 it("空白授權清冊不公開檔案決策，也不為未知檔案讀取作品", async () => {
   const before = db.work.findMany.mock.calls.length;

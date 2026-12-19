@@ -1,6 +1,6 @@
 ﻿import { readPair } from "../../shared/shutdown";
 import { prisma } from "../../shared/db/prisma";
-import { publicMedia } from "./public-media";
+import type { ProjectMedia } from "./public-media";
 import { WorkSnapshot } from "./work-snapshot";
 
 export type WorkStatusValue = "draft" | "published" | "archived";
@@ -61,7 +61,7 @@ export class WorkRepository {
     return { items, total, page, limit };
   }
 
-  toSnapshot(work: WorkRecord): WorkSnapshot {
+  toSnapshot(work: WorkRecord, project: ProjectMedia): WorkSnapshot {
     return {
       id: work.id,
       slug: work.slug,
@@ -88,7 +88,7 @@ export class WorkRepository {
       isCustomizable: work.isCustomizable,
       isFeatured: work.isFeatured,
       status: work.status as WorkStatusValue,
-      ...publicMedia.project(work),
+      ...project(work),
       sortOrder: work.sortOrder,
       seoTitleZh: work.seoTitleZh ?? undefined,
       seoTitleEn: work.seoTitleEn ?? undefined,

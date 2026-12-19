@@ -1,12 +1,12 @@
 import { z } from "zod";
-import ledger from "./media-approvals.json";
 import type { WorkImage } from "./work-snapshot";
 
 const path = z.string().regex(/^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(webp|mp4)$/);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const text = z.string().trim().min(1);
-const schema = z.object({
+export const mediaLedger = z.object({
   version: z.literal(1),
+  revision: z.number().int().positive().safe().optional(),
   approvals: z.array(z.object({
     workId: text, url: path, sha256: digest, kind: z.enum(["image", "video"]),
     scope: z.literal("public-work"), approvedBy: text, approvedAt: z.string().datetime(),
@@ -23,7 +23,7 @@ export const mediaSelect = { id: true, status: true, coverImage: true, images: t
 
 // 版本控管的過渡紀錄只保存授權證據。作品狀態及實際附掛關係永遠來自本次查詢。
 export function createMediaPolicy(source: unknown) {
-  const parsed = schema.safeParse(source);
+  const parsed = mediaLedger.safeParse(source);
   const data = parsed.success ? parsed.data : { approvals: [], withdrawals: [] };
   const versions = new Map<string, string>();
   const denied = new Set(data.withdrawals.map(item => item.url));
@@ -79,14 +79,14 @@ export function createMediaPolicy(source: unknown) {
         || media.images.some(image => image.url === expected)) return { sha256 };
     }
   }
-  return { project, resolve };
+  return { project, resolve, candidates };
 }
 
-export const publicMedia = createMediaPolicy(ledger);
+export type ProjectMedia = ReturnType<typeof createMediaPolicy>["project"];
 
 export const cardSelect = { ...mediaSelect, slug: true, titleZh: true, titleEn: true, categoryId: true } as const;
-export function publicCard(work: Attachment & { titleZh: string; categoryId: string; slug?: string; titleEn?: string | null }) {
+export function publicCard(work: Attachment & { titleZh: string; categoryId: string; slug?: string; titleEn?: string | null }, project: ProjectMedia) {
   const { id, titleZh, categoryId, slug, titleEn } = work;
-  const { coverImage, images } = publicMedia.project(work);
+  const { coverImage, images } = project(work);
   return { id, titleZh, categoryId, slug, titleEn, coverImage, images };
 }

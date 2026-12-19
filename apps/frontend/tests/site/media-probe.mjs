@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { require as loadTS } from 'tsx/cjs/api'
 
 const { createMediaPolicy } = loadTS('../../../backend/src/modules/work/public-media.ts', import.meta.url)
+const { createMediaGate, mediaRevision } = loadTS('../../../backend/src/modules/work/media-authority.ts', import.meta.url)
 const { checkPublication } = loadTS('../../lib/server/media/access.ts', import.meta.url)
 const { createMediaService } = loadTS('../../lib/server/media/service.ts', import.meta.url)
 
@@ -31,9 +32,21 @@ export async function withProbe(bytes, exercise) {
   const withdrawn = createMediaPolicy({ ...ledger, withdrawals: [{ url, sha256, withdrawnAt: at, reason: '測試撤回' }] })
   const invalid = createMediaPolicy({ ...ledger, withdrawals: null })
   const state = { policy: previous, fault: '', checks: 0, queries: 0, beforeLoad: undefined, afterDecision: undefined }
+  const first = { ...ledger, revision: 1 }
+  const second = { ...first, revision: 2, withdrawals: [{ url, sha256, withdrawnAt: at, reason: '測試撤回' }] }
+  const history = [mediaRevision(first).binding]
+  const db = { async $queryRaw() {
+    if (state.offline) throw Error('權威失聯')
+    return history.slice(0, 2)
+  } }
+  const replica = source => {
+    const gate = createMediaGate(source)
+    return { resolve: (url, load) => gate.resolve(db, url, load) }
+  }
   const server = createServer(async (req, res) => {
     state.checks++
     res.setHeader('Cache-Control', 'no-store')
+    if (!state.legacy) res.setHeader('X-Media-Policy', 'revision-v1')
     if (req.url !== '/api/works' + url) return res.writeHead(404).end()
     if (state.fault === '429') return res.writeHead(429, { 'Retry-After': '60' }).end()
     if (state.fault === '503') return res.writeHead(503).end()
@@ -65,7 +78,8 @@ export async function withProbe(bytes, exercise) {
     const read = (mode, versioned = true) => service.read(new Request(origin + url + (versioned ? '?v=' + sha256 : ''), {
       method: mode === 'HEAD' ? 'HEAD' : 'GET', headers: mode === 'Range' ? { Range: 'bytes=0-1023' } : {},
     }), filename)
-    await exercise({ read, row, state, previous, withdrawn, invalid, target, sha256 })
+    await exercise({ read, row, state, previous, withdrawn, invalid, target, sha256, first, second, replica,
+      revoke: () => history.unshift(mediaRevision(second).binding) })
   } finally {
     if (server.listening) {
       const closed = once(server, 'close')

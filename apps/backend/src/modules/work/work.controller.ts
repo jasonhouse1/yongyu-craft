@@ -4,15 +4,17 @@ import type { Router as ExpressRouter } from "express";
 import { WorkService } from "./work.service";
 import { WorkRepository } from "./work.repository";
 import { prisma } from "../../shared/db/prisma";
-import { cardSelect, mediaSelect, publicCard, publicMedia } from "./public-media";
+import { cardSelect, publicCard } from "./public-media";
+import { mediaBusy, publicMedia } from "./media-access";
 import { z } from "zod";
 
 export const workRouter: ExpressRouter = Router();
 workRouter.use((_req, res, next) => {
-  res.set("Cache-Control", "no-store");
+  res.set("Cache-Control", "no-store").set("X-Media-Policy", "revision-v1");
   next();
 });
-const workService = new WorkService(new WorkRepository());
+const repository = new WorkRepository();
+const workService = new WorkService(repository);
 
 const QuerySchema = z.object({
   categoryId: z.string().optional(),
@@ -41,12 +43,13 @@ workRouter.get("/featured", trackHttp(async (_req: Request, res: Response) => {
 }));
 
 // 不依賴上次 DTO 或瀏覽器身分。每次送檔前，以當下仍發布的有效關聯查核版本。
-workRouter.get("/media/:filename", trackHttp(async (req: Request<{ filename: string }>, res) => {
-  const decision = await publicMedia.resolve("/media/" + req.params.filename, ids =>
-    prisma.work.findMany({ where: { id: { in: ids }, status: "published" }, select: mediaSelect })).catch(() => undefined);
+export const checkWorkMedia = trackHttp(async (req: Request<{ filename: string }>, res) => {
+  res.set("Cache-Control", "no-store");
+  const decision = await publicMedia.resolve("/media/" + req.params.filename);
+  if (decision === mediaBusy) return res.set("Retry-After", "1").status(429).end();
   if (!decision) return res.status(404).end();
-  res.json(decision);
-}));
+  res.set("X-Media-Policy", "revision-v1").json(decision);
+});
 
 // B2: search?q= — must be before /:id
 workRouter.get("/search", trackHttp(async (req: Request, res: Response) => {
@@ -69,7 +72,8 @@ workRouter.get("/search", trackHttp(async (req: Request, res: Response) => {
     select: cardSelect,
   });
 
-  res.json({ items: items.map(publicCard) });
+  const project = await publicMedia.projector();
+  res.json({ items: items.map(work => publicCard(work, project)) });
 }));
 
 // B1: id-or-slug lookup + viewCount increment + relatedWorks
@@ -80,16 +84,13 @@ workRouter.get("/:id", trackHttp(async (req: Request, res: Response) => {
     return res.status(400).json({ code: "INVALID_ID", message: "Invalid work id" });
   }
 
-  let snapshot = await workService.getWork(id);
-  if (!snapshot) {
-    snapshot = await workService.getWorkBySlug(id);
-  }
+  const record = await workService.findDetail(id);
 
-  if (!snapshot) {
+  if (!record) {
     return res.status(404).json({ code: "WORK_NOT_FOUND", message: "Work not found" });
   }
 
-  const workId = snapshot.id;
+  const workId = record.id;
   trackBackground(req, () => prisma.work.update({
     where: { id: workId }, data: { viewCount: { increment: 1 } },
   }));
@@ -97,14 +98,15 @@ workRouter.get("/:id", trackHttp(async (req: Request, res: Response) => {
   // B1: fetch 2 related works from same category
   const relatedWorks = await prisma.work.findMany({
     where: {
-      categoryId: snapshot.categoryId,
+      categoryId: record.categoryId,
       status: "published",
-      id: { not: snapshot.id },
+      id: { not: workId },
     },
     take: 2,
     orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
     select: cardSelect,
   });
 
-  res.json({ ...snapshot, relatedWorks: relatedWorks.map(publicCard) });
+  const project = await publicMedia.projector();
+  res.json({ ...repository.toSnapshot(record, project), relatedWorks: relatedWorks.map(work => publicCard(work, project)) });
 }));

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { WorkSnapshot } from "./api";
+import { hasMediaGate, withoutMedia } from "./media-protocol";
 
 const endpoint = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000") + "/api/member/favorites";
 
@@ -37,7 +38,7 @@ export function useFavorites(token: string | null) {
           typeof item?.id === "string" && typeof item.titleZh === "string"
           && typeof item.categoryId === "string" && typeof item.coverImage === "string"
           && (item.images === undefined || Array.isArray(item.images)))) return save({ kind: "error" });
-        save({ kind: "ready", items: data.items });
+        save({ kind: "ready", items: hasMediaGate(res) ? data.items : data.items.map(withoutMedia) });
       } catch {
         save({ kind: "error" });
       }

@@ -1,5 +1,6 @@
 import 'server-only'
 import { MediaError } from './policy'
+import { hasMediaGate } from '../../media-protocol'
 
 export type CheckPublication = (filename: string, signal: AbortSignal) => Promise<string | undefined>
 export const notFound = () => new MediaError(404, 'MEDIA_NOT_FOUND', '找不到素材')
@@ -12,7 +13,7 @@ export const checkPublication: CheckPublication = async (filename, signal) => {
   const response = await fetch(new URL('/api/works/media/' + encodeURIComponent(filename), target), {
     cache: 'no-store', redirect: 'error', credentials: 'omit', signal,
   })
-  if (response.status !== 200) return
+  if (response.status !== 200 || !hasMediaGate(response)) return
   const body = await response.json()
   if (typeof body?.sha256 === 'string' && /^[a-f0-9]{64}$/.test(body.sha256)) return body.sha256
 }

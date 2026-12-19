@@ -14,7 +14,7 @@ const controlledMedia = checkRsc || checkLive
 const here = path.dirname(fileURLToPath(import.meta.url))
 const frontend = path.resolve(here, '../..')
 const round = ['4', '5', '6'].includes(process.env.SITE_CHECK_ROUND) ? process.env.SITE_CHECK_ROUND : '3'
-const out = path.resolve(frontend, '../../.hub', checkLive ? 'hardening-02' : 'round-' + round + '-checks')
+const out = path.resolve(frontend, '../../.hub', controlledMedia ? 'hardening-03' : 'round-' + round + '-checks')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, 'next-'))
 process.env.TEMP = process.env.TMP = process.env.TMPDIR = out
@@ -47,6 +47,8 @@ const service = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return reply({})
   const url = new URL(req.url, origin(service.address().port))
   const route = url.pathname
+  if (!media?.legacy) res.setHeader('X-Media-Policy', 'revision-v1')
+  res.setHeader('Access-Control-Expose-Headers', 'X-Media-Policy')
   if (media && route.startsWith('/api/works/media/')) return media.resolve(route, reply)
   const visible = works.slice(0, 3).filter(({ status }) => status === 'published')
   if (route === '/api/works') return reply({ items: visible, total: visible.length,

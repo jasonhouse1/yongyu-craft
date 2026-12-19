@@ -33,6 +33,6 @@ node --conditions=react-server --test tests/site/media-withdrawal.mjs
 node --conditions=react-server --expose-gc tests/site/media-load.mjs
 ```
 
-- `media-live` 需要本機 Edge 可錄製 MP4。空白頁產生三張有測試標記的 WebP 及無音軌影片。使用原版前端素材模組、後端授權函式及合成作品查詢。截圖位於 `.hub/hardening-02/synthetic-*.png`。不與使用舊參考圖的 gallery 混跑。
-- `media-withdrawal` 以可控制的等待點驗證查核、傳輸與撤回。負對照通過表示已重現舊副本仍可送檔的風險。測試內切換政策實例，未操作真實代理。
+- `media-live` 需要本機 Edge 可錄製 MP4。空白頁產生三張有測試標記的 WebP 及無音軌影片。以合成資料模擬權威版本前進、舊清冊仍在，核對詳情 HTML、RSC、預取與實際媒體請求。截圖位於 `.hub/hardening-03/synthetic-*.png`。不與使用舊參考圖的 gallery 混跑。
+- `media-withdrawal` 以可控制的等待點驗證查核、傳輸與撤回。保留舊演算法 206 的負對照，另驗新守門遇到失聯、混版、重啟及回退均拒絕。未操作真實代理。
 - `media-load` 用 20 MiB 合成位元組驗傳輸成本，獨立程序在每波前回收記憶體。輸出延遲陣列依序為最小值、下中位數與最大值（ms）。loads 是載入器次數。後端另有 `tests/media-capacity.test.ts` 和 `tests/media-pool.test.ts` 驗證限流、查詢數及共用池排隊，均不連實庫。

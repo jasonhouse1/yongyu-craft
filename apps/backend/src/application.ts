@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { createInquiryLimits } from "./shared/middleware/inquiry-limits";
-import { workRouter } from "./modules/work/work.controller";
+import { checkWorkMedia, workRouter } from "./modules/work/work.controller";
 import { inquiryRouter } from "./modules/inquiry/inquiry.controller";
 import { adminWorksRouter } from "./modules/admin/admin-works.controller";
 import { adminInquiriesRouter } from "./modules/admin/admin-inquiries.controller";
@@ -43,6 +43,7 @@ export function createApplication({
       frontendUrl ?? 'https://independent-youth-production-2eba.up.railway.app',
     ],
     credentials: true,
+    exposedHeaders: ["X-Media-Policy"],
   }));
 
   app.use(express.json({ limit: 102_400 }));
@@ -50,6 +51,13 @@ export function createApplication({
 
   const limits = createInquiryLimits(policy, Date.now, !isDev);
   app.locals.inquiryLimits = limits;
+  // 依 Express 實際命中的路由分流。管理路由先驗權，才可進入讀、寫與對帳配額。
+  app.get("/api/works/media/:filename", limits.media, checkWorkMedia);
+  app.get("/api/inquiries/:id", limits.general);
+  app.use("/api/inquiries", inquiryRouter);
+  app.use("/api/admin/works", adminWorksRouter);
+  app.use("/api/admin/inquiries", adminInquiriesRouter);
+  app.use("/api/admin/campaigns", adminCampaignRouter);
   app.use("/api", limits.general);
   app.post(["/api/member/login", "/api/member/register"], limits.memberAdmission);
 
@@ -63,11 +71,7 @@ export function createApplication({
   }));
 
   app.use("/api/works", workRouter);
-  app.use("/api/inquiries", inquiryRouter);
   app.use("/api/campaigns", campaignRouter);
-  app.use("/api/admin/works", adminWorksRouter);
-  app.use("/api/admin/inquiries", adminInquiriesRouter);
-  app.use("/api/admin/campaigns", adminCampaignRouter);
   app.use("/api/member", memberAuthRouter);
   app.use("/api/member", memberProfileRouter);
 

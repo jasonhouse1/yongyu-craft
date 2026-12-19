@@ -6,8 +6,9 @@ import { denied, hash, modes, withProbe } from './media-probe.mjs'
 const fixture = Buffer.alloc(192 * 1024, 0x53)
 fixture.write('SYNTHETIC TRANSPORT TEST ONLY')
 
-test('MR-09 查核後尚未開檔、傳輸中與撤回後的新請求各有獨立決策', async () => {
-  await withProbe(fixture, async ({ read, state, withdrawn, sha256 }) => {
+test('MR-09 版本守門查核後尚未開檔、傳輸中與撤回後的新請求各有獨立決策', async () => {
+  await withProbe(fixture, async ({ read, state, replica, first: source, revoke, sha256 }) => {
+    state.policy = replica(source)
     const download = await read('GET')
     assert.equal(download.status, 200)
     const reader = download.body.getReader()
@@ -20,7 +21,7 @@ test('MR-09 查核後尚未開檔、傳輸中與撤回後的新請求各有獨�
     state.afterDecision = () => { checked.resolve(); return resume.promise }
     const inFlight = read('Range')
     await Promise.race([checked.promise, inFlight.then(() => { throw Error('未到達撤回控制點') })])
-    state.policy = withdrawn
+    revoke()
     state.afterDecision = undefined
     try {
       for (const versioned of [true, false]) for (const mode of modes) await denied(await read(mode, versioned))
@@ -33,11 +34,11 @@ test('MR-09 查核後尚未開檔、傳輸中與撤回後的新請求各有獨�
     const parts = [first.value]
     for (let part = await reader.read(); !part.done; part = await reader.read()) parts.push(part.value)
     assert.equal(hash(Buffer.concat(parts)), sha256)
-    assert.deepEqual([state.checks, state.queries], [8, 2])
+    assert.deepEqual([state.checks, state.queries], [8, 8])
   })
 })
 
-test('MR-09 查詢等待期間切換清冊，舊決策仍受即時作品狀態約束', async () => {
+test('MR-09 舊演算法對照，查詢等待期間切換清冊，舊決策仍受即時作品狀態約束', async () => {
   await withProbe(fixture, async ({ read, state, row, previous, withdrawn }) => {
     for (const archive of [false, true]) {
       const started = Promise.withResolvers()
@@ -65,7 +66,7 @@ test('MR-09 查詢等待期間切換清冊，舊決策仍受即時作品狀態�
   })
 })
 
-test('MR-09 負對照：舊清冊仍能交付，先下架或解除所有附掛可阻斷混版', async () => {
+test('MR-09 負對照，僅靠舊清冊仍能交付，先下架或解除所有附掛可阻斷混版', async () => {
   await withProbe(fixture, async ({ read, state, row, invalid, withdrawn, previous }) => {
     for (const policy of [invalid, withdrawn]) {
       state.policy = policy
@@ -85,6 +86,39 @@ test('MR-09 負對照：舊清冊仍能交付，先下架或解除所有附掛�
       }
     }
     assert.deepEqual([state.checks, state.queries], [21, 7])
+  })
+})
+
+test('MR-05／09 版本守門拒絕失聯、查詢中撤回、混版、重啟、回退與未接線後端', async () => {
+  await withProbe(fixture, async ({ read, state, first, second, replica, revoke, previous }) => {
+    const old = replica(first)
+    const updated = replica(second)
+    const refuseAll = async () => {
+      for (const versioned of [true, false]) for (const mode of modes) await denied(await read(mode, versioned))
+    }
+    state.policy = old
+    assert.equal((await read('HEAD')).status, 200)
+    state.offline = true
+    await refuseAll()
+    state.policy = replica(first)
+    await refuseAll()
+    state.offline = false
+    const started = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    state.beforeLoad = () => { started.resolve(); return release.promise }
+    const pending = read('Range')
+    await Promise.race([started.promise, pending.then(() => { throw Error('未進入資料載入器') })])
+    state.beforeLoad = undefined
+    revoke()
+    release.resolve()
+    await denied(await pending)
+    for (const policy of [updated, old, replica(second), replica(first), replica({ ...first, revision: 2 })]) {
+      state.policy = policy
+      await refuseAll()
+    }
+    state.policy = previous
+    state.legacy = true
+    await refuseAll()
   })
 })
 

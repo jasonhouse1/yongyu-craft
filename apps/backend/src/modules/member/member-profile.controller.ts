@@ -1,6 +1,7 @@
 import { trackHttp } from "../../shared/shutdown";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
+import { publicMedia } from "../work/media-access";
 import { mediaSelect, publicCard } from "../work/public-media";
 import bcrypt from "bcryptjs";
 import { prisma } from "../../shared/db/prisma";
@@ -110,7 +111,8 @@ memberProfileRouter.get(
       },
       orderBy: { createdAt: "desc" },
     });
-    return res.json({ items: favs.map(({ work }) => publicCard(work)) });
+    const project = await publicMedia.projector();
+    return res.set("X-Media-Policy", "revision-v1").json({ items: favs.map(({ work }) => publicCard(work, project)) });
   })
 );
 

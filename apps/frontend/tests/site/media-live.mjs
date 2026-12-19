@@ -74,17 +74,19 @@ async function exerciseGallery({ site, makePage, shot }, work, touch) {
 }
 
 export async function setupLiveMedia(dir, work) {
-  const { createMediaPolicy } = await tsImport('../../../backend/src/modules/work/public-media.ts', import.meta.url)
+  const { createMediaGate, mediaRevision } = await tsImport('../../../backend/src/modules/work/media-authority.ts', import.meta.url)
+  const history = []
+  const db = { async $queryRaw() { return history } }
   const storage = path.join(dir, 'synthetic-only')
   mkdirSync(storage, { mode: 0o700 })
-  let policy = createMediaPolicy(null)
+  let policy = createMediaGate(null)
   let row
   let checks = 0
   return {
     env: { MEDIA_STORAGE_DIR: storage },
     async resolve(route, reply) {
       checks++
-      const decision = await policy.resolve(route.slice('/api/works'.length), async ids => ids.includes(row.id) ? [row] : [])
+      const decision = await policy.resolve(db, route.slice('/api/works'.length), async ids => ids.includes(row.id) ? [row] : [])
       return decision ? reply(decision) : reply({}, 404)
     },
     async check(context) {
@@ -100,17 +102,43 @@ export async function setupLiveMedia(dir, work) {
       })
       row = { id: work.id, status: 'published', coverImage: approvals[0].url,
         images: approvals.slice(1, 3).map(({ url }) => ({ url })), videoUrl: approvals[3].url }
-      function apply(withdrawals) {
-        policy = createMediaPolicy({ version: 1, approvals, withdrawals })
+      async function apply(withdrawals) {
+        const source = { version: 1, revision: history.length + 1, approvals, withdrawals }
+        history.unshift(mediaRevision(source).binding)
+        // 撤回時刻意留下舊副本，僅主庫的版本前進。
+        if (history.length === 1) policy = createMediaGate(source)
         // 完整重建 DTO，避免沿用前一個版本可選的影片欄位。
         delete work.videoUrl
-        Object.assign(work, { titleZh: '隔離合成測試・非販售作品' }, policy.project(row))
+        Object.assign(work, { titleZh: '隔離合成測試・非販售作品' }, (await policy.projector(db))(row))
       }
-      apply([])
+      await apply([])
       const desktop = await exerciseGallery(context, work, false)
       const mobile = await exerciseGallery(context, work, true)
       const before = checks
-      apply(approvals.map(({ url, sha256 }) => ({ url, sha256, withdrawnAt: new Date().toISOString(), reason: '隔離撤回測試' })))
+      const detail = context.site + '/works/ring/' + work.slug
+      const documents = async (visible) => {
+        for (const headers of [{}, { RSC: '1' }, { RSC: '1', 'Next-Router-Prefetch': '1' }]) {
+          const response = await fetch(detail, { headers, redirect: 'error', cache: 'no-store' })
+          assert.equal(response.status, 200)
+          assert.match(response.headers.get('content-type'), headers.RSC ? /text\/x-component/ : /text\/html/)
+          const body = await response.text()
+          if (!headers['Next-Router-Prefetch'] && visible) assert.ok(body.includes(approvals[0].url))
+          if (!visible) for (const { url, sha256 } of approvals) {
+            assert.ok(!body.includes(url) && !body.includes(sha256))
+          }
+        }
+      }
+      await documents(true)
+      this.legacy = true
+      try {
+        await documents(false)
+        assert.equal((await fetch(context.site + approvals[0].url)).status, 404)
+      } finally {
+        this.legacy = false
+      }
+      await apply(approvals.map(({ url, sha256 }) => ({ url, sha256, withdrawnAt: new Date().toISOString(), reason: '隔離撤回測試' })))
+      await documents(false)
+      console.log('PASS 已核准、舊版後端、撤回後舊清冊的詳情 HTML、RSC 與預取')
       for (const page of [desktop, mobile]) {
         const results = await page.evaluate(async entries => {
           const results = []

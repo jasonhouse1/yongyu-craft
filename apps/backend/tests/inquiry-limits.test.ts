@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { adminAuthMiddleware } from "../src/shared/middleware/admin-auth.middleware";
 import { adminOperation, createInquiryLimits } from "../src/shared/middleware/inquiry-limits";
 
-it("公開讀取、有效管理請求與驗證失敗分開計數，共用一般來源額度", async () => {
+it("中介層對照，手動將一般限流掛在最前時，仍會先耗共用來源額度", async () => {
   const session = randomUUID();
   vi.stubEnv("ADMIN_SECRET_KEY", session);
   let now = 0;

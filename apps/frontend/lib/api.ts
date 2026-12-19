@@ -1,3 +1,5 @@
+import { hasMediaGate, withoutMedia } from "./media-protocol";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
 export interface WorkSnapshot {
@@ -54,7 +56,8 @@ export async function getWorks(params?: {
 
   const res = await fetch(url.toString(), { cache: "no-store" });
   if (!res.ok) throw new Error(`Failed to fetch works: ${res.status}`);
-  return res.json();
+  const list: WorkListResponse = await res.json();
+  return hasMediaGate(res) ? list : { ...list, items: list.items.map(withoutMedia) };
 }
 
 export async function getWork(id: string): Promise<WorkSnapshot | null> {
@@ -68,7 +71,7 @@ export async function getWork(id: string): Promise<WorkSnapshot | null> {
   if (!res.ok) throw new Error(`Failed to fetch work: ${res.status}`);
   const work = await res.json();
   if (!validWorkDetail(work)) throw new Error("Invalid work detail response");
-  return work;
+  return hasMediaGate(res) ? work : withoutMedia(work);
 }
 
 function validWorkDetail(work: WorkSnapshot | null): work is WorkSnapshot {
@@ -92,7 +95,8 @@ export async function getFeaturedWorks(): Promise<WorkSnapshot[]> {
   });
   if (!res.ok) return [];
   const data = await res.json();
-  return data.items ?? [];
+  const items: WorkSnapshot[] = data.items ?? [];
+  return hasMediaGate(res) ? items : items.map(withoutMedia);
 }
 
 // 與後端 express.json 的 100 KiB 請求上限一致。

@@ -1,4 +1,5 @@
-﻿import { publicMedia } from "../work/public-media";
+﻿import { publicMedia } from "../work/media-access";
+import type { ProjectMedia } from "../work/public-media";
 import { readPair } from "../../shared/shutdown";
 import { prisma } from "../../shared/db/prisma";
 
@@ -33,7 +34,7 @@ export interface FindProductsOptions {
 
 type WorkRecord = NonNullable<Awaited<ReturnType<typeof prisma.work.findFirst>>>;
 
-function mapWorkToProduct(work: WorkRecord): Product {
+function mapWorkToProduct(work: WorkRecord, project: ProjectMedia): Product {
   return {
     id: work.id,
     name: work.titleZh,
@@ -44,7 +45,7 @@ function mapWorkToProduct(work: WorkRecord): Product {
     priceMin: work.priceMin ? Number(work.priceMin) : undefined,
     priceMax: work.priceMax ? Number(work.priceMax) : undefined,
     currency: work.currency,
-    imageUrl: publicMedia.project(work).coverImage || undefined,
+    imageUrl: project(work).coverImage || undefined,
     isAvailable: work.isAvailable,
     createdAt: work.createdAt,
     updatedAt: work.updatedAt,
@@ -60,7 +61,7 @@ export class ProductRepository {
       },
     });
 
-    return work ? mapWorkToProduct(work) : null;
+    return work ? mapWorkToProduct(work, await publicMedia.projector()) : null;
   }
 
   async findBySlug(slug: string): Promise<Product | null> {
@@ -71,7 +72,7 @@ export class ProductRepository {
       },
     });
 
-    return work ? mapWorkToProduct(work) : null;
+    return work ? mapWorkToProduct(work, await publicMedia.projector()) : null;
   }
 
   async findAll(options?: FindProductsOptions): Promise<{
@@ -100,8 +101,9 @@ export class ProductRepository {
       prisma.work.count({ where }),
     ]);
 
+    const project = await publicMedia.projector();
     return {
-      items: works.map(mapWorkToProduct),
+      items: works.map(work => mapWorkToProduct(work, project)),
       total,
       page,
       limit,
