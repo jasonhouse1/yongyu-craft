@@ -1,5 +1,7 @@
 import { brilliant, metalwork, orient, turnY, transform, clamp, phase } from './model.js'
 import { forge } from './forge.js'
+import { originVertex } from './act1-shapes.js'
+import { originFragment } from './act1-metal.js'
 import { optics } from './optics.js'
 import { screen, scenery, glints } from './space.js'
 import { vaultVertex, vaultFragment } from './vault.js'
@@ -39,34 +41,36 @@ function upload(gl,{vertices,indices}){
   }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW)
-  return (count=indices.length)=>{
+  return (count=indices.length,firstIndex=0)=>{
     gl.bindVertexArray(vao)
-    gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0)
+    gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,firstIndex*Uint16Array.BYTES_PER_ELEMENT)
   }
 }
 
 export async function renderer(gl){
   const canvas=gl.canvas
   const parallel=gl.getExtension('KHR_parallel_shader_compile')
-  const programs=[link(gl,forge,optics),link(gl,screen,scenery),link(gl,screen,glints),link(gl,vaultVertex,vaultFragment)]
-  const [jewels,background,sparks,vault]=programs
+  const programs=[link(gl,forge,optics),link(gl,screen,scenery),link(gl,screen,glints),link(gl,vaultVertex,vaultFragment),
+    link(gl,originVertex,originFragment)]
+  const [jewels,background,sparks,vault,origin]=programs
   const gem=brilliant(), band=metalwork()
   const drawMetal=upload(gl,band), drawGem=upload(gl,gem.target)
   while(parallel&&programs.some(p=>!gl.getProgramParameter(p,parallel.COMPLETION_STATUS_KHR))){
     if(gl.isContextLost())return null
     await new Promise(requestAnimationFrame)
   }
-  const [u,b,g,v]=programs.map(p=>bindings(gl,p))
+  const [main,b,g,v,first]=programs.map(p=>bindings(gl,p))
   gl.useProgram(jewels)
-  gl.uniform4fv(u['planes[0]'],new Float32Array(gem.planes))
-  gl.uniform1i(u.planeCount,gem.planes.length/4)
-  gl.uniform1i(u.hoopVertices,band.hoopVertices)
+  gl.uniform4fv(main['planes[0]'],new Float32Array(gem.planes))
+  gl.uniform1i(main.planeCount,gem.planes.length/4)
+  gl.uniform1i(main.hoopVertices,band.hoopVertices)
   gl.disable(gl.DITHER)
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
   const alloys=[[.94,.914,.883],[1.,.56,.168],[1.,.434,.277]]
   return (pose,alloy,quality)=>{
     const {x,y,z,zoom,focus,lift=0,twist=0,dx=0,dy=0,fit=1,flash=0,roll=0,
       time=9,original=false,form=1,grow=1,heat=0,beat=0,gravity=0,temple=0,veil=0,lamp=0}=pose
+    const intro=pose.intro
     const w=canvas.clientWidth,h=canvas.clientHeight
     if(!w||!h)return
     const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt([2050000,850000,440000][quality]/(w*h)))*[1,.9,.76][quality]
@@ -102,7 +106,18 @@ export async function renderer(gl){
     gl.uniform1f(b.beat,beat)
     gl.uniform1i(b.phone,mobile.matches)
     gl.uniform1i(b.economy,quality>0)
-    gl.drawArrays(gl.TRIANGLES,0,3)
+    if(intro){
+      gl.clearColor(.012,.009,.006,1)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      if(intro.background>0){
+        gl.enable(gl.BLEND)
+        gl.blendColor(0,0,0,intro.background)
+        gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA)
+        gl.drawArrays(gl.TRIANGLES,0,3)
+        gl.disable(gl.BLEND)
+        gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
+      }
+    }else gl.drawArrays(gl.TRIANGLES,0,3)
 
     if(temple>0){
       gl.useProgram(vault)
@@ -117,41 +132,69 @@ export async function renderer(gl){
       gl.disable(gl.BLEND)
     }
     gl.enable(gl.DEPTH_TEST)
-    gl.useProgram(jewels)
+    const u=intro?first:main
+    gl.useProgram(intro?origin:jewels)
     gl.uniform2f(u.projection,2*size/w,2*size/h)
     gl.uniform2f(u.offset,dx*2,offset*2)
     gl.uniformMatrix3fv(u.rotation,false,rot)
-    gl.uniformMatrix3fv(u.spin,false,spin)
     gl.uniformMatrix3fv(u.lamp,false,turnY(lamp))
     gl.uniform1f(u.focus,focus)
-    gl.uniform1f(u.lift,lift)
-    gl.uniform1f(u.form,form)
-    gl.uniform1f(u.grow,grow)
     gl.uniform1f(u.time,time)
     gl.uniform1f(u.heat,heat)
-    gl.uniform1f(u.beat,beat)
-    gl.uniform1i(u.original,original)
-    gl.uniform1i(u.maxBounces,quality===0?5:3)
-    gl.uniform1i(u.channels,quality===2?1:3)
-    gl.uniform1i(u.stone,0)
     gl.uniform3fv(u.metal,alloys[alloy])
-    drawMetal(grow>0?undefined:band.hoopCount)
+    if(intro){
+      gl.uniform1i(u.concept,intro.choice)
+      gl.uniform1f(u.joinShape,intro.shape)
+      gl.uniform1f(u.strike,intro.strike)
+      gl.uniform1f(u.joinStudio,intro.studio)
+      for(const k of ['fall','impact','spread','sweep','gauge'])gl.uniform1f(u[k],intro[k])
+      if(intro.mirror>0){
+        gl.uniform1f(u.reflection,intro.mirror)
+        gl.uniform1i(u.mirrored,1)
+        drawMetal(band.hoopCount)
+        gl.clear(gl.DEPTH_BUFFER_BIT)
+      }
+      gl.uniform1i(u.mirrored,0)
+    }else{
+      gl.uniform1f(u.form,form)
+      gl.uniformMatrix3fv(u.spin,false,spin)
+      gl.uniform1f(u.lift,lift)
+      gl.uniform1f(u.grow,grow)
+      gl.uniform1f(u.beat,beat)
+      gl.uniform1i(u.original,original)
+      gl.uniform1i(u.maxBounces,quality===0?5:3)
+      gl.uniform1i(u.channels,quality===2?1:3)
+      gl.uniform1i(u.stone,0)
+    }
+    if(pose.worked){
+      // 新案的戒身已完整成形。只讓戒肩與鑲座從頂點生長，保留原版的收束方式。
+      gl.uniform1f(u.grow,1)
+      drawMetal(band.hoopCount)
+      if(grow>0){
+        gl.uniform1f(u.grow,grow)
+        drawMetal(band.indices.length-band.hoopCount,band.hoopCount)
+      }
+    }else drawMetal(grow>0?undefined:band.hoopCount)
     if(pose.showStone!==false){
       gl.uniform1i(u.stone,1)
       drawGem()
     }
-    const intensity=original?flash:beat
+    const intensity=intro?intro.star:original?flash:beat
     if(intensity>0){
       gl.useProgram(sparks)
       gl.disable(gl.DEPTH_TEST)
       gl.enable(gl.BLEND)
       gl.bindVertexArray(null)
       gl.uniform2f(g.resolution,width,height)
-      const a=original?project(-.175,.159,.16):project(-.319,.096,.229)
+      let a=original?project(-.175,.159,.16):project(-.319,.096,.229)
+      if(intro){
+        const [i,j,k]=transform(rot,[0,.82-focus,0])
+        a=[.5+dx+i*size/(1-k/8)/w,.5+offset+j*size/(1-k/8)/h]
+      }
       gl.uniform2f(g.gemA,...a)
-      gl.uniform2f(g.gemB,...(original?a:project(.301,.096,.229)))
+      gl.uniform2f(g.gemB,...(intro?[-2,-2]:original?a:project(.301,.096,.229)))
       gl.uniform1f(g.flash,intensity)
-      gl.uniform1f(g.span,Math.max(1,ratio*Math.min(original?80:148,size*.42)*(.53+.47*intensity)))
+      gl.uniform1f(g.span,Math.max(1,ratio*Math.min(original?80:148,size*(intro?.56:.42))*(.53+.47*intensity)))
       gl.uniform1f(g.tilt,original?-roll*Math.PI/180:.19)
       gl.drawArrays(gl.TRIANGLES,0,3)
       gl.disable(gl.BLEND)

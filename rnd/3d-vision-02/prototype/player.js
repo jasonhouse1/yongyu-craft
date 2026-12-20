@@ -1,5 +1,7 @@
 import { clamp } from './model.js'
-import { chapters, duration, opening } from './story.js'
+import { chapters, duration } from './story.js'
+import { boundary, concepts, firstAct, reviewOptions } from './act1.js'
+import { reviewStart, watchFrame } from './frame-visibility.js'
 import { reference } from './reference.js'
 import { renderer } from './renderer.js'
 import { viewer } from './viewer.js'
@@ -10,17 +12,35 @@ const canvas=$('canvas'), seek=$('#seek'), vector=$('#comparison'), play=$('#pla
 const versions=all('[data-version]'), metals=all('[data-metal]')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const display=viewer(canvas,schedule,reduced)
+const options=reviewOptions(location.search)
+const auto=options.autoplay&&!reduced.matches?reviewStart(()=>{
+  if(!document.hidden&&!reduced.matches)seekTo(0,true)
+}):null
+const picker=$('#act1')
+for(const [i,name] of concepts.entries())picker.add(new Option((i+1)+'　'+name,String(i+1)))
+picker.value=String(options.choice)
+function syncChoice(){
+  $('.origin-choice b').textContent=picker.value
+  $('.origin-choice span').textContent=concepts[picker.selectedIndex]
+}
+syncChoice()
+picker.onchange=()=>{
+  syncChoice()
+  schedule()
+}
+let visible=false, initialized=false
 let time=reduced.matches?duration:0, version=2, alloy=0, running=false
 let pending=0, start=null, draw=null, generation=0, first=true
 let quality=0, previous=null, intervals=[]
 let lastStill=null
 function schedule(){
-  if(draw&&!pending&&!document.hidden)pending=requestAnimationFrame(frame)
+  if(draw&&visible&&!pending&&!document.hidden)pending=requestAnimationFrame(frame)
 }
 function select(group,i){
   group.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)))
 }
 function playback(active){
+  auto?.cancel()
   running=active&&!document.hidden
   start=previous=null
   intervals=[]
@@ -53,7 +73,7 @@ function adapt(now){
 }
 function frame(now){
   pending=0
-  if(!draw||document.hidden)return
+  if(!draw||!visible||document.hidden)return
   if(running){
     if(start===null)start=now-time
     time=clamp(now-start,0,duration)
@@ -62,7 +82,8 @@ function frame(now){
   }
   const atEnd=version===2&&time===duration
   const oldTime=Math.min(time,7200)
-  const scene=version===2?opening(time):{...reference(oldTime),original:true}
+  const scene=version===2?firstAct(time,Number(picker.value)):{...reference(oldTime),original:true}
+  $('.origin-choice').hidden=version!==2
   vector.hidden=version!==0
   canvas.style.visibility=version===0?'hidden':'visible'
   // 字標與工具都已定格後直接沿用畫布，避免交棒時多一次像素取整。
@@ -94,7 +115,9 @@ function frame(now){
   $('#skip').firstChild.nodeValue=atEnd?'觀看開場':time===duration?'作品展示':'略過看作品'
   const [,act,name]=chapters.findLast(([mark])=>time>=mark)
   $('#act').textContent=version===2?act:version===0?'現行向量':'首輪立體'
-  $('#name').textContent=version===2?name:time>=7200?'收尾定格':'開場比較'
+  $('#name').textContent=version===2
+    ? (time<boundary&&picker.value!=='5'?concepts[picker.selectedIndex]:name)
+    : time>=7200?'收尾定格':'開場比較'
   seek.value=Math.round(time)
   seek.style.setProperty('--fill',time/duration*100+'%')
   const seconds=(time/1000).toFixed(2)
@@ -105,7 +128,10 @@ function frame(now){
   if(first){
     first=false
     performance.mark('ring-drawn')
-    requestAnimationFrame(()=>performance.mark('ring-next-frame'))
+    requestAnimationFrame(()=>{
+      performance.mark('ring-next-frame')
+      auto?.ready()
+    })
   }
 }
 metals.forEach((button,i)=>button.onclick=()=>{alloy=i;select(metals,i);schedule()})
@@ -134,18 +160,19 @@ document.addEventListener('keydown',e=>{
 })
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
+    auto?.show(false)
     cancelAnimationFrame(pending)
     pending=0
     if(running)playback(false)
-  }else schedule()
+  }else activate()
 })
-function suspend(){if(running)playback(false)}
+function suspend(){auto?.cancel();if(running)playback(false)}
 document.addEventListener('freeze',suspend)
 window.addEventListener('pagehide',suspend)
 reduced.onchange=()=>{if(reduced.matches)skip()}
 new ResizeObserver(schedule).observe($('.stage'))
 function enable(ready){
-  for(const element of all('button,input'))element.disabled=!ready
+  for(const element of all('button,input,select'))element.disabled=!ready
 }
 function unavailable(){
   generation++
@@ -185,4 +212,26 @@ async function init(){
 enable(false)
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();unavailable()})
 canvas.addEventListener('webglcontextrestored',init)
-requestAnimationFrame(()=>requestAnimationFrame(init))
+function activate(){
+  if(!visible||document.hidden)return
+  auto?.show(true)
+  if(!initialized){
+    initialized=true
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(visible&&!document.hidden)init()
+      else initialized=false
+    }))
+  }else schedule()
+}
+watchFrame($('.stage'),shown=>{
+  visible=shown
+  if(shown){activate();return}
+  auto?.show(false)
+  cancelAnimationFrame(pending)
+  pending=0
+  start=previous=lastStill=null
+  if(draw){
+    // 釋放離屏框的大型顏色和深度緩衝區，保留時間、方案與模型。
+    canvas.width=canvas.height=1
+  }
+})

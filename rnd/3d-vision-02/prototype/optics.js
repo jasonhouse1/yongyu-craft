@@ -1,19 +1,5 @@
 // 沿用第一輪切面追跡，新增可轉燈箱、熔金反射和單次落座回光。
-export const optics = `#version 300 es
-precision highp float;
-in vec3 localPosition, localNormal, viewPosition;
-uniform vec3 metal;
-uniform mat3 lamp;
-uniform float heat, beat;
-uniform bool original;
-uniform mat3 rotation, spin;
-uniform bool stone;
-uniform vec4 planes[89];
-uniform int planeCount, maxBounces, channels;
-out vec4 color;
-
-// 攝影棚用長條反光板、黑旗和一面暖牆塑造輪廓，取樣方向固定在視圖空間。
-float strip(float x,float center,float width,float feather){
+export const goldSurface = `float strip(float x,float center,float width,float feather){
   return 1.-smoothstep(width,width+feather,abs(x-center));
 }
 vec3 studio(vec3 d){
@@ -75,7 +61,23 @@ vec3 goldsmith(vec3 v){
     spec=mix(spec,pow(hot,vec3(1.24))*.82,heat);
   }
   return spec;
-}
+}`
+
+export const optics = `#version 300 es
+precision highp float;
+in vec3 localPosition, localNormal, viewPosition;
+uniform vec3 metal;
+uniform mat3 lamp;
+uniform float heat, beat;
+uniform bool original;
+uniform mat3 rotation, spin;
+uniform bool stone;
+uniform vec4 planes[89];
+uniform int planeCount, maxBounces, channels;
+out vec4 color;
+
+// 攝影棚用長條反光板、黑旗和一面暖牆塑造輪廓，取樣方向固定在視圖空間。
+${goldSurface}
 
 // 內部光線與凸多面體的出射面取最近交點。各色獨立通過臨界角與反射判斷。
 vec3 lightBox(vec3 d){

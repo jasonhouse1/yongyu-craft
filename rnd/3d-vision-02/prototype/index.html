@@ -8,6 +8,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="atelier.css">
   <link rel="stylesheet" href="vector.css">
+  <link rel="stylesheet" href="act1.css">
   <script type="module" src="player.js"></script>
 </head>
 <body>
@@ -15,6 +16,11 @@
   <header>
     <div class="brand"><span class="monogram" aria-hidden="true">YY</span>永裕工藝</div>
     <h1>永恆的第零維</h1>
+    <label class="origin-choice">
+      <small aria-hidden="true">第一幕</small>
+      <b aria-hidden="true">1</b><span aria-hidden="true">一滴熔金</span>
+      <select id="act1" aria-label="第一幕方案，保留當前時間" disabled></select>
+    </label>
     <button id="skip" type="button">略過看作品<span aria-hidden="true">↗</span></button>
   </header>
   <main>
