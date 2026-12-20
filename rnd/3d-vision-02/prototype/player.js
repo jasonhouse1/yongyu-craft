@@ -1,0 +1,188 @@
+import { clamp } from './model.js'
+import { chapters, duration, opening } from './story.js'
+import { reference } from './reference.js'
+import { renderer } from './renderer.js'
+import { viewer } from './viewer.js'
+
+const $=s=>document.querySelector(s)
+const all=s=>[...document.querySelectorAll(s)]
+const canvas=$('canvas'), seek=$('#seek'), vector=$('#comparison'), play=$('#play')
+const versions=all('[data-version]'), metals=all('[data-metal]')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const display=viewer(canvas,schedule,reduced)
+let time=reduced.matches?duration:0, version=2, alloy=0, running=false
+let pending=0, start=null, draw=null, generation=0, first=true
+let quality=0, previous=null, intervals=[]
+let lastStill=null
+function schedule(){
+  if(draw&&!pending&&!document.hidden)pending=requestAnimationFrame(frame)
+}
+function select(group,i){
+  group.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)))
+}
+function playback(active){
+  running=active&&!document.hidden
+  start=previous=null
+  intervals=[]
+  const text=running?'暫停':'播放'
+  play.setAttribute('aria-label',text)
+  play.title=text
+  $('#play path').setAttribute('d',running?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4L20 12 7 20Z')
+  schedule()
+}
+function seekTo(ms,active=false){
+  display.reset()
+  time=clamp(ms,0,duration)
+  playback(active)
+}
+function skip(){
+  version=2
+  select(versions,version)
+  seekTo(duration)
+}
+function adapt(now){
+  if(previous!==null && quality<2 && time<7800){
+    intervals.push(now-previous)
+    if(intervals.length===18){
+      const sorted=intervals.sort((a,b)=>a-b)
+      if(sorted[9]>32||sorted[15]>50)quality++
+      intervals=[]
+    }
+  }
+  previous=now
+}
+function frame(now){
+  pending=0
+  if(!draw||document.hidden)return
+  if(running){
+    if(start===null)start=now-time
+    time=clamp(now-start,0,duration)
+    if(time===duration)playback(false)
+    else {adapt(now);schedule()}
+  }
+  const atEnd=version===2&&time===duration
+  const oldTime=Math.min(time,7200)
+  const scene=version===2?opening(time):{...reference(oldTime),original:true}
+  vector.hidden=version!==0
+  canvas.style.visibility=version===0?'hidden':'visible'
+  // 字標與工具都已定格後直接沿用畫布，避免交棒時多一次像素取整。
+  const settled=version===2&&time>=8980
+  const current=settled?display.sample(now):scene
+  const key=settled||(version===1&&oldTime===7200)
+    ?JSON.stringify([version,current,alloy,quality,canvas.clientWidth,canvas.clientHeight,devicePixelRatio]):null
+  if(version===0){
+    for(const animation of vector.getAnimations({subtree:true}))animation.currentTime=oldTime
+  }else if(key===null||key!==lastStill){
+    draw(current,alloy,quality)
+  }
+  lastStill=key
+  $('.lockup').style.opacity=version===0?0:scene.title
+  $('.exhibit').classList.toggle('inspecting',atEnd&&current.zoom>1.04)
+  $('.lockup').classList.toggle('study',version===1)
+  $('.viewer').hidden=!scene.tools
+  $('.viewer').style.opacity=scene.tools||0
+  $('.viewer').inert=!atEnd
+  const handoff=version===2&&time>=8650
+  $('.lighting').hidden=!handoff
+  $('.lighting').inert=!atEnd
+  $('.lighting').style.opacity=clamp((time-8650)/300)
+  $('#chapter').hidden=handoff
+  $('#chapter').style.opacity=version===2?clamp((8650-time)/300):1
+  canvas.style.setProperty('--far',atEnd&&current.zoom>1.04?0:1)
+  $('.exhibit').classList.toggle('interactive',atEnd)
+  canvas.tabIndex=atEnd?0:-1
+  $('#skip').firstChild.nodeValue=atEnd?'觀看開場':time===duration?'作品展示':'略過看作品'
+  const [,act,name]=chapters.findLast(([mark])=>time>=mark)
+  $('#act').textContent=version===2?act:version===0?'現行向量':'首輪立體'
+  $('#name').textContent=version===2?name:time>=7200?'收尾定格':'開場比較'
+  seek.value=Math.round(time)
+  seek.style.setProperty('--fill',time/duration*100+'%')
+  const seconds=(time/1000).toFixed(2)
+  seek.setAttribute('aria-valuetext',seconds+' 秒')
+  $('#clock').firstChild.nodeValue=seconds+' '
+  $('#prev').disabled=time===0
+  $('#next').disabled=time===duration
+  if(first){
+    first=false
+    performance.mark('ring-drawn')
+    requestAnimationFrame(()=>performance.mark('ring-next-frame'))
+  }
+}
+metals.forEach((button,i)=>button.onclick=()=>{alloy=i;select(metals,i);schedule()})
+versions.forEach((button,i)=>button.onclick=()=>{
+  if(version===i)return
+  version=i
+  display.reset()
+  select(versions,i)
+  schedule()
+})
+seek.onpointerdown=()=>{if(running)playback(false)}
+seek.oninput=()=>seekTo(Number(seek.value))
+play.onclick=()=>{
+  if(time===duration)seekTo(0,true)
+  else playback(!running)
+}
+$('#replay').onclick=()=>seekTo(0,true)
+$('#skip').onclick=()=>version===2&&time===duration?seekTo(0,true):skip()
+// 1 毫秒刻度可能將 1/60 秒四捨五入，跨格時消除這段量化誤差。
+$('#prev').onclick=()=>seekTo((Math.ceil((time-.5)*.06)-1)/.06)
+$('#next').onclick=()=>seekTo((Math.floor((time+.5)*.06)+1)/.06)
+document.addEventListener('keydown',e=>{
+  if(!draw)return
+  if(e.key==='Escape')skip()
+  if(e.code==='Space'&&e.target===document.body){e.preventDefault();play.click()}
+})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    cancelAnimationFrame(pending)
+    pending=0
+    if(running)playback(false)
+  }else schedule()
+})
+function suspend(){if(running)playback(false)}
+document.addEventListener('freeze',suspend)
+window.addEventListener('pagehide',suspend)
+reduced.onchange=()=>{if(reduced.matches)skip()}
+new ResizeObserver(schedule).observe($('.stage'))
+function enable(ready){
+  for(const element of all('button,input'))element.disabled=!ready
+}
+function unavailable(){
+  generation++
+  draw=null
+  playback(false)
+  canvas.hidden=true
+  vector.hidden=true
+  $('.viewer').hidden=$('.lighting').hidden=true
+  $('.lockup').style.opacity=0
+  $('#chapter').hidden=false
+  $('#chapter').style.opacity=1
+  $('#act').textContent='六爪單鑽戒'
+  $('#name').textContent='靜態示意'
+  $('#error').classList.remove('busy')
+  $('#error p').textContent='目前無法顯示立體戒指，改以線稿展示。'
+  $('#error').hidden=false
+  enable(false)
+}
+async function init(){
+  const attempt=++generation
+  try{
+    const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'low-power'})
+    if(!gl){unavailable();return}
+    const ready=await renderer(gl)
+    if(attempt!==generation||!ready||gl.isContextLost())return
+    lastStill=null
+    draw=ready
+    canvas.hidden=false
+    $('#error').hidden=true
+    enable(true)
+    schedule()
+  }catch(error){
+    console.error(error)
+    unavailable()
+  }
+}
+enable(false)
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();unavailable()})
+canvas.addEventListener('webglcontextrestored',init)
+requestAnimationFrame(()=>requestAnimationFrame(init))

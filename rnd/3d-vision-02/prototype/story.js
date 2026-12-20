@@ -1,0 +1,52 @@
+import { mix, phase, tau } from './model.js'
+
+export const duration = 9000
+export const chapters = [
+  [0, '第一幕', '零維起源'], [1500, '第二幕', '拓撲鍛造'],
+  [3200, '第三幕', '光之聖殿'], [5500, '第四幕', '永恆之環'],
+  [7500, '第五幕', '藝術有形']
+]
+export const mobile = matchMedia('(max-width:760px)')
+const short = matchMedia('(max-width:760px) and (max-height:710px)')
+
+// 結尾與展示台共用這一份構圖。手機改為上方留給主石、下方留給字標和材質。
+export function exhibit(index=0){
+  const [x,y,z,zoom,focus]=[
+    [.65,.61,-.43,1,.29], [1.43,.21,-.08,2.03,1.498], [.105,-.33,0,1.86,1.17]
+  ][index]
+  return {x,y,z,zoom,focus,dx:mobile.matches?0:-.187,dy:mobile.matches?(short.matches?.255:.225):0,
+    fit:mobile.matches?(short.matches?.51:.70):.93}
+}
+
+// 以秒取樣，任意來回拖時間都從同一條曲線求值，沒有依賴上一格的粒子或模擬。
+export function opening(ms){
+  const t=ms/1000, phone=mobile.matches
+  const end=exhibit()
+  const p=(a,b)=>phase(t,a,b)
+  const inhale=p(0,1.46), form=p(1.02,3.12), wind=p(1.18,2.96)
+  const arch=p(2.52,3.2), court=p(3.06,4.29)
+  const drop=p(4.62,5), rise=p(3.02,4.35)
+  const breathe=p(5.08,5.58), distance=p(5.49,6.37)
+  const turn=p(5.85,7.62), reveal=p(6.35,7.54), lock=p(7.47,8.92)
+  const beat=p(4.77,5)*(1-p(5,5.38))
+  const lift=3.15-2.43*rise-.72*drop
+  const close=phone?1.58:1.78
+  const base=1.14+.25*inhale-.50*wind
+  const approach=mix(base,close,court)+(phone?.38:.77)*drop+.12*breathe
+  const size=mix(mix(approach,.424,distance),phone?.91:1.065,reveal)
+  return {
+    x:mix(.13+.58*inhale-.34*wind-.07*court+.23*drop+.21*breathe-.5*distance+.58*turn,end.x,lock),
+    y:mix(-.66+.78*inhale+2.68*wind-2.57*court+.25*drop+.27*breathe+tau*turn,end.y+tau,lock),
+    z:mix(-.44+.69*wind-.36*court+.048*drop-.24*breathe+.53*distance-.75*turn,end.z,lock),
+    zoom:mix(size,1,lock), fit:mix(1,end.fit,lock),
+    focus:mix(mix(.01+.32*arch,phone?1.69:1.82,court)-(phone?.24:.37)*drop-.033*breathe-1.13*distance,end.focus,lock),
+    dx:end.dx*lock,dy:end.dy*lock,form,grow:arch,
+    twist:2.38*(1-p(3.06,4.42)),lift: t>=5?0:lift,
+    heat:1-p(2.01,3.2),time:t,beat,
+    lamp:-.52+.85*inhale-.59*wind+.38*court-.23*drop+.11*lock,
+    showStone:t>=2.97, gravity:1-p(1.48,3.17),
+    temple:p(2.81,3.95)*(1-p(5.33,6.5)),
+    veil:p(5.26,6.1)*(1-p(6.21,7.48)),
+    title:p(7.53,8.6),tools:p(8.32,8.98)
+  }
+}
