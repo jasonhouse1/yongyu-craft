@@ -1,4 +1,4 @@
-import { reviewDrawer, stepKey } from './review.js'
+import { reviewDrawer, reviewNavigation } from './review.js'
 import { clamp } from './model.js'
 import { chapters, duration, closing, suspendedTime } from './story.js'
 import { boundary, concepts, firstAct, reviewOptions, methods, shortlist, handoff } from './act1.js'
@@ -190,18 +190,10 @@ play.onclick=()=>{
   else playback(!running)
 }
 $('#replay').onclick=()=>seekTo(0,true)
-$('#skip').onclick=()=>version===2&&time===duration?seekTo(0,true):skip()
+reviewNavigation(document,review,skip,()=>seekTo(0,true),()=>version===2&&time===duration)
 // 1 毫秒刻度可能將 1/60 秒四捨五入，跨格時消除這段量化誤差。
 $('#prev').onclick=()=>seekTo((Math.ceil((time-.5)*.06)-1)/.06)
 $('#next').onclick=()=>seekTo((Math.floor((time+.5)*.06)+1)/.06)
-document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&review.dismiss()){e.preventDefault();return}
-  if(!draw||play.disabled)return
-  const step=stepKey(e)
-  if(step){e.preventDefault();$('#'+step).click();return}
-  if(e.key==='Escape'&&!document.fullscreenElement)skip()
-  if(e.code==='Space'&&e.target===document.body){e.preventDefault();play.click()}
-})
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     auto?.show(false)

@@ -66,7 +66,6 @@ function prepare(gl,vertex,fragment){
 
 export async function renderer(gl,choice){
   const canvas=gl.canvas
-  const draft=drafting(document.querySelector('#draft'))
   const parallel=gl.getExtension('KHR_parallel_shader_compile')
   const forms=new Map()
   function formFor(id){
@@ -94,6 +93,7 @@ export async function renderer(gl,choice){
   if(choice===9)first.push(grains)
   const startup=first.map(p=>p.start())
   const gem=brilliant(), band=metalwork()
+  const draft=drafting(document.querySelector('#draft'),band,gem.target)
   const drawMetal=upload(gl,band), drawGem=upload(gl,gem.target)
   const soften=reflectionPass(gl)
   let drawHammer,main

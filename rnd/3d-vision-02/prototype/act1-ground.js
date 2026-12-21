@@ -28,14 +28,14 @@ float segment(vec2 p,vec2 a,vec2 b,float px){
   return stroke(length(p-a-d*k),.18*px,px);
 }
 
-// 先讓紙纖維吃進淡墨，再壓下濃墨，最後才由筆腹帶出斷續的金箔。
+// 濕墨沿著纖維先滲開。筆腹積墨，筆鋒挑出紙白，金只留在部分隆起的鋒線。
 vec3 wash(vec2 p,float grain){
   vec2 tip=vec2(-.852108,.523366)*.82;
   float r=length(p),theta=atan(p.x,p.y);
   float a=mod(theta+1.02+tau,tau)/tau;
-  float wet=smoothstep(.142,.251,time);
-  float run=smoothstep(.202,.842,time);
-  float lift=smoothstep(.718,1.53,time);
+  float wet=smoothstep(.117,.242,time);
+  float run=smoothstep(.199,.84,time);
+  float lift=smoothstep(.718,1.62,time);
   float turn=smoothstep(1.,2.91,time);
   float px=clamp(length(fwidth(p))*.75,.0015,.014);
   float valley=noise(p*3.4)-.5;
@@ -46,69 +46,77 @@ vec3 wash(vec2 p,float grain){
   float hair=noise(vec2(dot(thread,vec2(67.,-18.)),dot(thread,vec2(112.,401.))));
   float fibre=warp*.34+weft*.41+hair*.25;
   float fleck=smoothstep(.73,.93,warp)+smoothstep(.77,.98,weft);
-  float light=.47+.53*exp(-.96*dot(p+vec2(.43,.29),p+vec2(.43,.29)));
-  vec3 sheet=vec3(.296,.316,.316)*light;
-  sheet+=.051*valley+.128*(fibre-.5)+.025*grain+.019*(noise(p*33.)-.5);
-  sheet+=vec3(.116,.104,.068)*fleck*light;
-  float edge=.62*(noise(p*5.1)-.5)+.26*(noise(p*17.)-.5)+.12*(noise(p*65.)-.5);
-  float dist=length(p-tip)+.116*edge+.035*(fibre-.5);
-  // 毛細滲透的前緣早於主筆。筆鋒位置沿圈前進，筆腹在提起前保留積墨。
-  float drift=.162*lift+.059*turn*sin(3.*theta-2.8*time);
-  float plume=r-.82-drift+.148*edge+.022*sin(theta*4.-.8);
-  // 取到起筆、收筆兩端較短的弧長，避免在極角接縫切出直邊。
-  float over=max(0.,min(a-run,1.-a));
-  float nib=over*5.15;
-  float trail=1.-smoothstep(.017,.121,nib-.131*edge+.092*(fibre-.5));
-  float pressure=.076+.114*pow(.5+.5*cos(2.*theta+1.36),2.)+.042*cos(theta-.5);
-  float b=max(.067,pressure+.137*edge);
-  float bristle=noise(vec2((plume+.09*edge)*106.,a*6.2));
-  float bristle2=noise(vec2(257.*(plume+.041*edge),a*12.));
-  float broken=.049*(fibre-.5)+.053*(bristle-.5);
-  float d=abs(plume)-b-.075*bristle+broken;
-  float distanceAlong=min(a,1.-a+.32);
-  float spread=sqrt(clamp((time-.16-.43*distanceAlong)*1.7,0.,1.));
-  float pool=dist-.219*wet-.024*sin(14.*atan(p.y-tip.y,p.x-tip.x)+edge*14.);
-  float soak=min(d+nib*nib*4.1+.29*nib,pool);
-  float outer=soak-(.084+.09*fibre+.069*edge)*max(spread,wet*(1.-smoothstep(.1,.42,dist)));
-  float halo=1.-smoothstep(-.06,.02,outer);
-  float tide=stroke(outer,.001,px*1.4);
-  float body=1.-smoothstep(-.009,px*1.2,soak);
-  float shin=r-.82-drift+.044*sin(3.*theta+.9)+.038*valley;
-  float reed=noise(vec2(77.*shin,2.*sin(theta)+cos(theta)));
-  float rake=noise(vec2(188.*shin,4.3*cos(theta)-1.2*sin(theta)));
-  float strokes=smoothstep(.57,.77,.74*reed+.26*rake);
-  float streak=smoothstep(.41,.78,bristle*.68+bristle2*.32);
-  float dry=smoothstep(.12,.98,abs(plume)/(b+.025))*streak;
-  float scratch=smoothstep(.63,.87,bristle2+.19*bristle)*smoothstep(.012,.15,abs(plume));
-  // 黑墨的濕痕與紙白間保留細乾筆，墨色不因金屬立起而消失。
-  vec3 ink=mix(sheet,vec3(.063,.062,.066),wet*halo*(.47+.48*fibre));
-  ink*=1.-wet*tide*.31;
-  ink=mix(ink,vec3(.009,.011,.016)+.01*fibre,wet*body*(1.-.9*dry));
-  ink=mix(ink,sheet,wet*body*max(scratch*(.14+.82*dry),strokes*.8));
-  float ridge=plume-.023*sin(3.*theta+.7)+.045*edge;
-  float width=.023+.34*b+.027*bristle+.015*reed;
-  float leaf=(1.-smoothstep(-px,px,abs(ridge)-width+broken))*trail;
-  float puddle=1.-smoothstep(.035,.073,pool+.164*wet+broken);
-  float cuts=smoothstep(.48,.76,reed+.18*(rake-.5));
-  float gold=wet*max(leaf,puddle)*(1.-.82*scratch)*(1.-.21*lift);
-  gold*=1.-.91*cuts*smoothstep(.004,.076,abs(ridge));
-  float mineral=clamp(.4+1.35*edge+.42*bristle+.18*grain+.16*cos(3.*theta-1.1*time),0.,1.);
-  vec3 foil=mix(vec3(.39,.191,.039),vec3(.986,.835,.52),mineral);
-  foil+=vec3(.181,.149,.071)*smoothstep(.64,.87,bristle2);
+  float light=.3+.70*exp(-.67*dot(p+vec2(.21,.13),p+vec2(.21,.13)));
+  vec3 sheet=vec3(.675,.636,.552)*light*(1.-.44*lift);
+  sheet+=.076*valley+.119*(fibre-.5)+.032*grain+.037*(noise(p*33.)-.5);
+  sheet+=vec3(.122,.104,.068)*fleck*light;
+  float cloud=noise(p*5.1)-.5;
+  float bark=noise(p*18.6)-.5;
+  float edge=.58*cloud+.27*bark+.15*(noise(p*68.)-.5);
+  float dist=length(p-tip)+.091*edge+.054*(fibre-.5);
+  float drift=.174*lift+.063*turn*sin(3.*theta-2.8*time);
+  // 弧長延伸到兩頭的筆尖。行筆時壓力由重到輕，末段向內收鋒。
+  float plume=r-.82-drift+.102*edge+.04*sin(theta*4.-.8)+.053*sin(theta+.62);
+  float nib=max(0.,min(a-run,1.-a))*5.15;
+  float pressure=.116+.099*cos(2.*theta+1.28)+.054*cos(theta-.55);
+  float b=max(.046,pressure+.124*edge+.034);
+  float bristle=noise(vec2((plume+.035*edge)*86.,a*6.2));
+  float broken=.055*(fibre-.5)+.07*(bristle-.5);
+  float d=abs(plume)-b-.034*bristle+broken;
+  float age=max(0.,time-.159-.49*min(a,(1.-a)*3.7));
+  float bloom=sqrt(clamp(age*2.4,0.,1.));
+  float haloSpeed=sqrt(clamp(age*.98,0.,1.));
+  float pool=dist-.232*wet-.026*sin(14.*atan(p.y-tip.y,p.x-tip.x)+edge*14.);
+  float soak=min(d+nib*nib*4.1+.27*nib,pool);
+  // 淡墨在紙的凹處走得遠，積水退去後留下兩道濃淡不同的水痕。
+  float tide=soak+.073*edge+.052*bark-(.15+.154*fibre+.34*cloud)*bloom;
+  float stain=tide-haloSpeed*(.131+.23*edge+.088*fibre);
+  float tea=1.-smoothstep(-.145,.035,stain);
+  float halo=1.-smoothstep(-.136,.012,tide);
+  float body=1.-smoothstep(-.024,px*1.65,soak);
+  float route=r-.82-drift+.066*sin(3.*theta+.93)+.035*valley+.036*sin(theta+.4);
+  float reed=noise(vec2(68.*route,2.*sin(theta)+cos(theta)));
+  float rake=noise(vec2(189.*route,4.*cos(theta)-1.2*sin(theta)));
+  float ridge=noise(vec2(31.*route+.18*bark,a*2.9));
+  float dry=smoothstep(.16,.88,.47-.38*cos(theta*2.+.45)+.23*sin(theta*5.));
+  float split=smoothstep(.48,.79,.45*reed+.24*rake+.31*ridge+.245*dry);
+  float gap=smoothstep(.114,.82,abs(plume)/(b+.01));
+  float strand=split*(.32+.68*gap)*(.16+.84*dry);
+  float feather=stroke(soak+.007,.005,px)*smoothstep(.36,.72,fibre);
+  vec3 smoke=vec3(.154,.157,.16)*(.77+.71*cloud+.44*fibre);
+  vec3 ink=mix(sheet,smoke,wet*tea*(.20+.24*fibre));
+  ink=mix(ink,smoke,wet*halo*clamp(.63+.71*edge+.27*fibre,0.,1.));
+  ink*=1.-wet*(.17*stroke(stain,.003,px*1.52)+.26*stroke(tide,.003,px*2.1));
+  float pigment=clamp(.83+.33*bristle+.24*edge+.14*ridge,0.,1.);
+  ink=mix(ink,vec3(.012,.014,.019)+.014*fibre,wet*body*pigment);
+  ink*=1.-.34*wet*feather;
+  // 飛白不是噴點。數道平行的乾鋒順著弧度斷續穿透濃墨，露出原紙。
+  float veins=smoothstep(.50,.72,reed+.19*(rake-.5))*smoothstep(.17,.82,dry);
+  float gash=stroke(route-.069,.003,px)+stroke(route-.083,.0014,px);
+  gash+=stroke(route+.134,.002,px)*smoothstep(.25,.74,ridge);
+  float white=clamp(strand+.36*veins*gap+.69*gash*dry,0.,1.);
+  ink=mix(ink,sheet,wet*body*white);
+  // 金線晚於墨鋒抵達，只落在筆畫的受光側；起身後留下黑色底筆。
+  float drag=max(0.,min(a-run+.053,1.-a));
+  float after=1.-smoothstep(.002,.033,drag);
+  float blade=route+.052*sin(theta*2.-.9)+.019*edge;
+  float line=stroke(blade,.003+.009*reed,px);
+  float pair=stroke(blade+.033,.0017,px)+stroke(blade-.018,.002,px);
+  float brokenLeaf=1.-smoothstep(-px,px,abs(blade)+.36*broken-.035*ridge-.027*b);
+  float islands=smoothstep(.32,.78,.48+.24*cos(3.*theta)+.71*edge+.41*(reed-.5));
+  float leaf=clamp(.6*line+.57*pair*bristle+brokenLeaf*islands,0.,1.);
+  float puddle=stroke(dist-.142*wet,.004,px)*smoothstep(.24,.69,bristle);
+  float gold=wet*max(puddle,leaf*body*after)*(1.-.8*white)*(1.-.59*lift);
+  vec3 foil=mix(vec3(.52,.286,.092),vec3(.996,.841,.49),clamp(.47+edge+.44*reed+.24*grain,0.,1.));
   ink=mix(ink,foil,gold);
-  float split=stroke(plume+.76*b+.015*bristle,.002,px);
-  split+=stroke(plume-.83*b+.027*edge,.0018,px)*bristle;
-  ink+=vec3(.87,.621,.28)*wet*trail*split*(.47+.43*bristle);
-  float shafts=stroke(shin+.072,.0012,px)+stroke(shin+.081,.0017,px);
-  shafts+=stroke(shin-.143,.0011,px)+stroke(shin-.132,.001,px);
-  ink+=vec3(.57,.42,.22)*wet*trail*shafts*body*smoothstep(.23,.81,reed+.29*bristle);
-  vec2 cell=p*23.;
-  float seed=hash(floor(cell));
-  float dotSize=seed*seed*.147;
-  float speck=1.-smoothstep(dotSize*.48,dotSize+.018,length(fract(cell)-.5));
-  ink=mix(ink,vec3(.016,.016,.021),speck*step(.855,seed)*wet*halo);
-  ink+=vec3(.86,.58,.25)*speck*step(.92,seed)*wet*halo;
-  ink+=vec3(.54,.412,.22)*smoothstep(.87,1.,hash(floor(p*251.)))*body*wet*(.23+.68*gold);
+  // 邊緣是落墨的深色飛點，位置鎖定在紙面，隨毛細前緣依序出現。
+  vec2 cell=p*16.;
+  vec2 tile=floor(cell);
+  float seed=hash(tile);
+  vec2 local=fract(cell)-.27-.46*vec2(hash(tile+1.),hash(tile-2.));
+  float speck=1.-smoothstep(.03,.055+.16*seed*seed,length(local));
+  float drops=wet*speck*smoothstep(.78,.93,seed)*tea;
+  ink=mix(ink,vec3(.018,.02,.025),drops);
   return ink;
 }
 vec3 plan(vec2 p,float px,float grain){

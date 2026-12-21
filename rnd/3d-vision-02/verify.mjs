@@ -300,28 +300,94 @@ for(const [key,target] of [[',','prev'],['.','next'],['x',null]]){
 }
 console.log('第四輯說明文字、預設收合、滑過、固定、收起、焦點及逐格快捷鍵通過。')
 
+// 原生按鈕的順序決定定位鍵的路徑。說明不隨時間軸的透明度一起退場。
+const footer=markup.split('<footer>')[1].split('</footer>')[0]
+assert.match(footer,/<\/div>\s*<div class="review">\s*<button id="info"[^>]*>\s*<span class="brief">立體概念展示<\/span>/)
+const keys=[...footer.matchAll(/<button id="(info|dismiss|prev|next)"([^>]*)>/g)]
+assert.deepEqual(keys.map(m=>m[1]),['info','dismiss','prev','next'])
+for(const m of keys)assert.doesNotMatch(m[2],/tabindex|disabled|aria-hidden|inert|hidden/)
+const cinemaStyle=await readFile(new URL('./prototype/cinema.css',import.meta.url),'utf8')
+assert.doesNotMatch(cinemaStyle,/\.quiet[^{}]*(?:\.review|#info|\.brief)[^{}]*\{[^}]*(?:opacity:\s*0|display:\s*none|visibility:\s*hidden|pointer-events:\s*none)/)
+assert.match(cinemaStyle,/\.review\s*\{[^}]*pointer-events:auto/)
+const {reviewNavigation}=await import('./prototype/review.js')
+let position=1500
+const buttons={'#play':{},'#skip':{},'#prev':{click:()=>position--},'#next':{click:()=>position++}}
+testDoc.querySelector=k=>buttons[k]
+reviewNavigation(testDoc,panel,()=>{position=duration},()=>{position=0},()=>position===duration)
+function press(key){
+  let prevented=false
+  testDoc.listeners.keydown({key,target:{matches:()=>false},preventDefault(){prevented=true}})
+  return prevented
+}
+root.listeners.pointerenter({pointerType:'touch'})
+checkPanel(false)
+info.onclick()
+checkPanel(true)
+assert(press(',')&&position===1499)
+assert(press('.')&&position===1500)
+testDoc.activeElement=dismiss
+assert(press('Escape'))
+checkPanel(false)
+assert.equal(testDoc.activeElement,info)
+testDoc.fullscreenElement={}
+assert(!press('Escape')&&position===1500)
+testDoc.fullscreenElement=null
+buttons['#skip'].onclick()
+assert.equal(position,duration)
+buttons['#skip'].onclick()
+assert.equal(position,0)
+press('Escape')
+assert.equal(position,duration)
+console.log('常駐揭露、觸控啟用、鍵盤順序、回焦、逐格、略過及全螢幕優先退出通過。')
+
+const {projections}=await import('./prototype/blueprint-geometry.js')
+const drawing=projections(band,stone.target)
+assert.equal(drawing.tips.length,6)
+assert.equal(drawing.pins.length,6)
+const centreRadius=band.vertices[(52*44+11)*6]
+for(let i=0;i<6;i++){
+  const [x,z]=drawing.tips[i]
+  const bead=band.hoopVertices+shoulderVertices*2+i*clawVertices+38*18
+  assert(Math.abs(x*centreRadius/100-band.vertices[bead*6])<1e-8)
+  assert(Math.abs(z*centreRadius/100-band.vertices[bead*6+2])<1e-8)
+  const a=(i+.5)*Math.PI/3
+  assert(Math.abs(x*Math.sin(a)-z*Math.cos(a))<1e-7)
+}
+assert(Math.abs(drawing.inner*centreRadius/100-band.vertices[(52*44+22)*6])<1e-8)
+assert(Math.abs(drawing.outer*centreRadius/100-band.vertices[(52*44)*6])<1e-8)
+assert.equal(drawing.axisY,-1.515*(100/centreRadius))
+const forge=await readFile(new URL('./prototype/forge.js',import.meta.url),'utf8')
+assert(forge.includes('spin*position*.495+vec3(0.,1.515+lift,0.)'))
+for(const part of ['head','profile','table','face','hatching','section']){
+  assert(drawing[part].length>30)
+  assert.doesNotMatch(drawing[part],/undefined|NaN|Infinity/)
+}
+
 const {sheetLayout,drafting}=await import('./prototype/blueprint.js')
 const svg={
   hasAttribute(k){return k in this},setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]},
   querySelector:()=>({style:{},setAttribute(){}}),querySelectorAll:()=>[]
 }
-const draft=drafting(svg)
+const draft=drafting(svg,band,stone.target)
 for(const [w,h] of [[1440,900],[1024,768],[390,844],[320,568],[430,932],[400,420],[760,900]]){
   const sheet=sheetLayout(w,h)
   assert(sheet.left>=0&&sheet.y>0&&sheet.y+sheet.height<h)
   assert(sheet.cx>1.13*sheet.r&&sheet.cy>1.68*sheet.r)
   draft(sheet,.73,1,[-1,0,0,0,1])
   assert(!('hidden' in svg))
-  for(const text of ['正視','側視','俯視','六爪剖面','戒圍','戒臂寬','6×60°','主石','冠高','材質','PT950','比例','品名','圖號','YY–08']){
-    assert(svg.innerHTML.replaceAll(/\s/g,'').includes(text),text)
+  const words=[...svg.innerHTML.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(m=>m[1].replaceAll(/\s/g,''))
+  for(const text of ['正視','側視','俯視','爪座剖面','六爪定位','戒圈內緣','主石','設計藍圖','概念示意圖']){
+    assert(words.includes(text),text)
   }
+  for(const text of words)assert.doesNotMatch(text,/[0-9A-Za-z°±Ø½]|材質|圖號|公差|戒圍|毫米|比例|品名/)
+  assert.deepEqual(words.slice(words.indexOf('設計藍圖'),words.indexOf('設計藍圖')+2),['設計藍圖','概念示意圖'])
   const strokes=[...svg.innerHTML.matchAll(/data-from="([-.\d]+)"/g)].map(m=>Number(m[1]))
   assert(new Set(strokes).size>=7&&Math.min(...strokes)<0&&Math.max(...strokes)>.5)
   assert(!/Infinity|NaN/.test(svg.innerHTML))
   draft(sheet,1.61)
   assert('hidden' in svg)
 }
-console.log('第四輯工藝圖分筆、三視圖、爪座、相對尺寸、圖框與退場檢查通過。')
+console.log('模型投影、六爪位置、工藝圖分筆、三視圖、無規格標題欄及退場檢查通過。')
 
 // 可選的交付檢查。只讀本輪輸出，無須啟動網站或安裝影像函式庫。
 if(process.argv.includes('--shots')){

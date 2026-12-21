@@ -36,3 +36,17 @@ export function stepKey(e){
     e.target.matches('select,textarea,input:not([type=range]),[contenteditable]'))return null
   return e.key===','?'prev':e.key==='.'?'next':null
 }
+
+// 讓瀏覽器處理原生按鈕的觸控、定位鍵與確認鍵。離開鍵先關說明，再交回全螢幕。
+export function reviewNavigation(doc,review,skip,restart,finished){
+  const play=doc.querySelector('#play')
+  doc.querySelector('#skip').onclick=()=>finished()?restart():skip()
+  doc.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&review.dismiss()){e.preventDefault();return}
+    if(play.disabled)return
+    const step=stepKey(e)
+    if(step){e.preventDefault();doc.querySelector('#'+step).click();return}
+    if(e.key==='Escape'&&!doc.fullscreenElement)skip()
+    if(e.code==='Space'&&e.target===doc.body){e.preventDefault();play.click()}
+  })
+}

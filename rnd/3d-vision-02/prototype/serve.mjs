@@ -7,7 +7,7 @@ const files=new Set([
   'index.html','atelier.css','vector.css','player.js','viewer.js','story.js','reference.js',
   'act1.js','act1-shapes.js','act1-metal.js','act1.css','frame-visibility.js',
   'act1-ground.js','act1-hammer.js','act1-grains.js','cinema.js','cinema.css',
-  'review.js','blueprint.js','blueprint.css','signature.js','signature.css','craft.js','liquid.js','polish.js',
+  'review.js','blueprint-geometry.js','blueprint.js','blueprint.css','signature.js','signature.css','craft.js','liquid.js','polish.js',
   'model.js','renderer.js','forge.js','optics.js','space.js','vault.js'
 ])
 const types={html:'text/html',css:'text/css',js:'text/javascript'}
