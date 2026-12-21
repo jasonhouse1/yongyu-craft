@@ -56,12 +56,8 @@ vec3 polished(vec3 view){
     image*=1.-.85*strip(fold,.21,.083,.084)*(.44+.56*lip);
     image+=warm*.94*strip(fold,-.068,.023,.025)*(.25+.75*lip);
     image+=vec3(1.15,.52,.048)*strip(horizon,.67,.04,.096)*lip;
-  }else if(concept==2){
-    float slit=strip(u-5.4*time,.41,.12,.82);
-    float cord=sin(v+.43*sin(2.*u-.6*time));
-    vec3 spun=gold*(.11+.52*pow(abs(cord),3.));
-    spun+=warm*(1.38*strip(cord,.43,.105,.24)+.68*strip(cord,-.75,.14,.25));
-    image=mix(spun,image,.14+.86*smoothstep(.82,1.08,time))*(.68+1.05*slit);
+    float touch=smoothstep(.414,.482,time)*(1.-smoothstep(.496,.648,time));
+    image+=vec3(.75,.29,.055)*touch*exp(-22.*abs(localPosition.z));
   }else if(concept==3){
     // 筆鋒先亮，走過的弧段逐漸恢復金屬明暗。沒有沿軌道移動的圓光點。
     float trail=exp(-max(sweep-u,0.)*.91)*(1.-smoothstep(.77,1.08,time));
@@ -87,7 +83,7 @@ vec3 polished(vec3 view){
     image*=1.+.27*brushing*(1.-smoothstep(.002,.014,fwidth(track)));
   }
   // 收成實心截面後由實體反光板接手。厚邊遮住對側內壁，亮暗分界跟著曲面走。
-  float set=smoothstep(concept==4?.86:.82,1.18,time);
+  float set=concept>=6&&concept!=7?1.:smoothstep(concept==4?.86:.82,1.18,time);
   if(set>0.){
     float inside=smoothstep(-.12,.59,dot(localNormal.xy,normalize(localPosition.xy)));
     vec3 tint=concept==4?vec3(1.,.414,.093):vec3(1.,.58,.182);
@@ -106,14 +102,38 @@ vec3 polished(vec3 view){
       polishedGold+=vec3(1.,.23,.032)*(.37*strip(side,.833,.054,.052)+.053);
       polishedGold*=1.-.77*strip(side,.54,.028,.029);
     }
+    if(concept==6){
+      // 留下起伏甚小的鎚痕，高光在長面和倒角間移動。
+      float plane=sin(21.*u+.45*sin(17.*u))+sin(37.*u-.8*originUV.z);
+      polishedGold*=vec3(1.12,.83,.57)*(.97+.046*plane);
+      polishedGold+=vec3(.136,.067,.019)*smoothstep(.65,.99,abs(originUV.z));
+    }
     image=mix(image,polishedGold,set);
   }
   return image;
+}
+float ruling(float v,float scale){
+  float pitch=max(fwidth(v),.0001);
+  return 1.-smoothstep(.0,pitch*scale,abs(fract(v+.5)-.5));
 }
 void main(){
   vec3 eye=normalize(vec3(0.,0.,8.)-viewPosition);
   vec3 value=mix(polished(eye),goldsmith(eye)*.81,joinStudio);
   vec3 mapped=clamp((value*(2.51*value+.03))/(value*(2.43*value+.59)+.14),0.,1.);
   color=vec4(pow(mapped,vec3(1./2.2))*.983,1.);
+  if(concept==8&&time<1.11){
+    // 線框取自戒圈網格本身，填實時保留最後一道金色截線。
+    float angle=originUV.x/6.283185307;
+    float section=originUV.y/6.283185307;
+    float line=max(ruling(angle*28.,.94),ruling(section*6.,1.08));
+    float side=abs(dot(normalize(localNormal),transpose(rotation)*eye));
+    float edge=1.-smoothstep(.085,.31,side);
+    float pen=smoothstep(-.22,.63,time);
+    float fill=smoothstep(.56,.77,time-.31*angle);
+    float strength=max(line*.85,edge);
+    if(angle>pen||max(fill,strength)<.085)discard;
+    vec3 ink=mix(vec3(.037,.068,.092),vec3(.97,.787,.489),strength);
+    color.rgb=mix(ink,color.rgb,fill);
+  }
   if(mirrored)color.rgb=mix(vec3(.017,.013,.009),color.rgb,reflection*(1.-smoothstep(.0,.89,-localPosition.z)));
 }`

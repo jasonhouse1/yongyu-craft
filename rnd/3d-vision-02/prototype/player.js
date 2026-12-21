@@ -1,9 +1,10 @@
 import { clamp } from './model.js'
-import { chapters, duration } from './story.js'
+import { chapters, duration, delay } from './story.js'
 import { boundary, concepts, firstAct, reviewOptions } from './act1.js'
 import { reviewStart, watchFrame } from './frame-visibility.js'
 import { reference } from './reference.js'
 import { renderer } from './renderer.js'
+import { cinema } from './cinema.js'
 import { viewer } from './viewer.js'
 
 const $=s=>document.querySelector(s)
@@ -11,17 +12,21 @@ const all=s=>[...document.querySelectorAll(s)]
 const canvas=$('canvas'), seek=$('#seek'), vector=$('#comparison'), play=$('#play')
 const versions=all('[data-version]'), metals=all('[data-metal]')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const movie=cinema(canvas,reduced)
 const display=viewer(canvas,schedule,reduced)
 const options=reviewOptions(location.search)
 const auto=options.autoplay&&!reduced.matches?reviewStart(()=>{
   if(!document.hidden&&!reduced.matches)seekTo(0,true)
 }):null
 const picker=$('#act1')
-for(const [i,name] of concepts.entries())picker.add(new Option((i+1)+'　'+name,String(i+1)))
+for(const [id,name] of Object.entries(concepts))picker.add(new Option(id+'　'+name,id))
+seek.max=duration
+$('#clock').lastChild.nodeValue=' '+(duration/1000).toFixed(2)+' 秒'
+all('.ticks i').forEach((tick,i)=>tick.style.left=chapters[i+1][0]/duration*100+'%')
 picker.value=String(options.choice)
 function syncChoice(){
   $('.origin-choice b').textContent=picker.value
-  $('.origin-choice span').textContent=concepts[picker.selectedIndex]
+  $('.origin-choice span').textContent=concepts[picker.value]
 }
 syncChoice()
 picker.onchange=()=>{
@@ -42,6 +47,7 @@ function select(group,i){
 function playback(active){
   auto?.cancel()
   running=active&&!document.hidden
+  movie.play(running)
   start=previous=null
   intervals=[]
   const text=running?'暫停':'播放'
@@ -61,7 +67,7 @@ function skip(){
   seekTo(duration)
 }
 function adapt(now){
-  if(previous!==null && quality<2 && time<7800){
+  if(previous!==null && quality<2 && time<7800+delay){
     intervals.push(now-previous)
     if(intervals.length===18){
       const sorted=intervals.sort((a,b)=>a-b)
@@ -70,6 +76,26 @@ function adapt(now){
     }
   }
   previous=now
+}
+// 繪圖指令送出不代表顯示晶片已完成首格。只在載入時非阻塞地等候一次，
+// 避免冷啟動時，首格尚在編譯就已扣掉金滴的下墜時間。
+function firstPresentation(){
+  const ticket=generation
+  const gl=canvas.getContext('webgl2')
+  const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+  gl.flush()
+  function check(){
+    if(ticket!==generation||gl.isContextLost())return
+    if(fence&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+      requestAnimationFrame(check)
+      return
+    }
+    if(fence)gl.deleteSync(fence)
+    enable(true)
+    performance.mark('ring-next-frame')
+    auto?.ready()
+  }
+  requestAnimationFrame(check)
 }
 function frame(now){
   pending=0
@@ -87,8 +113,8 @@ function frame(now){
   vector.hidden=version!==0
   canvas.style.visibility=version===0?'hidden':'visible'
   // 字標與工具都已定格後直接沿用畫布，避免交棒時多一次像素取整。
-  const settled=version===2&&time>=8980
-  const current=settled?display.sample(now):scene
+  const settled=version===2&&time>=duration-20
+  const current=settled?display.sample(now):version===2?movie.sample(scene):scene
   const key=settled||(version===1&&oldTime===7200)
     ?JSON.stringify([version,current,alloy,quality,canvas.clientWidth,canvas.clientHeight,devicePixelRatio]):null
   if(version===0){
@@ -103,12 +129,13 @@ function frame(now){
   $('.viewer').hidden=!scene.tools
   $('.viewer').style.opacity=scene.tools||0
   $('.viewer').inert=!atEnd
-  const handoff=version===2&&time>=8650
+  const reveal=duration-350
+  const handoff=version===2&&time>=reveal
   $('.lighting').hidden=!handoff
   $('.lighting').inert=!atEnd
-  $('.lighting').style.opacity=clamp((time-8650)/300)
+  $('.lighting').style.opacity=clamp((time-reveal)/300)
   $('#chapter').hidden=handoff
-  $('#chapter').style.opacity=version===2?clamp((8650-time)/300):1
+  $('#chapter').style.opacity=version===2?clamp((reveal-time)/300):1
   canvas.style.setProperty('--far',atEnd&&current.zoom>1.04?0:1)
   $('.exhibit').classList.toggle('interactive',atEnd)
   canvas.tabIndex=atEnd?0:-1
@@ -116,7 +143,7 @@ function frame(now){
   const [,act,name]=chapters.findLast(([mark])=>time>=mark)
   $('#act').textContent=version===2?act:version===0?'現行向量':'首輪立體'
   $('#name').textContent=version===2
-    ? (time<boundary&&picker.value!=='5'?concepts[picker.selectedIndex]:name)
+    ? (time<boundary&&picker.value!=='5'?concepts[picker.value]:name)
     : time>=7200?'收尾定格':'開場比較'
   seek.value=Math.round(time)
   seek.style.setProperty('--fill',time/duration*100+'%')
@@ -128,10 +155,7 @@ function frame(now){
   if(first){
     first=false
     performance.mark('ring-drawn')
-    requestAnimationFrame(()=>{
-      performance.mark('ring-next-frame')
-      auto?.ready()
-    })
+    firstPresentation()
   }
 }
 metals.forEach((button,i)=>button.onclick=()=>{alloy=i;select(metals,i);schedule()})
@@ -155,7 +179,7 @@ $('#prev').onclick=()=>seekTo((Math.ceil((time-.5)*.06)-1)/.06)
 $('#next').onclick=()=>seekTo((Math.floor((time+.5)*.06)+1)/.06)
 document.addEventListener('keydown',e=>{
   if(!draw)return
-  if(e.key==='Escape')skip()
+  if(e.key==='Escape'&&!document.fullscreenElement)skip()
   if(e.code==='Space'&&e.target===document.body){e.preventDefault();play.click()}
 })
 document.addEventListener('visibilitychange',()=>{
@@ -172,7 +196,7 @@ window.addEventListener('pagehide',suspend)
 reduced.onchange=()=>{if(reduced.matches)skip()}
 new ResizeObserver(schedule).observe($('.stage'))
 function enable(ready){
-  for(const element of all('button,input,select'))element.disabled=!ready
+  for(const element of all('button:not(#screen),input,select'))element.disabled=!ready
 }
 function unavailable(){
   generation++
@@ -202,7 +226,7 @@ async function init(){
     draw=ready
     canvas.hidden=false
     $('#error').hidden=true
-    enable(true)
+    if(!first)enable(true)
     schedule()
   }catch(error){
     console.error(error)

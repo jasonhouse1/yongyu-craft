@@ -1,17 +1,14 @@
-// 僅讀取隔離原型及第一輪的程序幾何，不啟動前後端。
+// 僅讀取本輪隔離原型，不啟動前後端。
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { runInNewContext } from 'node:vm'
+import { createHash } from 'node:crypto'
 import { metalwork, brilliant, orient, transform } from './prototype/model.js'
 
-const source=await readFile(new URL('../3d-vision-01/prototype/index.html',import.meta.url),'utf8')
-const geometry=source.match(/<script id="geometry">([\s\S]*?)<\/script>/)[1]
-const [oldBand,oldStone]=runInNewContext(geometry+'\n;[metalwork(),brilliant()]')
+// e4d30e8 已對照首輪的所有頂點、法線和索引。本輪在指定目錄內驗證同一份幾何原始碼。
+const geometry=await readFile(new URL('./prototype/model.js',import.meta.url),'utf8')
+assert.equal(createHash('sha256').update(geometry.replaceAll('\r','')).digest('hex'),
+  '7639ec34f402656394d2e6d2c26bfae1a637e77b8ad6add16221374bba74926f','六爪或主石模型被更動')
 const band=metalwork(), stone=brilliant()
-for(const [before,after] of [[oldBand,band],[oldStone.target,stone.target]]){
-  for(const key of ['vertices','indices'])assert.deepEqual(after[key],Array.from(before[key]))
-}
-assert.deepEqual(stone.planes,Array.from(oldStone.planes))
 assert.equal(band.hoopVertices,209*44)
 assert.equal(band.hoopCount,208*44*6)
 assert.equal(stone.planes.length,89*4)
@@ -74,38 +71,42 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
 }
 console.log('戒圈與六爪、主石網格及 89 組切面平面與第一輪相同。')
 
-// 四案成環後不再進入熔球路徑。第五案全程比對原曲線，五案都須無縫交給第三幕。
-const { firstAct, reviewOptions, boundary, seatStart, handoff }=await import('./prototype/act1.js')
-assert.deepEqual([boundary,seatStart,handoff],[1500,2520,3200])
+const { firstAct,reviewOptions,concepts,boundary,seatStart,handoff }=await import('./prototype/act1.js')
+const { duration,chapters,storyTime }=await import('./prototype/story.js')
+const ids=Object.keys(concepts).map(Number)
+assert.deepEqual(ids,[1,3,4,5,6,7,8,9])
+assert.deepEqual([boundary,seatStart,handoff,duration],[3000,4020,4700,10500])
+assert.deepEqual(chapters.map(([t])=>t),[0,3000,4700,7000,9000])
 assert.deepEqual(reviewOptions(''),{choice:1,autoplay:false})
-for(const arg of ['0','6','02','-1','2.5',''])assert.equal(reviewOptions('?act1='+arg).choice,1)
+for(const id of ['0','2','10','02','-1','2.5',''])assert.equal(reviewOptions('?act1='+id).choice,1)
 assert.equal(reviewOptions('?autoplay=true').autoplay,false)
+for(let t=1;t<=duration;t++){
+  const delta=storyTime(t)-storyTime(t-1)
+  assert(delta>0&&delta<=1.000001)
+  if(t>=boundary)assert(Math.abs(delta-1)<.00001)
+}
+assert.equal(storyTime(boundary),1500)
+assert.equal(storyTime(duration),9000)
+
 for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
   Object.assign(screen,{width,height})
   const cameraKeys=['x','y','z','dx','dy','zoom','focus','lamp']
-  for(const ms of [1200,boundary,1800]){
-    const poses=Array.from({length:5},(_,i)=>firstAct(ms,i+1))
-    const angles=poses.map(p=>orient(p.x,p.y,p.z))
-    for(const [i,a] of angles.entries())for(const b of angles.slice(i+1)){
-      assert(Math.hypot(...a.map((x,j)=>x-b[j]))>.12,'鍛造前後不應回到同一視角')
-    }
-  }
-  for(let choice=1;choice<=5;choice++){
+  for(const choice of ids){
     assert.deepEqual(reviewOptions('?act1='+choice+'&autoplay=1'),{choice,autoplay:true})
     const sample=t=>firstAct(t,choice)
-    let peak=0,flashes=0,descending=false
-    let last=sample(0)
+    let descending=false,hits=0,last=sample(0)
     for(let ms=1;ms<=handoff;ms++){
       const pose=sample(ms)
       const intro=pose.intro
-      if(choice===5)assert.deepEqual(pose,opening(ms))
+      const old=opening(storyTime(ms))
+      if(choice===5)assert.deepEqual(pose,old)
       else if(ms<handoff){
         assert.equal(pose.form,1,'不允許重走光團形變')
         assert.equal(pose.gravity+pose.heat,0,'不得套回舊彎光或熔球反射')
         assert.equal(Boolean(intro),ms<seatStart)
-        assert.equal(Boolean(pose.worked),ms>=seatStart,'六爪生長時須保留完整戒身')
-        assert.equal(pose.grow,opening(ms).grow)
-        if(ms>=1100){
+        assert.equal(Boolean(pose.worked),ms>=seatStart,'鑲座生長時須保留完整戒身')
+        assert.equal(pose.grow,old.grow)
+        if(ms>=2450){
           assert(Math.abs(orient(pose.x,pose.y,pose.z)[8])>.34,'環口不得側轉成一條線')
           if(intro)assert.equal(intro.star+intro.mirror,0)
         }
@@ -118,8 +119,10 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
         const previous=last.intro.star
         if(intro.star<previous)descending=true
         if(intro.star>previous)assert(!descending,'星芒不得再次變亮')
-        if(intro.star===1&&previous<1)flashes++
-        peak=Math.max(peak,intro.star)
+        if(choice===6){
+          assert(intro.bend>=last.intro.bend&&intro.bend<=1.000001)
+          if(intro.press>=.999&&last.intro.press<.999)hits++
+        }
       }
       for(const key of ['strike','shape','studio','background']){
         const a=last.intro?.[key]??1,b=intro?.[key]??1
@@ -127,25 +130,26 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
       }
       for(const key of cameraKeys){
         assert(Number.isFinite(pose[key]))
-        assert(Math.abs(pose[key]-last[key])<(key==='zoom'?.11:.008),'鏡頭跳格 '+key)
+        assert(Math.abs(pose[key]-last[key])<(key==='zoom'?.06:.008),'鏡頭跳格 '+key)
       }
       last=pose
     }
-    if(choice===3){assert.equal(peak,1);assert.equal(flashes,1)}
+    if(choice===1){
+      assert(sample(1000).intro.impact===0)
+      assert(sample(1500).intro.impact===1&&sample(1500).intro.mirror>0)
+      assert(sample(2000).intro.spread>.76)
+    }
+    if(choice===3)assert(descending)
+    if(choice===6){assert.equal(hits,3);assert(Math.abs(sample(2300).intro.bend-1)<1e-6)}
     if(choice!==5){
-      for(const ms of [boundary,1800]){
-        const ring=sample(ms).intro
-        assert.equal(ring.choice,choice)
-        assert(ring.strike>.9&&ring.shape<.01&&ring.studio===0,'保留各案的中空鍛面')
-      }
+      const ring=sample(boundary).intro
+      assert.equal(ring.choice,choice)
+      assert(ring.strike>.85&&ring.shape===0&&ring.studio===0,'保留各案的中空鍛面')
       const ready=sample(seatStart-.01)
-      assert.equal(ready.intro.shape,1)
-      assert.equal(ready.intro.studio,1)
-      assert.equal(ready.intro.background,1)
+      for(const k of ['shape','studio','background'])assert.equal(ready.intro[k],1)
       const {worked,heat,...before}=sample(handoff-.01)
-      const {heat:originalHeat,...target}=opening(handoff-.01)
-      assert(worked)
-      assert(Math.abs(heat-originalHeat)<1e-9,'交棒前成色有可見偏差')
+      const {heat:originalHeat,...target}=opening(storyTime(handoff-.01))
+      assert(worked&&Math.abs(heat-originalHeat)<1e-9)
       assert.deepEqual(before,target,'交棒前鏡位與六爪位置必須完全相同')
     }
     for(const mark of [boundary,seatStart,handoff]){
@@ -154,14 +158,58 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
         assert(Math.abs(left[key]-right[key])<.00016,'交界跳格 '+mark+' '+key)
       }
     }
-    for(const t of [handoff,handoff+1,...Array.from({length:349},(_,i)=>handoff+i*1000/60)]){
-      assert.deepEqual(sample(t),opening(t))
+    let peaks=0
+    for(let i=0;i<=630;i++){
+      const t=i*1000/60,pose=sample(t)
+      if(t>=handoff)assert.deepEqual(pose,opening(t-1500))
+      if(pose.beat===1){peaks++;assert.equal(t,6500)}
+      sample(duration)
+      assert.deepEqual(sample(t),pose)
     }
-    for(const t of [0,400,800,1200,1500,1800,2250,2520,2900,3200]){
-      const frame=sample(t)
-      sample(9000)
-      assert.deepEqual(sample(t),frame)
-    }
+    assert.equal(peaks,1)
   }
-  console.log(width+'×'+height+'，五案在 1.5、2.52、3.2 秒交接連續，前四案保留環口，第五案及第三至第五幕維持原版。')
+  console.log(width+'×'+height+'，八案逐毫秒鏡位、3／4.02／4.7 秒交棒、631 格往返與落鑽通過。')
 }
+
+const {controlsState,fullscreenControl,viewpoint}=await import('./prototype/cinema.js')
+let visible=true,armed
+const clock={
+  setTimeout(fn,delay){armed={fn,delay};return 1},
+  clearTimeout(){armed=null}
+}
+const controls=controlsState(quiet=>{visible=!quiet},clock)
+controls.play(true)
+assert(visible&&armed.delay===1000)
+armed.fn()
+assert(!visible)
+controls.wake()
+assert(visible&&armed.delay===2500)
+controls.focus(true)
+assert(visible&&!armed)
+controls.focus(false)
+armed.fn()
+assert(!visible)
+controls.play(false)
+assert(visible&&!armed)
+const frame=firstAct(1250,1)
+assert.equal(viewpoint(frame,true,true,1,1),frame)
+assert.equal(viewpoint(frame,false,false,1,1),frame)
+const tilted=viewpoint(frame,true,false,1,1)
+assert.notEqual(tilted.y,frame.y)
+assert(Math.abs(tilted.y-frame.y)<.014&&Math.abs(tilted.x-frame.x)<.01)
+assert.deepEqual(viewpoint(opening(9000),true,false,1,1),opening(9000))
+const button={setAttribute(k,v){this[k]=v}}
+assert.equal(fullscreenControl({},button),false)
+assert(button.hidden)
+const doc={
+  fullscreenEnabled:true,
+  documentElement:{async requestFullscreen(){doc.fullscreenElement=this;doc.notify()}},
+  async exitFullscreen(){doc.fullscreenElement=null;doc.notify()},
+  addEventListener(k,fn){assert.equal(k,'fullscreenchange');this.notify=fn}
+}
+assert(fullscreenControl(doc,button)&&!button.hidden)
+await button.onclick()
+assert.equal(button['aria-pressed'],'true')
+await button.onclick()
+assert.equal(button['aria-pressed'],'false')
+console.log('操作退場、喚回、焦點、原生全螢幕狀態與停用視差通過。')

@@ -2,6 +2,9 @@ import { brilliant, metalwork, orient, turnY, transform, clamp, phase } from './
 import { forge } from './forge.js'
 import { originVertex } from './act1-shapes.js'
 import { originFragment } from './act1-metal.js'
+import { groundFragment } from './act1-ground.js'
+import { hammerVertex, hammerFragment, hammerMesh } from './act1-hammer.js'
+import { grainsVertex, grainsFragment } from './act1-grains.js'
 import { optics } from './optics.js'
 import { screen, scenery, glints } from './space.js'
 import { vaultVertex, vaultFragment } from './vault.js'
@@ -51,15 +54,17 @@ export async function renderer(gl){
   const canvas=gl.canvas
   const parallel=gl.getExtension('KHR_parallel_shader_compile')
   const programs=[link(gl,forge,optics),link(gl,screen,scenery),link(gl,screen,glints),link(gl,vaultVertex,vaultFragment),
-    link(gl,originVertex,originFragment)]
-  const [jewels,background,sparks,vault,origin]=programs
+    link(gl,originVertex,originFragment),link(gl,screen,groundFragment),
+    link(gl,hammerVertex,hammerFragment),link(gl,grainsVertex,grainsFragment)]
+  const [jewels,background,sparks,vault,origin,ground,hammer,grains]=programs
   const gem=brilliant(), band=metalwork()
   const drawMetal=upload(gl,band), drawGem=upload(gl,gem.target)
+  let drawHammer
   while(parallel&&programs.some(p=>!gl.getProgramParameter(p,parallel.COMPLETION_STATUS_KHR))){
     if(gl.isContextLost())return null
     await new Promise(requestAnimationFrame)
   }
-  const [main,b,g,v,first]=programs.map(p=>bindings(gl,p))
+  const [main,b,g,v,first,paper,tool,grain]=programs.map(p=>bindings(gl,p))
   gl.useProgram(jewels)
   gl.uniform4fv(main['planes[0]'],new Float32Array(gem.planes))
   gl.uniform1i(main.planeCount,gem.planes.length/4)
@@ -73,7 +78,8 @@ export async function renderer(gl){
     const intro=pose.intro
     const w=canvas.clientWidth,h=canvas.clientHeight
     if(!w||!h)return
-    const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt([2050000,850000,440000][quality]/(w*h)))*[1,.9,.76][quality]
+    // 滿版時維持接近原桌面畫布的像素預算，避免落鑽近拍時臨時重設緩衝。
+    const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt([805000,650000,440000][quality]/(w*h)))*[1,.9,.76][quality]
     const width=Math.round(w*ratio),height=Math.round(h*ratio)
     if(canvas.width!==width||canvas.height!==height){
       canvas.width=width
@@ -83,7 +89,15 @@ export async function renderer(gl){
     const rot=orient(x,y,z), spin=turnY(twist)
     const full=Math.min(w/2.72,h/3.04)
     const layout=mobile.matches?full:Math.min(full,w*.21)
-    const size=(full+(layout-full)*clamp(-dx/.187))*zoom*fit
+    const approach=original?1:1+(.043*phase(time,0,1.34)-.025)*(1-phase(time,1.45,3.2))
+    // 滿版增加了垂直視野，落座近拍留出戒肩空間。保留三色折射及原有反彈次數。
+    const closeUp=mobile.matches||original?1:1-.124*phase(time,3.2,4.86)*(1-phase(time,5.74,6.37))
+    const size=(full+(layout-full)*clamp(-dx/.187))*zoom*fit*approach*closeUp
+    function align(uniforms){
+      gl.uniform2f(uniforms.projection,2*size/w,2*size/h)
+      gl.uniform2f(uniforms.offset,dx*2,offset*2)
+      gl.uniformMatrix3fv(uniforms.rotation,false,rot)
+    }
     const offset=dy-.06*clamp(1.5-zoom)*(original?1:fit)
     function project(px,py,pz){
       const [a,d,c]=transform(spin,[px,py,pz])
@@ -119,6 +133,21 @@ export async function renderer(gl){
       }
     }else gl.drawArrays(gl.TRIANGLES,0,3)
 
+    const contact=intro?.choice===1&&time>.399&&time<.738
+    if(contact||(intro&&time<1.22&&intro.choice>=7)){
+      gl.useProgram(ground)
+      gl.uniform1i(paper.concept,intro.choice)
+      gl.uniform1i(paper.phone,mobile.matches)
+      gl.uniform2f(paper.resolution,width,height)
+      gl.uniform1f(paper.time,time)
+      align(paper)
+      gl.enable(gl.BLEND)
+      gl.blendColor(0,0,0,1-phase(time,.873,1.22))
+      gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+      gl.disable(gl.BLEND)
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
+    }
     if(temple>0){
       gl.useProgram(vault)
       gl.enable(gl.BLEND)
@@ -134,9 +163,7 @@ export async function renderer(gl){
     gl.enable(gl.DEPTH_TEST)
     const u=intro?first:main
     gl.useProgram(intro?origin:jewels)
-    gl.uniform2f(u.projection,2*size/w,2*size/h)
-    gl.uniform2f(u.offset,dx*2,offset*2)
-    gl.uniformMatrix3fv(u.rotation,false,rot)
+    align(u)
     gl.uniformMatrix3fv(u.lamp,false,turnY(lamp))
     gl.uniform1f(u.focus,focus)
     gl.uniform1f(u.time,time)
@@ -144,6 +171,8 @@ export async function renderer(gl){
     gl.uniform3fv(u.metal,alloys[alloy])
     if(intro){
       gl.uniform1i(u.concept,intro.choice)
+      gl.uniform1f(u.bend,intro.bend??0)
+      gl.uniform1f(u.press,intro.press??0)
       gl.uniform1f(u.joinShape,intro.shape)
       gl.uniform1f(u.strike,intro.strike)
       gl.uniform1f(u.joinStudio,intro.studio)
@@ -178,6 +207,30 @@ export async function renderer(gl){
     if(pose.showStone!==false){
       gl.uniform1i(u.stone,1)
       drawGem()
+    }
+    if(intro?.choice===6&&intro.raise<1){
+      drawHammer??=upload(gl,hammerMesh())
+      gl.useProgram(hammer)
+      align(tool)
+      for(const k of ['press','bend','raise'])gl.uniform1f(tool[k],intro[k])
+      drawHammer()
+    }
+    const flying=intro?.choice===6&&intro.age>=0&&intro.age<.23
+    const spray=intro?.choice===1&&time>.55&&time<.94
+    if(spray||flying||(intro?.choice===9&&time<1.16)){
+      gl.useProgram(grains)
+      gl.bindVertexArray(null)
+      align(grain)
+      gl.uniform1i(grain.concept,intro.choice)
+      gl.uniform1f(grain.time,time)
+      gl.uniform1f(grain.age,intro.age??0)
+      gl.uniform1f(grain.bend,intro.bend??0)
+      gl.uniform1f(grain.density,ratio*(mobile.matches?.91:1.12))
+      gl.enable(gl.BLEND)
+      gl.depthMask(false)
+      gl.drawArrays(gl.POINTS,0,spray?18:flying?34:Math.round((mobile.matches?4950:11200)*(quality===2?.67:1)))
+      gl.depthMask(true)
+      gl.disable(gl.BLEND)
     }
     const intensity=intro?intro.star:original?flash:beat
     if(intensity>0){

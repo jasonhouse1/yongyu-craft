@@ -2,6 +2,7 @@
 (async()=>{
   const $=selector=>document.querySelector(selector)
   if(document.hidden||$('#play').disabled)throw Error('請在前景等候立體畫面載入')
+  const end=Number($('#seek').max)
   const ms=[],heap=[],sizes=new Set()
   let previous, peakPixels=0, interrupted=false
   const onHide=()=>{if(document.hidden)interrupted=true}
@@ -17,9 +18,12 @@
       if(previous!==undefined)ms.push(timestamp-previous)
       previous=timestamp
       if(performance.memory)heap.push(performance.memory.usedJSHeapSize)
-      if(interrupted||($('#play').title==='播放'&&Number($('#seek').value)<9000))throw Error('量測中斷')
-    }while(Number($('#seek').value)<9000||$('#play').title!=='播放')
+      if(interrupted||($('#play').title==='播放'&&Number($('#seek').value)<end))throw Error('量測中斷')
+    }while(Number($('#seek').value)<end||$('#play').title!=='播放')
   }finally{document.removeEventListener('visibilitychange',onHide)}
+  let cursor=0
+  const longestFrames=ms.map(dt=>{cursor+=dt;return [Math.round(cursor),Math.round(dt*10)/10]})
+    .sort((a,b)=>b[1]-a[1]).slice(0,5)
   const ordered=ms.slice().sort((a,b)=>a-b)
   const q=p=>ordered[Math.ceil(p*ms.length)-1]
   const round=x=>Math.round(x*100)/100
@@ -34,7 +38,7 @@
     elapsed:round(ms.reduce((a,b)=>a+b,0)),frames:ms.length+1,medianFps:round(1000/q(.5)),p95ms:round(q(.95)),
     worstMs:round(q(1)),over33:ms.filter(t=>t>33.5).length,
     missed60:ms.reduce((n,t)=>n+Math.max(0,Math.round(t*60/1000)-1),0),
-    peakHeapBytes:heap.length?Math.max(...heap):null,peakPixels,sizes:[...sizes],
+    longestFrames,peakHeapBytes:heap.length?Math.max(...heap):null,peakPixels,sizes:[...sizes],
     transferBytes:entries.reduce((n,e)=>n+e.transferSize,0),bodyBytes:entries.reduce((n,e)=>n+e.encodedBodySize,0)
   }
 })()

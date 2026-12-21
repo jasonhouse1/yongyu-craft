@@ -6,6 +6,7 @@ if(!Number.isInteger(port)||port<4185||port>65535)throw Error('請指定 4185 �
 const files=new Set([
   'index.html','atelier.css','vector.css','player.js','viewer.js','story.js','reference.js',
   'act1.js','act1-shapes.js','act1-metal.js','act1.css','frame-visibility.js',
+  'act1-ground.js','act1-hammer.js','act1-grains.js','cinema.js','cinema.css',
   'model.js','renderer.js','forge.js','optics.js','space.js','vault.js'
 ])
 const types={html:'text/html',css:'text/css',js:'text/javascript'}

@@ -70,8 +70,6 @@ input::-webkit-slider-thumb{appearance:none;background:#f3d79d;width:10px;height
 input::-moz-range-thumb{background:#f3d79d;width:10px;height:10px;transform:rotate(45deg);border:0;border-radius:0}
 .ticks{position:absolute;inset:0 5px;pointer-events:none}
 .ticks i{position:absolute;top:18px;height:8px;width:1px;background:var(--gold)}
-.ticks i:nth-child(1){left:16.6667%}.ticks i:nth-child(2){left:35.5556%}
-.ticks i:nth-child(3){left:61.1111%}.ticks i:nth-child(4){left:83.3333%}
 .controls{position:relative;min-height:48px;color:var(--sub)}
 .transport{gap:9px}
 #play{width:46px;height:46px;color:var(--gold);border-radius:50%;border:1px solid var(--gold)}

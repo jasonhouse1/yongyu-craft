@@ -7,7 +7,7 @@ uniform vec2 projection, offset;
 uniform float focus, strike, time;
 out vec3 localPosition, localNormal, viewPosition;
 uniform int concept;
-uniform float joinShape, fall, impact, spread, sweep, gauge;
+uniform float bend, press, joinShape, fall, impact, spread, sweep, gauge;
 uniform bool mirrored;
 out vec3 originUV;
 const float loop=6.283185307;
@@ -15,43 +15,75 @@ vec2 axis(float a){return vec2(sin(a),cos(a));}
 
 vec3 molten(float u,float v){
   float lower=sin(v), face=max(.0,cos(v));
-  // 肚腹沉在下端，細頸在下降時稍微縮短，落點固定在 z=0。
-  float neck=pow(max(-lower,0.),4.);
-  float r=.202*face*(1.+.32*lower)*(1.+.048*fall);
-  float z=.237*(lower-1.)-.145*neck*(1.-.74*fall)-.667*(1.-fall);
-  float wave=sin(3.14159265*spread);
-  float scallop=.54+.29*sin(9.*u+.67)+.17*cos(5.*u);
-  float lip=pow(.5+.5*cos(v-.32),4.);
-  float radius=.218+.59*spread;
-  float width=.205-.124*smoothstep(0.,.62,spread)+.026*spread;
-  float bulge=wave*scallop;
-  float edge=radius+width*cos(v)+.027*bulge*lip;
-  float surface=(.023+.075*spread*spread)*(lower-1.)-.113*bulge*lip;
-  surface+=.022*wave*sin(3.*u)*sin(v);
-  return vec3(axis(u)*mix(r,edge,impact),mix(z,surface,impact)+.102*smoothstep(.8,1.1,time));
+  // 長頸受張力回縮，將下墜的縱向拉伸換成較窄的腰身，底部停在鏡面。
+  float stretch=sin(3.14159265*fall);
+  float pulse=sin(19.*time+.36)*(.68+.32*stretch);
+  float neck=pow(max(-lower,0.),3.4);
+  float r=.206*face*(1.+.31*lower)*(1.-.096*stretch+.024*pulse);
+  r*=1.+.018*sin(2.*u+time*11.)*face+.015*pulse*lower;
+  float z=(.229+.038*stretch-.008*pulse)*(lower-1.);
+  z-=(.168+.093*stretch)*neck*(1.-.68*fall)+.638*(1.-fall);
+  float crown=smoothstep(.466,.654,time)*(1.-smoothstep(.69,.954,time));
+  float prong=pow(.5+.5*cos(9.*u+.85*sin(3.*u)+.66*cos(5.*u)),3.1);
+  float peak=.32+.67*prong*(.91+.29*sin(5.*u+.32))+.074*sin(4.*u+.17);
+  float lip=pow(.5+.5*cos(v+1.07),3.);
+  float radius=.174+.634*spread;
+  float width=.174-.117*smoothstep(0.,.52,spread)+.054*spread;
+  float edge=radius+width*cos(v)+crown*(.16*lip*peak+.018*sin(6.*u+.74));
+  float surface=(.027+.082*spread*spread)*(lower-1.)-.382*crown*lip*peak;
+  surface+=.019*crown*sin(4.*u+time*5.)*sin(v);
+  vec2 wobble=vec2(.018*neck*sin(15.*time),.012*neck*cos(12.*time))*(1.-impact);
+  return vec3(axis(u)*mix(r,edge,impact)+wobble,mix(z,surface,impact)+.106*smoothstep(.84,1.09,time));
 }
 
-// 金絲尚未纏入圓周的長度沿切線放出。端點、切線和截面一起運動。
-vec3 drawn(float u,float v,bool wire){
+vec3 drawn(float u,float v){
   float closed=smoothstep(.87,1.04,time);
-  // 首尾各留一圈頂點收成實心金絲斷面，合攏後恢復同一組環帶參數。
-  float s=wire?mix(clamp((u-.026)*loop/(loop-.052),0.,loop),u,closed):u;
-  float a=min(s,sweep), tail=max(s-sweep,0.);
-  vec2 radial=axis(a), tangent=vec2(radial.y,-radial.x);
+  float a=min(u,sweep);
   float along=clamp(u/max(.001,sweep),0.,1.);
   float nib=mix(.29+.78*pow(max(0.,sin(3.14159*along)),.67),1.,closed);
   float taper=mix(smoothstep(0.,.055,sweep-u),1.,closed);
-  float cap=mix(smoothstep(0.,.028,min(u,loop-u)),1.,closed);
-  float thickness=wire?gauge*cap:gauge*nib*taper;
-  float bend=wire?.16*(1.-closed):0.;
-  float r=.82+thickness*cos(v);
-  float z=thickness*sin(v)*(wire?.84:1.19)+bend*(a/loop-.5);
-  vec2 p=radial*r;
-  if(wire){
-    p+=tangent*tail;
-    z+=bend*(tail/loop+.068*tail*tail);
+  float thickness=gauge*nib*taper;
+  return vec3(axis(a)*(.82+thickness*cos(v)),thickness*1.19*sin(v));
+}
+
+// 以金條中點為落鎚處，彎曲半徑連續縮小，條端最後在正上方接合。
+vec3 forged(float u,float v){
+  float close=smoothstep(.87,.998,bend);
+  float s=mix(clamp((u-.027)*loop/(loop-.054),0.,loop),u,close)-.5*loop;
+  float a=s*bend;
+  float lengthPerRad=.55+.27*bend;
+  vec2 p=lengthPerRad*vec2(-sin(a),1.-cos(a))/max(.0001,bend);
+  if(bend<.0001)p=vec2(-s*lengthPerRad,0.);
+  p.y-=.215+.605*bend;
+  float cap=mix(smoothstep(.0,.032,min(u,loop-u)),1.,close);
+  float dent=press*exp(-5.*s*s)*(1.-close);
+  float c=cos(v),h=sin(v);
+  float side=(.127-.026*dent)*sign(c)*pow(abs(c),.42);
+  float depth=(.151+.014*dent)*sign(h)*pow(abs(h),.44);
+  return vec3(p-cap*side*vec2(sin(a),cos(a)),cap*depth);
+}
+
+vec3 illustration(float u,float v){
+  if(concept==7&&time<.34){
+    // 金墨先落在左上方的起筆處，滲入紙面後才沿筆跡起金。
+    float drop=smoothstep(-.068,.235,time);
+    float size=.124*(1.-smoothstep(.221,.321,time));
+    vec2 anchor=axis(-1.02)*.82+vec2(.249,.467)*(1.-drop);
+    float y=sin(v);
+    float rr=size*max(0.,cos(v))*(1.-.29*y);
+    return vec3(anchor+vec2(sin(u)*rr,size*y+.064*pow(max(y,0.),4.)*(1.-drop)),rr*cos(u));
   }
-  return vec3(p,z);
+  float grow=1.;
+  float thickness=.097;
+  if(concept==7){
+    float a=.5-.5*cos(u+1.02);
+    grow=smoothstep(.693,.925,time-.143*a);
+    thickness*=1.+.22*cos(u+1.2);
+  }
+  if(concept==9)grow=smoothstep(.61,1.095,time+.048*cos(3.*u));
+  float c=cos(v),h=sin(v);
+  float radius=concept==8?sign(c)*pow(abs(c),.68):c;
+  return vec3(axis(u)*(.82+thickness*grow*radius),grow*.132*h);
 }
 
 vec3 fired(float u,float v){
@@ -64,7 +96,7 @@ vec3 fired(float u,float v){
   return vec3(axis(u)*r,z);
 }
 
-// 四種鍛面始終保留內孔。先扭轉徑向截面，最後才把整圈嵌回原始戒身頂點。
+// 各種鍛面始終保留內孔。先扭轉徑向截面，最後才把整圈嵌回原始戒身頂點。
 vec3 worked(float u,float v){
   float c=cos(v), s=sin(v);
   float run=2.*u-2.8*time;
@@ -77,13 +109,19 @@ vec3 worked(float u,float v){
     z=.108*cos(run)+.038*swell;
     cut=vec2(.13*c,.177*s)*(1.+.19*swell);
     twist=.83*sin(run+.51);
-  }else if(concept==2){
-    // 沿金絲的拉伸方向軋出兩條相連的脊線。
-    float groove=1.-.235*pow(abs(c),8.);
-    cut=vec2(.071*c*groove,.133*s);
-    z=.062*sin(run-.4);
-    twist=1.17*sin(3.*u-3.3*time);
-  }else if(concept==3){
+  }else if(concept==6){
+    cut=vec2(.132*sign(c)*pow(abs(c),.52),.163*sign(s)*pow(abs(s),.55));
+    z=.059*sin(2.*u-1.3*time);
+    twist=.44*sin(3.*u-2.6*time);
+  }else if(concept==8){
+    cut=vec2(.091*sign(c)*pow(abs(c),.7),.129*s);
+    twist=.83*cos(run);
+    z=.037*cos(2.*u+time);
+  }else if(concept==9){
+    cut=vec2(.11*c,.143*s);
+    twist=.74*sin(run);
+    z=.096*cos(3.*u-time*2.4);
+  }else if(concept==3||concept==7){
     // 筆畫的窄鋒和寬腹留在戒背上，削出不對稱刃面。
     float ink=.95+.46*cos(u-1.7*time);
     cut=vec2(.121*c*ink,.119*s*(1.-.64*c));
@@ -103,7 +141,9 @@ vec3 surfacePoint(float u,float v){
   vec3 p;
   if(concept==1)p=molten(u,v);
   else if(concept==4)p=fired(u,v);
-  else p=drawn(u,v,concept==2);
+  else if(concept==3)p=drawn(u,v);
+  else if(concept==6)p=forged(u,v);
+  else p=illustration(u,v);
   if(mirrored)p.z=-p.z;
   if(strike>0.)p=mix(p,worked(u,v),strike);
   return p*vec3(-1.,1.,-1.);

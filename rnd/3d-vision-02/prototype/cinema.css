@@ -1,0 +1,113 @@
+/* 畫布固定滿版，頁首與操作列均浮在畫面上，不會在退場時改變鏡位。 */
+html,body{width:100%;height:100%;overflow:hidden}
+.exhibit{display:block;position:relative;width:100%;height:100%;height:100dvh;overflow:hidden}
+main{position:absolute;inset:0}
+canvas{touch-action:none}
+.stage::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 47%,transparent 39%,rgb(3 2 1/.09) 69%,rgb(3 2 1/.44) 103%)
+}
+header,footer{
+  position:absolute;left:0;right:0;z-index:2;margin:0;
+  padding-inline:max(var(--edge),env(safe-area-inset-left)) max(var(--edge),env(safe-area-inset-right));
+  text-shadow:0 1px 6px #000,0 1px 3px #000;
+}
+header{
+  top:0;min-height:0;border:0;justify-content:flex-start;gap:clamp(14px,2vw,36px);
+  padding-top:max(10px,env(safe-area-inset-top));padding-bottom:24px;
+  background:linear-gradient(#050403b0,transparent)
+}
+.brand{opacity:.74;font-size:17px;gap:13px}
+.brand .monogram{font-size:29px}
+h1{opacity:.64;font-size:14px}
+.origin-choice{position:relative;left:auto;right:auto;transform:none;margin-left:auto}
+#screen[aria-pressed=true] path:first-child,#screen[aria-pressed=false] path:last-child{display:none}
+#screen svg{width:23px;height:23px}
+footer{bottom:0;padding-bottom:max(11px,env(safe-area-inset-bottom));font-size:13px}
+footer::before{
+  content:"";position:absolute;z-index:-1;inset:-47px 0 0;pointer-events:none;
+  background:linear-gradient(transparent,#050402a3 42%,#060503c9 91%)
+}
+.caption{height:36px}
+#chapter{opacity:.77;gap:13px}
+#chapter>span{opacity:.81}
+#name{font-size:17px}
+#name:not(:empty)::before{width:23px;margin-right:11px}
+#act{font-size:12px}
+.note{position:absolute;right:var(--edge);bottom:max(107px,calc(96px + env(safe-area-inset-bottom)));font-size:12px}
+.timeline{height:36px}
+.ticks i{top:14px}
+.viewer{bottom:21%}
+.lockup{top:38%}
+header,footer::before,.timeline,.controls,.caption>:not(.note),.viewer{
+  transition:opacity .25s ease;will-change:auto
+}
+.quiet header,.quiet footer::before,.quiet .timeline,.quiet .controls,.quiet .caption>:not(.note),.quiet .viewer{
+  opacity:0!important;pointer-events:none;transition-duration:.64s
+}
+.quiet footer,.quiet{cursor:none}
+.quiet footer{pointer-events:none}
+.quiet .note{bottom:max(13px,env(safe-area-inset-bottom));opacity:.82}
+.note{transition:bottom .48s ease,opacity .34s ease}
+@media(max-width:1000px){
+  h1{display:none}
+  .viewer{bottom:23%}
+}
+@media(max-width:760px){
+  header{gap:10px;padding-top:max(5px,env(safe-area-inset-top))}
+  .brand{font-size:15px;gap:9px;letter-spacing:.14em}
+  .brand .monogram{font-size:25px}
+  #skip{font-size:12px;letter-spacing:.055em}
+  #skip span{display:none}
+  .origin-choice{gap:6px}
+  .origin-choice span{display:none}
+  .origin-choice b{font-size:16px}
+  #screen{margin-right:-9px}
+  footer{padding-bottom:max(5px,env(safe-area-inset-bottom))}
+  .caption{height:36px;justify-content:center}
+  #chapter{height:34px}
+  .note,.quiet .note{
+    bottom:max(5px,env(safe-area-inset-bottom));right:0;left:0;text-align:center;
+    font-size:11px;line-height:21px;letter-spacing:.02em
+  }
+  .controls{margin-bottom:24px}
+  .versions{margin-top:0}
+  .timeline{height:30px}
+  .ticks i{top:11px}
+  .lockup{top:52%;font-size:clamp(25px,3.7dvh,34px)}
+  .lockup .monogram{font-size:22px;margin-bottom:0}
+  .lockup small{font-size:11px;line-height:1.4;margin-top:1px}
+  .viewer{bottom:calc(190px + env(safe-area-inset-bottom))}
+  .angles{margin-top:0}
+  .lighting{height:38px}
+  .quiet .note{opacity:.82}
+}
+@media(max-width:364px){
+  header{gap:5px}
+  .origin-choice small{display:none}
+  .note,.quiet .note{font-size:10.5px}
+  .transport{gap:1px}
+  #clock{font-size:12px}
+}
+@media(max-width:760px) and (max-height:735px){
+  .lockup{top:43%;font-size:23px}
+  .lockup .monogram{font-size:18px}
+  .lockup small{font-size:10px}
+  .viewer{bottom:calc(181px + env(safe-area-inset-bottom))}
+  .caption{height:32px}
+  .timeline{height:26px}
+  .ticks i{top:9px}
+}
+@media(max-height:550px){
+  .brand{font-size:14px}
+  .caption{height:28px}
+  .lockup{top:32%;font-size:24px}
+  .lockup .monogram{font-size:20px;margin:0}
+  .lockup small{font-size:10px;margin:0}
+  .viewer{bottom:128px}
+  .angles{margin-top:0}
+  .controls{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+  header,footer::before,.timeline,.controls,.caption>:not(.note),.viewer,.note{transition:none}
+}

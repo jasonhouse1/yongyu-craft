@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="atelier.css">
   <link rel="stylesheet" href="vector.css">
   <link rel="stylesheet" href="act1.css">
+  <link rel="stylesheet" href="cinema.css">
   <script type="module" src="player.js"></script>
 </head>
 <body>
@@ -22,6 +23,9 @@
       <select id="act1" aria-label="第一幕方案，保留當前時間" disabled></select>
     </label>
     <button id="skip" type="button">略過看作品<span aria-hidden="true">↗</span></button>
+    <button type="button" id="screen" aria-label="全螢幕觀看" aria-keyshortcuts="F" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></svg>
+    </button>
   </header>
   <main>
     <figure aria-label="六爪單鑽戒合成示意" class="stage">
@@ -105,14 +109,14 @@
       <p class="note">合成模型・概念展示，非商品實拍<span>光影為藝術近似</span></p>
     </div>
     <div class="timeline">
-      <input id="seek" type="range" min="0" max="9000" step="1" value="0" aria-label="開場時間，調整即暫停">
+      <input id="seek" type="range" min="0" max="10500" step="1" value="0" aria-label="開場時間，調整即暫停">
       <div class="ticks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     </div>
     <div class="controls">
       <div class="transport">
         <button id="play" aria-label="播放" title="播放"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L20 12 7 20Z"/></svg></button>
         <button id="replay" aria-label="重播" title="重播"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.2 8.2 0 1 1 .7 6M4 4v6h6"/></svg></button>
-        <span id="clock">0.00 <b>/</b> 9.00 秒</span>
+        <span id="clock">0.00 <b>/</b> 10.50 秒</span>
       </div>
       <div class="versions" role="group" aria-label="同一秒比較三版">
         <button data-version="0" aria-pressed="false"><em>A</em>向量</button>

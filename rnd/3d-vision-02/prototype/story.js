@@ -1,10 +1,18 @@
 import { mix, phase, tau } from './model.js'
 
-export const duration = 9000
+export const delay = 1500
+export const duration = 9000+delay
+// 第一幕前 2.4 秒保留慢速，最後 600 毫秒把速度平滑帶回原速。
+// 對速度曲線積分，3 秒時位置與速度都接上原本的 1.5 秒。
+export function storyTime(ms){
+  if(ms>=3000)return ms-delay
+  const q=Math.max(0,(ms-2400)/600)
+  return (4*ms+3000*q*q*q*(1-.5*q))/9
+}
 export const chapters = [
-  [0, '第一幕', '零維起源'], [1500, '第二幕', '拓撲鍛造'],
-  [3200, '第三幕', '光之聖殿'], [5500, '第四幕', '永恆之環'],
-  [7500, '第五幕', '藝術有形']
+  [0, '第一幕', '零維起源'], [3000, '第二幕', '拓撲鍛造'],
+  [4700, '第三幕', '光之聖殿'], [7000, '第四幕', '永恆之環'],
+  [9000, '第五幕', '藝術有形']
 ]
 export const mobile = matchMedia('(max-width:760px)')
 const short = matchMedia('(max-width:760px) and (max-height:710px)')
