@@ -1,4 +1,6 @@
 import { brilliant, metalwork, orient, turnY, transform, clamp, phase } from './model.js'
+import { brushVertex, brushFragment } from './craft.js'
+import { mirrorFragment, reflectionPass } from './liquid.js'
 import { forge } from './forge.js'
 import { originVertex } from './act1-shapes.js'
 import { originFragment } from './act1-metal.js'
@@ -55,16 +57,18 @@ export async function renderer(gl){
   const parallel=gl.getExtension('KHR_parallel_shader_compile')
   const programs=[link(gl,forge,optics),link(gl,screen,scenery),link(gl,screen,glints),link(gl,vaultVertex,vaultFragment),
     link(gl,originVertex,originFragment),link(gl,screen,groundFragment),
-    link(gl,hammerVertex,hammerFragment),link(gl,grainsVertex,grainsFragment)]
-  const [jewels,background,sparks,vault,origin,ground,hammer,grains]=programs
+    link(gl,hammerVertex,hammerFragment),link(gl,grainsVertex,grainsFragment),
+    link(gl,brushVertex,brushFragment),link(gl,screen,mirrorFragment)]
+  const [jewels,background,sparks,vault,origin,ground,hammer,grains,ink,mirror]=programs
   const gem=brilliant(), band=metalwork()
   const drawMetal=upload(gl,band), drawGem=upload(gl,gem.target)
+  const soften=reflectionPass(gl)
   let drawHammer
   while(parallel&&programs.some(p=>!gl.getProgramParameter(p,parallel.COMPLETION_STATUS_KHR))){
     if(gl.isContextLost())return null
     await new Promise(requestAnimationFrame)
   }
-  const [main,b,g,v,first,paper,tool,grain]=programs.map(p=>bindings(gl,p))
+  const [main,b,g,v,first,paper,tool,grain,brush,blur]=programs.map(p=>bindings(gl,p))
   gl.useProgram(jewels)
   gl.uniform4fv(main['planes[0]'],new Float32Array(gem.planes))
   gl.uniform1i(main.planeCount,gem.planes.length/4)
@@ -76,7 +80,10 @@ export async function renderer(gl){
     const {x,y,z,zoom,focus,lift=0,twist=0,dx=0,dy=0,fit=1,flash=0,roll=0,
       time=9,original=false,form=1,grow=1,heat=0,beat=0,gravity=0,temple=0,veil=0,lamp=0}=pose
     const intro=pose.intro
+    const method=pose.method??0
+    const separate=method===7||method===8
     const w=canvas.clientWidth,h=canvas.clientHeight
+    if(!intro?.mirror||quality===2||!w||!h)soften()
     if(!w||!h)return
     // 滿版時維持接近原桌面畫布的像素預算，避免落鑽近拍時臨時重設緩衝。
     const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt([805000,650000,440000][quality]/(w*h)))*[1,.9,.76][quality]
@@ -133,16 +140,17 @@ export async function renderer(gl){
       }
     }else gl.drawArrays(gl.TRIANGLES,0,3)
 
-    const contact=intro?.choice===1&&time>.399&&time<.738
-    if(contact||(intro&&time<1.22&&intro.choice>=7)){
+    const contact=intro?.choice===1&&time>.399&&time<1.13
+    if(contact||(intro?.choice===9&&time<1.22)||(separate&&time<3.07)){
       gl.useProgram(ground)
-      gl.uniform1i(paper.concept,intro.choice)
+      gl.uniform1i(paper.concept,method||intro.choice)
       gl.uniform1i(paper.phone,mobile.matches)
       gl.uniform2f(paper.resolution,width,height)
       gl.uniform1f(paper.time,time)
       align(paper)
       gl.enable(gl.BLEND)
-      gl.blendColor(0,0,0,1-phase(time,.873,1.22))
+      const alpha=separate?1-phase(time,method===7?1.4:1.91,3.07):1-phase(time,.873,1.22)
+      gl.blendColor(0,0,0,alpha)
       gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA)
       gl.drawArrays(gl.TRIANGLES,0,3)
       gl.disable(gl.BLEND)
@@ -181,15 +189,22 @@ export async function renderer(gl){
         gl.uniform1f(u.reflection,intro.mirror)
         gl.uniform1i(u.mirrored,1)
         drawMetal(band.hoopCount)
+        if(quality!==2){
+          soften(mirror,blur,width,height,.5+offset)
+          gl.useProgram(origin)
+        }
         gl.clear(gl.DEPTH_BUFFER_BIT)
       }
       gl.uniform1i(u.mirrored,0)
     }else{
+      gl.uniform1i(u.method,method)
       gl.uniform1f(u.form,form)
       gl.uniformMatrix3fv(u.spin,false,spin)
       gl.uniform1f(u.lift,lift)
       gl.uniform1f(u.grow,grow)
       gl.uniform1f(u.beat,beat)
+      gl.uniform1f(u.passage,original?0:phase(time,6.46,7.87))
+      gl.uniform1f(u.rimEnd,mobile.matches?3.08:1.19)
       gl.uniform1i(u.original,original)
       gl.uniform1i(u.maxBounces,quality===0?5:3)
       gl.uniform1i(u.channels,quality===2?1:3)
@@ -199,11 +214,27 @@ export async function renderer(gl){
       // 新案的戒身已完整成形。只讓戒肩與鑲座從頂點生長，保留原版的收束方式。
       gl.uniform1f(u.grow,1)
       drawMetal(band.hoopCount)
-      if(grow>0){
+      if(grow>0&&!separate){
         gl.uniform1f(u.grow,grow)
         drawMetal(band.indices.length-band.hoopCount,band.hoopCount)
       }
     }else drawMetal(grow>0?undefined:band.hoopCount)
+    if(separate&&time>1.914){
+      // 組件與戒身共用模型和深度緩衝，只有各自移入或被筆鋒揭露的時序不同。
+      gl.useProgram(jewels)
+      align(main)
+      gl.uniformMatrix3fv(main.lamp,false,turnY(lamp))
+      gl.uniform3fv(main.metal,alloys[alloy])
+      gl.uniform1f(main.time,time)
+      gl.uniform1f(main.focus,focus)
+      gl.uniform1f(main.heat,0)
+      gl.uniform1f(main.form,1)
+      gl.uniform1i(main.stone,0)
+      gl.uniform1i(main.original,0)
+      gl.uniform1i(main.method,method)
+      gl.uniform1f(main.passage,0)
+      drawMetal(band.indices.length-band.hoopCount,band.hoopCount)
+    }
     if(pose.showStone!==false){
       gl.uniform1i(u.stone,1)
       drawGem()
@@ -215,8 +246,22 @@ export async function renderer(gl){
       for(const k of ['press','bend','raise'])gl.uniform1f(tool[k],intro[k])
       drawHammer()
     }
+    if((method===7&&time>1.04&&time<2.966)||(method===8&&time>1.78&&time<3.1)){
+      gl.useProgram(ink)
+      gl.bindVertexArray(null)
+      align(brush)
+      gl.uniform1f(brush.time,time)
+      gl.uniform1f(brush.focus,focus)
+      gl.enable(gl.BLEND)
+      gl.depthMask(false)
+      gl.uniform1i(brush.guides,method===8)
+      if(method===8)gl.drawArrays(gl.LINES,0,20)
+      else for(let i=0;i<3;i++)gl.drawArrays(gl.TRIANGLE_STRIP,i*386,386)
+      gl.depthMask(true)
+      gl.disable(gl.BLEND)
+    }
     const flying=intro?.choice===6&&intro.age>=0&&intro.age<.23
-    const spray=intro?.choice===1&&time>.55&&time<.94
+    const spray=intro?.choice===1&&time>.59&&time<.96
     if(spray||flying||(intro?.choice===9&&time<1.16)){
       gl.useProgram(grains)
       gl.bindVertexArray(null)

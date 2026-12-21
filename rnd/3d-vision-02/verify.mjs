@@ -13,6 +13,18 @@ assert.equal(band.hoopVertices,209*44)
 assert.equal(band.hoopCount,208*44*6)
 assert.equal(stone.planes.length,89*4)
 
+// 戒身後兩側拱橋、六組爪桿／爪尖／圓頭、最後一圈腰箍。著色器的分段必須對應原模型。
+const shoulderVertices=41*18, clawVertices=(25+13)*18+13*20
+const collar=band.hoopVertices+shoulderVertices*2+6*clawVertices
+assert.equal(clawVertices,944)
+assert.equal(collar-band.hoopVertices,7140)
+assert.equal(band.vertices.length/6,collar+101*14)
+for(let i=0;i<6;i++){
+  const at=(band.hoopVertices+2*shoulderVertices+clawVertices*i)*6
+  const angle=(i+.5)*Math.PI/3
+  const axis=band.vertices[at]*Math.cos(angle)+band.vertices[at+2]*Math.sin(angle)
+  assert(axis>.02&&axis<.13)
+}
 const screen={width:1440,height:900}
 globalThis.matchMedia=query=>({
   get matches(){
@@ -71,19 +83,28 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
 }
 console.log('戒圈與六爪、主石網格及 89 組切面平面與第一輪相同。')
 
-const { firstAct,reviewOptions,concepts,boundary,seatStart,handoff }=await import('./prototype/act1.js')
-const { duration,chapters,storyTime }=await import('./prototype/story.js')
+const { firstAct,reviewOptions,concepts,shortlist,methods,boundary,seatStart,handoff }=await import('./prototype/act1.js')
+const { duration,chapters,storyTime,suspendedTime }=await import('./prototype/story.js')
+assert.equal(suspendedTime(null,3000),0)
+for(const gap of [16.7,33,50,100,150])assert.equal(suspendedTime(121,121+gap),0)
+for(const gap of [151,850,1866])assert.equal(gap-suspendedTime(9000,9000+gap),50)
 const ids=Object.keys(concepts).map(Number)
 assert.deepEqual(ids,[1,3,4,5,6,7,8,9])
-assert.deepEqual([boundary,seatStart,handoff,duration],[3000,4020,4700,10500])
-assert.deepEqual(chapters.map(([t])=>t),[0,3000,4700,7000,9000])
+assert.deepEqual(shortlist,[1,7,8,5])
+assert.equal(new Set(Object.values(methods)).size,3)
+assert.deepEqual([boundary,handoff,duration],[3000,5500,12000])
+assert(Math.abs(storyTime(seatStart)-2520)<1e-6)
+assert.equal(storyTime(handoff),3200)
+assert.equal(storyTime(7300),5000)
+assert.equal(storyTime(9800),7500)
+assert.deepEqual(chapters.map(([t])=>t),[0,3000,5500,7800,9800])
 assert.deepEqual(reviewOptions(''),{choice:1,autoplay:false})
 for(const id of ['0','2','10','02','-1','2.5',''])assert.equal(reviewOptions('?act1='+id).choice,1)
 assert.equal(reviewOptions('?autoplay=true').autoplay,false)
 for(let t=1;t<=duration;t++){
   const delta=storyTime(t)-storyTime(t-1)
   assert(delta>0&&delta<=1.000001)
-  if(t>=boundary)assert(Math.abs(delta-1)<.00001)
+  if(t>=boundary)assert(delta>.52-.00001)
 }
 assert.equal(storyTime(boundary),1500)
 assert.equal(storyTime(duration),9000)
@@ -91,6 +112,7 @@ assert.equal(storyTime(duration),9000)
 for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
   Object.assign(screen,{width,height})
   const cameraKeys=['x','y','z','dx','dy','zoom','focus','lamp']
+  for(const mark of [boundary,handoff,9800])assert(Math.abs(storyTime(mark+.1)-storyTime(mark-.1)-.2)<.00004)
   for(const choice of ids){
     assert.deepEqual(reviewOptions('?act1='+choice+'&autoplay=1'),{choice,autoplay:true})
     const sample=t=>firstAct(t,choice)
@@ -101,6 +123,7 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
       const old=opening(storyTime(ms))
       if(choice===5)assert.deepEqual(pose,old)
       else if(ms<handoff){
+        assert.equal(pose.method,methods[choice]?choice:undefined)
         assert.equal(pose.form,1,'不允許重走光團形變')
         assert.equal(pose.gravity+pose.heat,0,'不得套回舊彎光或熔球反射')
         assert.equal(Boolean(intro),ms<seatStart)
@@ -147,7 +170,8 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
       assert(ring.strike>.85&&ring.shape===0&&ring.studio===0,'保留各案的中空鍛面')
       const ready=sample(seatStart-.01)
       for(const k of ['shape','studio','background'])assert.equal(ready.intro[k],1)
-      const {worked,heat,...before}=sample(handoff-.01)
+      const {worked,heat,method,...before}=sample(handoff-.01)
+      assert.equal(method,methods[choice]?choice:undefined)
       const {heat:originalHeat,...target}=opening(storyTime(handoff-.01))
       assert(worked&&Math.abs(heat-originalHeat)<1e-9)
       assert.deepEqual(before,target,'交棒前鏡位與六爪位置必須完全相同')
@@ -159,18 +183,26 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[430,932]]){
       }
     }
     let peaks=0
-    for(let i=0;i<=630;i++){
+    for(let i=0;i<=720;i++){
       const t=i*1000/60,pose=sample(t)
-      if(t>=handoff)assert.deepEqual(pose,opening(t-1500))
-      if(pose.beat===1){peaks++;assert.equal(t,6500)}
+      if(t>=handoff)assert.deepEqual(pose,opening(storyTime(t)))
+      if(pose.beat===1){peaks++;assert.equal(t,7300)}
       sample(duration)
       assert.deepEqual(sample(t),pose)
     }
     assert.equal(peaks,1)
   }
-  console.log(width+'×'+height+'，八案逐毫秒鏡位、3／4.02／4.7 秒交棒、631 格往返與落鑽通過。')
+  console.log(width+'×'+height+'，八案逐毫秒鏡位、3／鑲座／5.5 秒交棒、721 格往返與落鑽通過。')
 }
 
+// 三套工法各有自己的構圖，收尾兩個關鍵點和第三幕後的所有姿勢均共用。
+for(const t of [3000,3500,4000,4500]){
+  const lens=[1,7,8].map(id=>firstAct(t,id))
+  assert.equal(new Set(lens.map(p=>[p.zoom,p.x,p.z,p.lamp].join(','))).size,3)
+}
+for(const t of [5500,5517,5533,7300,9800,10500,11500,12000]){
+  for(const id of ids)assert.deepEqual(firstAct(t,id),firstAct(t,1))
+}
 const {controlsState,fullscreenControl,viewpoint}=await import('./prototype/cinema.js')
 let visible=true,armed
 const clock={
@@ -213,3 +245,39 @@ assert.equal(button['aria-pressed'],'true')
 await button.onclick()
 assert.equal(button['aria-pressed'],'false')
 console.log('操作退場、喚回、焦點、原生全螢幕狀態與停用視差通過。')
+
+// 可選的交付檢查。只讀本輪輸出，無須啟動網站或安裝影像函式庫。
+if(process.argv.includes('--shots')){
+  const proof=new Set()
+  async function jpeg(file,w,h){
+    const data=await readFile(new URL('./shots/'+file,import.meta.url))
+    assert.equal(data.readUInt16BE(0),0xffd8,file)
+    assert.equal(data.readUInt16BE(data.length-2),0xffd9,file)
+    let pos=2
+    while(pos+9<data.length){
+      const marker=data.readUInt16BE(pos)
+      if(marker===0xffc0||marker===0xffc2){
+        assert.deepEqual([data.readUInt16BE(pos+7),data.readUInt16BE(pos+5)],[w,h],file)
+        proof.add(file)
+        return
+      }
+      if(marker===0xffda)break
+      const length=data.readUInt16BE(pos+2)
+      assert(length>=2,file)
+      pos+=2+length
+    }
+    assert.fail('缺少影像尺寸 '+file)
+  }
+  for(const [w,h] of [[1440,900],[390,844]]){
+    for(const id of shortlist.filter(i=>i!==5)){
+      for(let ms=0;ms<=duration;ms+=500){
+        await jpeg('r3/'+w+'/act1-'+id+'-'+ms/1000+'.jpg',w,h)
+      }
+      await jpeg('r3/review/study-'+id+'-'+w+'.jpg',...(w===1440?[3978,2898]:[2020,4625]))
+    }
+    await jpeg('r3/closing-'+w+'.jpg',w,h)
+  }
+  await jpeg('act1-overview-r3.jpg',2376,4244)
+  assert.equal(proof.size,159)
+  console.log('150 張半秒截圖、6 張逐格檢視表、2 張落款和 1 張總覽的格式與尺寸通過。')
+}

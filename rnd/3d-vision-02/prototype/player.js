@@ -1,10 +1,11 @@
 import { clamp } from './model.js'
-import { chapters, duration, delay } from './story.js'
-import { boundary, concepts, firstAct, reviewOptions } from './act1.js'
+import { chapters, duration, closing, suspendedTime } from './story.js'
+import { boundary, concepts, firstAct, reviewOptions, methods, shortlist, handoff } from './act1.js'
 import { reviewStart, watchFrame } from './frame-visibility.js'
 import { reference } from './reference.js'
 import { renderer } from './renderer.js'
 import { cinema } from './cinema.js'
+import { signature } from './signature.js'
 import { viewer } from './viewer.js'
 
 const $=s=>document.querySelector(s)
@@ -18,8 +19,15 @@ const options=reviewOptions(location.search)
 const auto=options.autoplay&&!reduced.matches?reviewStart(()=>{
   if(!document.hidden&&!reduced.matches)seekTo(0,true)
 }):null
+const sign=signature()
 const picker=$('#act1')
-for(const [id,name] of Object.entries(concepts))picker.add(new Option(id+'　'+name,id))
+for(const id of shortlist)picker.add(new Option(id+'　'+concepts[id],id))
+// 歷史連結仍可直接觀看，選單展開時只列本輪四項。
+if(!shortlist.includes(options.choice)){
+  const archive=new Option(concepts[options.choice],options.choice)
+  archive.hidden=true
+  picker.add(archive)
+}
 seek.max=duration
 $('#clock').lastChild.nodeValue=' '+(duration/1000).toFixed(2)+' 秒'
 all('.ticks i').forEach((tick,i)=>tick.style.left=chapters[i+1][0]/duration*100+'%')
@@ -67,7 +75,7 @@ function skip(){
   seekTo(duration)
 }
 function adapt(now){
-  if(previous!==null && quality<2 && time<7800+delay){
+  if(previous!==null && quality<2 && time<closing+300){
     intervals.push(now-previous)
     if(intervals.length===18){
       const sorted=intervals.sort((a,b)=>a-b)
@@ -102,6 +110,7 @@ function frame(now){
   if(!draw||!visible||document.hidden)return
   if(running){
     if(start===null)start=now-time
+    else start+=suspendedTime(previous,now)
     time=clamp(now-start,0,duration)
     if(time===duration)playback(false)
     else {adapt(now);schedule()}
@@ -123,6 +132,7 @@ function frame(now){
     draw(current,alloy,quality)
   }
   lastStill=key
+  sign(version===2?{...current,time:scene.time}:null)
   $('.lockup').style.opacity=version===0?0:scene.title
   $('.exhibit').classList.toggle('inspecting',atEnd&&current.zoom>1.04)
   $('.lockup').classList.toggle('study',version===1)
@@ -130,11 +140,11 @@ function frame(now){
   $('.viewer').style.opacity=scene.tools||0
   $('.viewer').inert=!atEnd
   const reveal=duration-350
-  const handoff=version===2&&time>=reveal
-  $('.lighting').hidden=!handoff
+  const showLights=version===2&&time>=reveal
+  $('.lighting').hidden=!showLights
   $('.lighting').inert=!atEnd
   $('.lighting').style.opacity=clamp((time-reveal)/300)
-  $('#chapter').hidden=handoff
+  $('#chapter').hidden=showLights
   $('#chapter').style.opacity=version===2?clamp((reveal-time)/300):1
   canvas.style.setProperty('--far',atEnd&&current.zoom>1.04?0:1)
   $('.exhibit').classList.toggle('interactive',atEnd)
@@ -143,7 +153,8 @@ function frame(now){
   const [,act,name]=chapters.findLast(([mark])=>time>=mark)
   $('#act').textContent=version===2?act:version===0?'現行向量':'首輪立體'
   $('#name').textContent=version===2
-    ? (time<boundary&&picker.value!=='5'?concepts[picker.value]:name)
+    ? (time<boundary&&picker.value!=='5'?concepts[picker.value]:
+        time>=boundary&&time<handoff?methods[picker.value]??name:name)
     : time>=7200?'收尾定格':'開場比較'
   seek.value=Math.round(time)
   seek.style.setProperty('--fill',time/duration*100+'%')

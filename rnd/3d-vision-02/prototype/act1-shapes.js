@@ -1,4 +1,5 @@
 // 新案只沿用既有戒圈的參數網格，無第二套戒指。截面角 v 正向朝鏡面下方。
+import { liquid } from './liquid.js'
 export const originVertex = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
@@ -13,25 +14,21 @@ out vec3 originUV;
 const float loop=6.283185307;
 vec2 axis(float a){return vec2(sin(a),cos(a));}
 
+${liquid}
 vec3 molten(float u,float v){
   float lower=sin(v), face=max(.0,cos(v));
   // 長頸受張力回縮，將下墜的縱向拉伸換成較窄的腰身，底部停在鏡面。
   float stretch=sin(3.14159265*fall);
   float pulse=sin(19.*time+.36)*(.68+.32*stretch);
   float neck=pow(max(-lower,0.),3.4);
-  float r=.206*face*(1.+.31*lower)*(1.-.096*stretch+.024*pulse);
+  float r=.206*face*(1.+.31*lower)*(1.-.137*stretch+.034*pulse);
   r*=1.+.018*sin(2.*u+time*11.)*face+.015*pulse*lower;
-  float z=(.229+.038*stretch-.008*pulse)*(lower-1.);
+  float rebound=sin(26.*time+.4)*smoothstep(.15,.32,time)*(1.-smoothstep(.32,.47,time));
+  r*=1.-.039*rebound+.011*sin(4.*u+lower*6.+time*15.)*face;
+  float z=(.229+.061*stretch-.011*pulse+.023*rebound)*(lower-1.);
   z-=(.168+.093*stretch)*neck*(1.-.68*fall)+.638*(1.-fall);
-  float crown=smoothstep(.466,.654,time)*(1.-smoothstep(.69,.954,time));
-  float prong=pow(.5+.5*cos(9.*u+.85*sin(3.*u)+.66*cos(5.*u)),3.1);
-  float peak=.32+.67*prong*(.91+.29*sin(5.*u+.32))+.074*sin(4.*u+.17);
-  float lip=pow(.5+.5*cos(v+1.07),3.);
-  float radius=.174+.634*spread;
-  float width=.174-.117*smoothstep(0.,.52,spread)+.054*spread;
-  float edge=radius+width*cos(v)+crown*(.16*lip*peak+.018*sin(6.*u+.74));
-  float surface=(.027+.082*spread*spread)*(lower-1.)-.382*crown*lip*peak;
-  surface+=.019*crown*sin(4.*u+time*5.)*sin(v);
+  vec2 lip=crownProfile(u,v,time);
+  float edge=lip.x,surface=lip.y;
   vec2 wobble=vec2(.018*neck*sin(15.*time),.012*neck*cos(12.*time))*(1.-impact);
   return vec3(axis(u)*mix(r,edge,impact)+wobble,mix(z,surface,impact)+.106*smoothstep(.84,1.09,time));
 }
@@ -67,7 +64,7 @@ vec3 illustration(float u,float v){
   if(concept==7&&time<.34){
     // 金墨先落在左上方的起筆處，滲入紙面後才沿筆跡起金。
     float drop=smoothstep(-.068,.235,time);
-    float size=.124*(1.-smoothstep(.221,.321,time));
+    float size=.151*(1.-smoothstep(.22,.326,time));
     vec2 anchor=axis(-1.02)*.82+vec2(.249,.467)*(1.-drop);
     float y=sin(v);
     float rr=size*max(0.,cos(v))*(1.-.29*y);
@@ -77,12 +74,22 @@ vec3 illustration(float u,float v){
   float thickness=.097;
   if(concept==7){
     float a=.5-.5*cos(u+1.02);
-    grow=smoothstep(.693,.925,time-.143*a);
+    grow=smoothstep(.619,.956,time-.133*a);
+    float lift=sin(3.14159*grow);
+    float r=.82+thickness*grow*cos(v)+lift*.026*sin(5.*u+v);
+    float fold=lift*(.165+.061*sin(3.*u-1.8))+.112*grow*sin(v);
+    fold+=.018*lift*sin(u*6.+time*14.);
+    return vec3(axis(u)*r,-fold);
     thickness*=1.+.22*cos(u+1.2);
+  }
+  if(concept==8){
+    float poured=smoothstep(.56,.733,time-.412*u/loop);
+    float relief=mix(.09,1.,poured);
+    return vec3(axis(u)*(.82+.097*sign(cos(v))*pow(abs(cos(v)),.68)),relief*.132*sin(v));
   }
   if(concept==9)grow=smoothstep(.61,1.095,time+.048*cos(3.*u));
   float c=cos(v),h=sin(v);
-  float radius=concept==8?sign(c)*pow(abs(c),.68):c;
+  float radius=c;
   return vec3(axis(u)*(.82+thickness*grow*radius),grow*.132*h);
 }
 
@@ -105,8 +112,9 @@ vec3 worked(float u,float v){
   if(concept==1){
     // 金滴的液冠逐漸平復，留下三段起伏的圓肩。
     float swell=sin(3.*u+time*3.1);
-    r+=.028*swell;
-    z=.108*cos(run)+.038*swell;
+    float ripple=(1.-smoothstep(1.45,2.37,time))*(.019*sin(6.*u-9.*time)+.009*sin(13.*u+2.*v-14.*time));
+    r+=.028*swell+ripple;
+    z=.108*cos(run)+.038*swell+.65*ripple;
     cut=vec2(.13*c,.177*s)*(1.+.19*swell);
     twist=.83*sin(run+.51);
   }else if(concept==6){

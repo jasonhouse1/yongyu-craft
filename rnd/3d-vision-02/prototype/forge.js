@@ -1,4 +1,5 @@
 // 戒圈表面的第 i 列、第 j 個截面與第一輪網格同序。終點直接送原始頂點與法線。
+import { assemblyVertex } from './craft.js'
 export const forge = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
@@ -9,6 +10,7 @@ uniform int hoopVertices;
 uniform bool stone;
 out vec3 localPosition, localNormal, viewPosition;
 
+${assemblyVertex}
 vec3 fluid(float u,float v){
   float q=cos(u), s=sin(u);
   float shoulder=smoothstep(.45,.97,q);
@@ -29,6 +31,7 @@ vec3 fluid(float u,float v){
   return vec3(vec2(sin(a),cos(a))*max(.00005,section.x+form),section.y);
 }
 void main(){
+  etch=vec3(2.,0.,0.);
   localPosition=position;
   localNormal=normal;
   if(!stone && gl_VertexID<hoopVertices && form<1.){
@@ -39,6 +42,8 @@ void main(){
     vec3 dv=fluid(u,v+.0001)-fluid(u,v-.0001);
     vec3 n=cross(du,dv);
     if(dot(n,n)>1.e-23)localNormal=normalize(n);
+  }else if(!stone && gl_VertexID>=hoopVertices && (method==7||method==8)){
+    setting();
   }else if(!stone && grow<1.){
     vec3 anchor=vec3(0.,1.018,0.);
     localPosition=mix(anchor,position,grow);
@@ -52,5 +57,7 @@ void main(){
   vec3 p=stone ? spin*position*.495+vec3(0.,1.515+lift,0.) : localPosition;
   viewPosition=rotation*(p-vec3(0.,focus,0.));
   float w=1.-viewPosition.z/8.;
-  gl_Position=vec4(viewPosition.xy*projection+offset*w,-viewPosition.z*.22,w);
+  // 未畫到的筆段交由裁切面截去，鑽石重疊的背面仍可在折射計算之前先做深度測試。
+  float clip=max(-etch.x,0.)*160.*w;
+  gl_Position=vec4(viewPosition.xy*projection+offset*w,-viewPosition.z*.22+clip,w);
 }`

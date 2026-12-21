@@ -1,4 +1,5 @@
 // 以頂點編號作為固定種子。每粒金屑在三維空間有獨立的半徑、轉速、景深與歸位時間。
+import { liquid } from './liquid.js'
 export const grainsVertex=`#version 300 es
 precision highp float;
 uniform vec2 projection,offset;
@@ -8,6 +9,7 @@ uniform int concept;
 out vec4 tint;
 out vec2 basis;
 out float sharp;
+${liquid}
 float seed(float n){
   vec3 v=fract(vec3(n)*vec3(.1031,.1030,.0973));
   v+=dot(v,v.yzx+33.33);
@@ -21,15 +23,20 @@ void main(){
   float size,opacity,direction;
   if(concept==1){
     // 從冠緣飛出的微滴沿短拋物線回落，同一條路徑在鏡面下方作倒影。
-    float flight=clamp((time-.554-.036*c)/(.297+.043*d),0.,1.);
-    float u=6.2831853*mod(i,9.)/9.+.062*(a-.5);
-    float height=.094+(1.-flight)*.063+4.*flight*(1.-flight)*(.249+.267*a);
-    float radius=.339+flight*(.401+.104*b);
+    float start=.596+.049*c;
+    float flight=clamp((time-start)/(.227+.083*d),0.,1.);
+    float alpha=6.2831853*(group-1.)/9.;
+    float u=alpha;
+    for(int j=0;j<4;j++)u=alpha-(.71*sin(3.*u)+.37*cos(5.*u))/9.;
+    vec2 source=crownProfile(u,-1.07,start);
+    float height=-source.y*(1.-flight)+.099*flight+4.*flight*(1.-flight)*(.173+.169*a);
+    float radius=mix(source.x,.775+.07*b,flight);
+    u+=(b-.5)*flight*.25;
     p=vec3(sin(u)*radius,cos(u)*radius,-height);
-    float show=smoothstep(.01,.23,flight)*(1.-smoothstep(.76,.966,flight));
+    float show=smoothstep(0.,.092,flight)*(1.-smoothstep(.878,1.,flight));
     opacity=show;
-    if(i>9.){p.z*=-1.;opacity*=.23;}
-    size=(5.6+9.*b)*show;
+    if(i>9.){p.z*=-1.;opacity*=.23*(1.-smoothstep(.71,.97,time));}
+    size=(6.8+8.5*b)*show;
     sharp=.87;
     direction=0.;
   }else if(concept==6){

@@ -1,18 +1,27 @@
 import { mix, phase, tau } from './model.js'
 
 export const delay = 1500
-export const duration = 9000+delay
+export const duration = 12000
+export const handoff = 5500
+export const closing = 9800
 // 第一幕前 2.4 秒保留慢速，最後 600 毫秒把速度平滑帶回原速。
 // 對速度曲線積分，3 秒時位置與速度都接上原本的 1.5 秒。
 export function storyTime(ms){
-  if(ms>=3000)return ms-delay
+  // 交界兩端速度都是 1，中段留出 800 毫秒給不同工法，收尾另留 700 毫秒。
+  if(ms>=3000)return ms-delay-800*phase(ms,3000,handoff)-700*phase(ms,closing,duration)
   const q=Math.max(0,(ms-2400)/600)
   return (4*ms+3000*q*q*q*(1-.5*q))/9
 }
+// 長停頓視為瀏覽器暫停出圖。只計入一小步，保留尚未播到的濺冠、落鑽與落款。
+// 正常播放及時間軸拖曳不做變速，效能量測仍採實際的回呼時間。
+export function suspendedTime(last,now){
+  if(last===null||now-last<=150)return 0
+  return now-last-50
+}
 export const chapters = [
   [0, '第一幕', '零維起源'], [3000, '第二幕', '拓撲鍛造'],
-  [4700, '第三幕', '光之聖殿'], [7000, '第四幕', '永恆之環'],
-  [9000, '第五幕', '藝術有形']
+  [handoff, '第三幕', '光之聖殿'], [7800, '第四幕', '永恆之環'],
+  [closing, '第五幕', '落款']
 ]
 export const mobile = matchMedia('(max-width:760px)')
 const short = matchMedia('(max-width:760px) and (max-height:710px)')
@@ -35,26 +44,27 @@ export function opening(ms){
   const arch=p(2.52,3.2), court=p(3.06,4.29)
   const drop=p(4.62,5), rise=p(3.02,4.35)
   const breathe=p(5.08,5.58), distance=p(5.49,6.37)
-  const turn=p(5.85,7.62), reveal=p(6.35,7.54), lock=p(7.47,8.92)
+  const turn=p(5.85,7.62), reveal=p(6.35,7.54), lock=p(7.03,7.97)
   const beat=p(4.77,5)*(1-p(5,5.38))
   const lift=3.15-2.43*rise-.72*drop
   const close=phone?1.58:1.78
   const base=1.14+.25*inhale-.50*wind
   const approach=mix(base,close,court)+(phone?.38:.77)*drop+.12*breathe
-  const size=mix(mix(approach,.424,distance),phone?.91:1.065,reveal)
+  const rest=p(6.74,7.7)*(1-p(7.7,8.78))
+  const size=mix(mix(approach,.424,distance),phone?.91:1.065,reveal)+.098*rest
   return {
     x:mix(.13+.58*inhale-.34*wind-.07*court+.23*drop+.21*breathe-.5*distance+.58*turn,end.x,lock),
-    y:mix(-.66+.78*inhale+2.68*wind-2.57*court+.25*drop+.27*breathe+tau*turn,end.y+tau,lock),
+    y:mix(-.66+.78*inhale+2.68*wind-2.57*court+.25*drop+.27*breathe+tau*turn,end.y+tau,lock)+.24*rest,
     z:mix(-.44+.69*wind-.36*court+.048*drop-.24*breathe+.53*distance-.75*turn,end.z,lock),
     zoom:mix(size,1,lock), fit:mix(1,end.fit,lock),
     focus:mix(mix(.01+.32*arch,phone?1.69:1.82,court)-(phone?.24:.37)*drop-.033*breathe-1.13*distance,end.focus,lock),
     dx:end.dx*lock,dy:end.dy*lock,form,grow:arch,
     twist:2.38*(1-p(3.06,4.42)),lift: t>=5?0:lift,
     heat:1-p(2.01,3.2),time:t,beat,
-    lamp:-.52+.85*inhale-.59*wind+.38*court-.23*drop+.11*lock,
+    lamp:-.52+.85*inhale-.59*wind+.38*court-.23*drop+.11*lock+.62*rest,
     showStone:t>=2.97, gravity:1-p(1.48,3.17),
     temple:p(2.81,3.95)*(1-p(5.33,6.5)),
     veil:p(5.26,6.1)*(1-p(6.21,7.48)),
-    title:p(7.53,8.6),tools:p(8.32,8.98)
+    title:p(7.72,8.02),tools:p(8.64,8.98)
   }
 }

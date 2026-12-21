@@ -1,5 +1,5 @@
 import { mix, phase, tau } from './model.js'
-import { mobile, opening, storyTime, delay } from './story.js'
+import { mobile, opening, storyTime, delay, handoff } from './story.js'
 
 // 編號是審核台的固定網址，不依選單順序重新編號。
 export const concepts = Object.freeze({
@@ -7,8 +7,20 @@ export const concepts = Object.freeze({
   6:'金工鍛打', 7:'墨金暈染', 8:'設計藍圖', 9:'星塵凝聚'
 })
 export const boundary = 1500+delay
-export const seatStart = 2520+delay
-export const handoff = 3200+delay
+export { handoff }
+export const shortlist=Object.freeze([1,7,8,5])
+export const methods=Object.freeze({1:'凝金成鏡',7:'筆鋒起爪',8:'依圖合榫'})
+// 戒肩舊動畫在原時間 2.52 秒啟動。求反函數，不以毫秒近似切換。
+function assemblyStart(){
+  let lo=boundary,hi=handoff
+  for(let i=0;i<48;i++){
+    const mid=(lo+hi)/2
+    if(storyTime(mid)<2520)lo=mid
+    else hi=mid
+  }
+  return hi
+}
+export const seatStart=assemblyStart()
 
 export function reviewOptions(search){
   const params=new URLSearchParams(search)
@@ -72,13 +84,15 @@ export function firstAct(ms,choice){
         zoom:mix(phone?.66:.99,1.16,close),dy:-.052*(1-close),focus:0,lamp:-.83+1.5*p(-.04,1.12)}
       break
     }
-    case 7:
-      lens={x:.04-.33*raise,y:.015+.24*raise,z:-.068+.38*raise,
+    case 7:{
+      const paperLift=p(.51,.835)*(1-p(.871,1.29))
+      lens={x:.04-.33*raise-.35*paperLift,y:.015+.24*raise,z:-.068+.38*raise,
         zoom:(phone?1.18:1.23)+.05*raise,dy:0,focus:0,lamp:-.78+1.08*p(0,1.13)}
       break
+    }
     case 8:
-      lens={x:.015+.55*raise,y:-.31*raise,z:-.27*raise,zoom:(phone?1.04:1.12)+.14*raise,
-        dx:phone?0:-.062*(1-raise),dy:(phone?.07:0)*(1-raise),focus:0,lamp:.84-1.27*p(.19,1.3)}
+      lens={x:.015+.55*raise,y:-.31*raise,z:-.27*raise,zoom:(phone?1.:1.12)+.14*raise,
+        dx:phone?0:-.062*(1-raise),dy:(phone?.095:0)*(1-raise),focus:0,lamp:.84-1.27*p(.19,1.3)}
       break
     case 9:{
       const drift=p(-.15,1.28)
@@ -96,12 +110,35 @@ export function firstAct(ms,choice){
   lens.zoom=mix(lens.zoom,zoom*(phone?.95:1),strike)
   lens.lamp=mix(lens.lamp,light,turn)
   const result={...base,gravity:0,heat:0,form:1}
+  // 第二幕獨立運鏡，進入鑲座特寫前回到同一個鏡位。
+  const move=p(1.16,2.04)*(1-p(2.13,2.98))
+  if(choice===1){
+    lens.x+=.17*move
+    lens.lamp+=.61*move
+    lens.z-=.31*move
+  }
+  if(choice===7){
+    lens.z+=.44*move
+    lens.x-=.185*move
+  }
+  if(choice===8){
+    lens.zoom+=.125*move
+    lens.dx+=.032*move
+    lens.z+=.49*move
+  }
+  if(methods[choice])result.method=choice
   if(camera<1)for(const [key,value] of Object.entries(lens))result[key]=mix(value,base[key],camera)
+  if(choice===8||choice===7){
+    const parts=p(1.61,2.214)*(1-p(2.65,3.16))
+    result.focus+=(choice===8?.39:.234)*parts
+    result.zoom=mix(result.zoom,choice===8?(phone?.857:.673):(phone?1.02:.80),parts)
+    result.dy+=(phone?.056:.032)*parts
+  }
   if(ms>=seatStart)return {...result,worked:true}
   result.intro={
     choice,shape,studio,strike,background:p(1.12,2.32),
     fall:p(-.063,.468), impact:p(.462,.59), spread:p(.48,1.04),
-    mirror:choice===1?.46*(1-p(.71,.97)):0,
+    mirror:choice===1?.54*(1-p(.71,.97)):0,
     sweep:tau*(.014+.986*tip),gauge:(phone?1.03:1)*(.002+.039*tip+.052*p(.81,1.18)),
     star:choice===3?(.44+.42*p(0,.18))*(1-p(.18,.56)):0,
     ...hits

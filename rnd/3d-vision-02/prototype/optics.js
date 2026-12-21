@@ -1,5 +1,7 @@
 // 沿用第一輪切面追跡，新增可轉燈箱、熔金反射和單次落座回光。
-export const goldSurface = `float strip(float x,float center,float width,float feather){
+import { burnish } from './polish.js'
+export const goldSurface = `${burnish}
+float strip(float x,float center,float width,float feather){
   return 1.-smoothstep(width,width+feather,abs(x-center));
 }
 vec3 studio(vec3 d){
@@ -60,6 +62,7 @@ vec3 goldsmith(vec3 v){
     hot+=vec3(.32,.072,.008)*strip(a+.03*vein,.03,.005,.05);
     spec=mix(spec,pow(hot,vec3(1.24))*.82,heat);
   }
+  if(!original&&heat<.001)spec=finishMetal(spec,p,n,lamp*r,.79);
   return spec;
 }`
 
@@ -68,7 +71,9 @@ precision highp float;
 in vec3 localPosition, localNormal, viewPosition;
 uniform vec3 metal;
 uniform mat3 lamp;
-uniform float heat, beat;
+uniform float heat, beat, passage, rimEnd;
+uniform highp int method;
+in vec3 etch;
 uniform bool original;
 uniform mat3 rotation, spin;
 uniform bool stone;
@@ -146,7 +151,24 @@ void main(){
   vec3 value=stone?diamond(eye):goldsmith(eye);
   if(!original){
     if(stone)value=pow(value,vec3(1.24))*.54;
-    else value*=.81+.19*heat;
+    else{
+      value*=.81+.19*heat;
+      if(passage>0.&&passage<1.&&localPosition.y<1.15){
+        // 掠過實際外圈的長形亮面，受截面法線和內壁遮擋，沒有發光點。
+        float a=atan(localPosition.x,localPosition.y)-rimEnd-6.2831853*passage;
+        float profile=dot(normalize(localPosition.xy),normalize(localNormal.xy));
+        float window=pow(.5+.5*cos(a),13.)*smoothstep(.09,.67,profile);
+        float silver=1.-smoothstep(.015,.092,abs(localPosition.z+.052));
+        float gate=smoothstep(0.,.13,passage)*(1.-smoothstep(.86,1.,passage));
+        value+=vec3(1.14,.782,.324)*window*(.36+1.46*silver)*gate;
+      }
+    }
+  }
+  if(etch.y>0.){
+    float cut=pow(.5+.5*cos(etch.z*69.115),26.);
+    vec3 guide=method==8?mix(.24*value+vec3(.031,.063,.097),vec3(.844,.487,.136),cut):
+      mix(vec3(.91,.365,.039),vec3(2.8,1.65,.52),.5+.5*cos(etch.x*30.));
+    value=mix(value,guide,etch.y*(method==8?.77:.94));
   }
   vec3 mapped=clamp((value*(2.51*value+.03))/(value*(2.43*value+.59)+.14),0.,1.);
   color=vec4(pow(mapped,vec3(1./2.2))*(original?1.:.983),1.);

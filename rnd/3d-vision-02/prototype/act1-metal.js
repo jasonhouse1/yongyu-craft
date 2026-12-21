@@ -1,4 +1,5 @@
 // 不透明拋光金。反射窗、黑旗、熱邊都在表面法線的反射方向取樣，沒有透射光。
+import { silkBox } from './polish.js'
 import { goldSurface } from './optics.js'
 
 export const originFragment = `#version 300 es
@@ -15,6 +16,7 @@ uniform highp int concept;
 uniform float joinStudio, sweep;
 uniform bool mirrored;
 
+${silkBox}
 vec3 polished(vec3 view){
   vec3 n=normalize(rotation*localNormal);
   if(dot(n,view)<0.)n=-n;
@@ -96,6 +98,13 @@ vec3 polished(vec3 view){
     vec3 polishedGold=(.052+pow(panels,vec3(1.16))*.76)*tint;
     polishedGold*=1.-.64*inside;
     polishedGold+=grazing*vec3(.32,.21,.065);
+    if(concept==1){
+      float cooling=smoothstep(1.03,2.29,time);
+      float band=sin(7.*u+5.*originUV.z-11.*time+.75*sin(3.*u));
+      float gleam=strip(seam+.135*band,-.21,.044,.058);
+      polishedGold*=mix(vec3(1.16,.68,.48),vec3(1.02,1.,.98),cooling);
+      polishedGold+=vec3(.98,.39,.06)*(1.-cooling)*(.12+.67*gleam);
+    }
     if(concept==4){
       // 跨過截面首尾時先插值正弦，免得 2π 回捲把一道車紋畫成虛線。
       float side=abs(originUV.z);
@@ -109,6 +118,23 @@ vec3 polished(vec3 view){
       polishedGold+=vec3(.136,.067,.019)*smoothstep(.65,.99,abs(originUV.z));
     }
     image=mix(image,polishedGold,set);
+  }
+  if(concept==1){
+    float fresnel=pow(1.-clamp(dot(n,view),0.,1.),5.);
+    vec3 normalGold=vec3(.98,.768,.367);
+    image*=mix(normalGold,vec3(1.),fresnel)*vec3(1.,1.17,1.64);
+    image+=fresnel*vec3(.125,.115,.094);
+  }
+  if(concept==1||concept==7||concept==8){
+    float formed=smoothstep(.795,1.211,time);
+    float hot=1.-smoothstep(1.19,2.271,time);
+    float inner=smoothstep(.15,.87,dot(normalize(localNormal.xy),normalize(localPosition.xy)));
+    vec3 box=bench(r,n,view,u,hot);
+    box*=1.-.58*inner*formed;
+    float weight=concept==1?.365+.304*formed:.624;
+    image=mix(image*.82,box,weight);
+    // 冷卻後才顯出金工留下的細紋。炙熱時只保留液體的起伏和反射。
+    image=finishMetal(image,localPosition,n,r,smoothstep(.76,1.24,time));
   }
   return image;
 }
@@ -128,12 +154,19 @@ void main(){
     float line=max(ruling(angle*28.,.94),ruling(section*6.,1.08));
     float side=abs(dot(normalize(localNormal),transpose(rotation)*eye));
     float edge=1.-smoothstep(.085,.31,side);
-    float pen=smoothstep(-.22,.63,time);
-    float fill=smoothstep(.56,.77,time-.31*angle);
+    float pace=time+.022*sin(time*16.)+.013*sin(time*27.);
+    float pen=smoothstep(-.22,.63,pace);
+    float meniscus=.024*sin(section*6.2831853+.76)+.009*sin(section*18.84956);
+    float front=time-.563-.431*angle-meniscus;
+    float fill=smoothstep(-.018,.037,front);
     float strength=max(line*.85,edge);
     if(angle>pen||max(fill,strength)<.085)discard;
     vec3 ink=mix(vec3(.037,.068,.092),vec3(.97,.787,.489),strength);
-    color.rgb=mix(ink,color.rgb,fill);
+    float pool=exp(-42.*abs(front-.018))*(1.-smoothstep(1.015,1.103,time));
+    vec3 poured=mix(color.rgb*vec3(1.,.64,.376),color.rgb,smoothstep(.018,.184,front));
+    color.rgb=mix(ink,poured,fill);
+    color.rgb=mix(color.rgb,vec3(.995,.751,.29),pool*.95);
+    color.rgb=mix(color.rgb,pow(mapped,vec3(1./2.2))*.983,smoothstep(1.021,1.109,time));
   }
   if(mirrored)color.rgb=mix(vec3(.017,.013,.009),color.rgb,reflection*(1.-smoothstep(.0,.89,-localPosition.z)));
 }`
