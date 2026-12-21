@@ -34,21 +34,18 @@ footer::before{
 #name{font-size:17px}
 #name:not(:empty)::before{width:23px;margin-right:11px}
 #act{font-size:12px}
-.note{position:absolute;right:var(--edge);bottom:max(107px,calc(96px + env(safe-area-inset-bottom)));font-size:12px}
 .timeline{height:36px}
 .ticks i{top:14px}
 .viewer{bottom:21%}
 .lockup{top:38%}
-header,footer::before,.timeline,.controls,.caption>:not(.note),.viewer{
+header,footer::before,.timeline,.controls,.caption>*,.viewer{
   transition:opacity .25s ease;will-change:auto
 }
-.quiet header,.quiet footer::before,.quiet .timeline,.quiet .controls,.quiet .caption>:not(.note),.quiet .viewer{
+.quiet header,.quiet footer::before,.quiet .timeline,.quiet .controls,.quiet .caption>*,.quiet .viewer{
   opacity:0!important;pointer-events:none;transition-duration:.64s
 }
 .quiet footer,.quiet{cursor:none}
 .quiet footer{pointer-events:none}
-.quiet .note{bottom:max(13px,env(safe-area-inset-bottom));opacity:.82}
-.note{transition:bottom .48s ease,opacity .34s ease}
 @media(max-width:1000px){
   h1{display:none}
   .viewer{bottom:23%}
@@ -66,11 +63,6 @@ header,footer::before,.timeline,.controls,.caption>:not(.note),.viewer{
   footer{padding-bottom:max(5px,env(safe-area-inset-bottom))}
   .caption{height:36px;justify-content:center}
   #chapter{height:34px}
-  .note,.quiet .note{
-    bottom:max(5px,env(safe-area-inset-bottom));right:0;left:0;text-align:center;
-    font-size:11px;line-height:21px;letter-spacing:.02em
-  }
-  .controls{margin-bottom:24px}
   .versions{margin-top:0}
   .timeline{height:30px}
   .ticks i{top:11px}
@@ -80,12 +72,10 @@ header,footer::before,.timeline,.controls,.caption>:not(.note),.viewer{
   .viewer{bottom:calc(190px + env(safe-area-inset-bottom))}
   .angles{margin-top:0}
   .lighting{height:38px}
-  .quiet .note{opacity:.82}
 }
 @media(max-width:364px){
   header{gap:5px}
   .origin-choice small{display:none}
-  .note,.quiet .note{font-size:10.5px}
   .transport{gap:1px}
   #clock{font-size:12px}
 }
@@ -109,5 +99,23 @@ header,footer::before,.timeline,.controls,.caption>:not(.note),.viewer{
   .controls{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){
-  header,footer::before,.timeline,.controls,.caption>:not(.note),.viewer,.note{transition:none}
+  header,footer::before,.timeline,.controls,.caption>*,.viewer{transition:none}
 }
+
+.review{position:relative;margin-right:-9px}
+#info{color:#d6c8af}
+#info svg{width:18px;height:18px;stroke-width:1.4}
+#info[aria-expanded=true]{color:#ffe2af}
+#details{
+  position:absolute;bottom:100%;right:2px;width:min(300px,calc(100vw - 2 * var(--edge)));
+  color:var(--paper);background:#110f0bf7;border:1px solid #cbb38052;
+  padding:14px 20px 9px;box-shadow:0 8px 30px #0004;line-height:1.9
+}
+#dismiss{position:absolute;right:1px;top:2px;font:22px var(--serif)}
+.note{color:var(--paper);font-size:13px;letter-spacing:.05em}
+.note span{display:block;color:var(--sub);font-size:12px}
+.frames{justify-content:space-between;border-top:1px solid var(--rule);margin:12px -6px 0;padding-top:5px}
+.frames span{display:block;font-size:13px;letter-spacing:.14em}
+#details kbd{font:italic 14px Georgia,serif;color:var(--sub)}
+@media(max-width:360px){#details{padding-inline:14px}.note{font-size:12px}}
+@media(max-height:380px){#details{padding-block:4px}.frames{margin-top:3px;padding-top:0}}

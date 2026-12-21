@@ -1,3 +1,4 @@
+import { reviewDrawer, stepKey } from './review.js'
 import { clamp } from './model.js'
 import { chapters, duration, closing, suspendedTime } from './story.js'
 import { boundary, concepts, firstAct, reviewOptions, methods, shortlist, handoff } from './act1.js'
@@ -14,6 +15,7 @@ const canvas=$('canvas'), seek=$('#seek'), vector=$('#comparison'), play=$('#pla
 const versions=all('[data-version]'), metals=all('[data-metal]')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const movie=cinema(canvas,reduced)
+const review=reviewDrawer($('.review'),document,movie.inspect)
 const display=viewer(canvas,schedule,reduced)
 const options=reviewOptions(location.search)
 const auto=options.autoplay&&!reduced.matches?reviewStart(()=>{
@@ -55,6 +57,7 @@ function select(group,i){
 function playback(active){
   auto?.cancel()
   running=active&&!document.hidden
+  if(running)review.dismiss()
   movie.play(running)
   start=previous=null
   intervals=[]
@@ -100,6 +103,8 @@ function firstPresentation(){
     }
     if(fence)gl.deleteSync(fence)
     enable(true)
+    $('#prev').disabled=time===0
+    $('#next').disabled=time===duration
     performance.mark('ring-next-frame')
     auto?.ready()
   }
@@ -127,6 +132,7 @@ function frame(now){
   const key=settled||(version===1&&oldTime===7200)
     ?JSON.stringify([version,current,alloy,quality,canvas.clientWidth,canvas.clientHeight,devicePixelRatio]):null
   if(version===0){
+    $('#draft').setAttribute('hidden','')
     for(const animation of vector.getAnimations({subtree:true}))animation.currentTime=oldTime
   }else if(key===null||key!==lastStill){
     draw(current,alloy,quality)
@@ -189,7 +195,10 @@ $('#skip').onclick=()=>version===2&&time===duration?seekTo(0,true):skip()
 $('#prev').onclick=()=>seekTo((Math.ceil((time-.5)*.06)-1)/.06)
 $('#next').onclick=()=>seekTo((Math.floor((time+.5)*.06)+1)/.06)
 document.addEventListener('keydown',e=>{
-  if(!draw)return
+  if(e.key==='Escape'&&review.dismiss()){e.preventDefault();return}
+  if(!draw||play.disabled)return
+  const step=stepKey(e)
+  if(step){e.preventDefault();$('#'+step).click();return}
   if(e.key==='Escape'&&!document.fullscreenElement)skip()
   if(e.code==='Space'&&e.target===document.body){e.preventDefault();play.click()}
 })
@@ -207,13 +216,14 @@ window.addEventListener('pagehide',suspend)
 reduced.onchange=()=>{if(reduced.matches)skip()}
 new ResizeObserver(schedule).observe($('.stage'))
 function enable(ready){
-  for(const element of all('button:not(#screen),input,select'))element.disabled=!ready
+  for(const element of all('button:not(#screen,#info,#dismiss),input,select'))element.disabled=!ready
 }
 function unavailable(){
   generation++
   draw=null
   playback(false)
   canvas.hidden=true
+  $('#draft').setAttribute('hidden','')
   vector.hidden=true
   $('.viewer').hidden=$('.lighting').hidden=true
   $('.lockup').style.opacity=0
@@ -231,7 +241,7 @@ async function init(){
   try{
     const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'low-power'})
     if(!gl){unavailable();return}
-    const ready=await renderer(gl)
+    const ready=await renderer(gl,reduced.matches?5:Number(picker.value))
     if(attempt!==generation||!ready||gl.isContextLost())return
     lastStill=null
     draw=ready

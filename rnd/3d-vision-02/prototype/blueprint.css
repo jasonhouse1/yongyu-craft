@@ -1,0 +1,19 @@
+/* 不經過立體緩衝區的縮放或景深。每一筆依視窗像素重新描邊。 */
+#draft{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;fill:none;stroke:#e7c085;stroke-dasharray:1 1;stroke-linecap:round;stroke-linejoin:round}
+#draft path{stroke-width:calc(1.38 * var(--pen,1))}
+#draft .measure{stroke:#e1b675;stroke-width:calc(1.12 * var(--pen,1))}
+#draft .facet{stroke:#f6d599;stroke-width:calc(1 * var(--pen,1))}
+#draft .pencil{stroke:#b18d54;stroke-width:calc(.73 * var(--pen,1));opacity:.37;transform:translate(.45px,.77px)}
+#draft .fine,#draft .hatch{stroke:#c2dcdd;stroke-width:calc(.88 * var(--pen,1));opacity:.79}
+#draft .hatch{stroke:#dbb378}
+#draft .datum,#draft .frame{stroke:#87b5cd;stroke-width:calc(.84 * var(--pen,1));opacity:.67;stroke-dasharray:none}
+#draft .claw{fill:#122639;stroke:#f8dba2}
+#draft .solid{fill:#e1b675;stroke:none}
+#draft text{stroke:none;fill:#f5d59d;letter-spacing:.05em;font-family:Georgia,"Microsoft JhengHei",sans-serif}
+#draft .blue{fill:#b5d2de}
+#draft .view-name{font-family:var(--serif);letter-spacing:.12em}
+@media(max-width:760px){
+  #draft path{stroke-width:calc(1.08 * var(--pen,1))}
+  #draft .measure,#draft .facet{stroke-width:calc(.9 * var(--pen,1))}
+  #draft .fine,#draft .hatch,#draft .datum,#draft .frame{stroke-width:calc(.67 * var(--pen,1))}
+}

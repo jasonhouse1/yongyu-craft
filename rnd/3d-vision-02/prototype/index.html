@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="act1.css">
   <link rel="stylesheet" href="cinema.css">
   <link rel="stylesheet" href="signature.css">
+  <link rel="stylesheet" href="blueprint.css">
   <script type="module" src="player.js"></script>
 </head>
 <body>
@@ -31,6 +32,7 @@
   <main>
     <figure aria-label="六爪單鑽戒合成示意" class="stage">
       <canvas tabindex="-1" aria-label="六爪戒指。拖曳或按方向鍵旋轉，加減鍵縮放，歸位鍵重設。"></canvas>
+      <svg id="draft" aria-hidden="true" hidden></svg>
       <div id="error" role="status" class="busy">
       <svg viewBox="-70 -78 140 155" aria-hidden="true"><path d="M-18 -47A54 54 0 1 0 18 -47M-14 -39A46 46 0 1 0 14 -39M-30 -54 -15 -69 15 -69 30 -54 0 -29Z M-30 -54H30M-15 -69 -10 -54 0 -29 10 -54 15 -69M-10 -54 0 -69 10 -54"/></svg>
       <p>正在準備立體戒指</p>
@@ -108,7 +110,6 @@
         <button id="in" aria-label="放大">＋</button>
         <button id="reset" aria-label="重設視角、縮放及光源">重設</button>
       </div>
-      <p class="note">合成模型・概念展示，非商品實拍<span>光影為藝術近似</span></p>
     </div>
     <div class="timeline">
       <input id="seek" type="range" min="0" max="12000" step="1" value="0" aria-label="開場時間，調整即暫停">
@@ -125,10 +126,19 @@
         <button data-version="1" aria-pressed="false"><em>B</em>初作</button>
         <button data-version="2" aria-pressed="true"><em>C</em>第零維</button>
       </div>
-      <div class="frames">
-        <button id="prev" aria-label="上一格" title="上一格"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5l-9 7 9 7Z"/></svg></button>
-        <span>逐格</span>
-        <button id="next" aria-label="下一格" title="下一格"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7-9 7Z"/></svg></button>
+      <div class="review">
+        <button id="info" aria-label="作品說明與逐格控制" aria-controls="details" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M10 11h2v6m-2 0h4m-2-10v.5"/></svg>
+        </button>
+        <section id="details" aria-label="作品說明與逐格控制" hidden>
+          <button id="dismiss" aria-label="收起作品說明">×</button>
+          <p class="note">合成模型・概念展示，非商品實拍<span>光影為藝術近似</span></p>
+          <div class="frames">
+            <button id="prev" aria-keyshortcuts="," aria-label="上一格" title="上一格"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5l-9 7 9 7Z"/></svg></button>
+            <span><kbd>,</kbd>　逐格　<kbd>.</kbd></span>
+            <button id="next" aria-keyshortcuts="." aria-label="下一格" title="下一格"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7-9 7Z"/></svg></button>
+          </div>
+        </section>
       </div>
     </div>
   </footer>

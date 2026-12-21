@@ -12,11 +12,10 @@ export function storyTime(ms){
   const q=Math.max(0,(ms-2400)/600)
   return (4*ms+3000*q*q*q*(1-.5*q))/9
 }
-// 長停頓視為瀏覽器暫停出圖。只計入一小步，保留尚未播到的濺冠、落鑽與落款。
-// 正常播放及時間軸拖曳不做變速，效能量測仍採實際的回呼時間。
+// 慢裝置保留每一個分鏡。正常刷新時按實際間隔走，高刷新螢幕仍能顯示細分姿勢。
+// 若瀏覽器漏送畫格，延長播放時間，不用下一格追趕。拖曳、逐格與略過另走指定時間。
 export function suspendedTime(last,now){
-  if(last===null||now-last<=150)return 0
-  return now-last-50
+  return last===null?0:Math.max(0,now-last-1000/60)
 }
 export const chapters = [
   [0, '第一幕', '零維起源'], [3000, '第二幕', '拓撲鍛造'],

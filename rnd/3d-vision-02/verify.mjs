@@ -86,8 +86,10 @@ console.log('戒圈與六爪、主石網格及 89 組切面平面與第一輪相
 const { firstAct,reviewOptions,concepts,shortlist,methods,boundary,seatStart,handoff }=await import('./prototype/act1.js')
 const { duration,chapters,storyTime,suspendedTime }=await import('./prototype/story.js')
 assert.equal(suspendedTime(null,3000),0)
-for(const gap of [16.7,33,50,100,150])assert.equal(suspendedTime(121,121+gap),0)
-for(const gap of [151,850,1866])assert.equal(gap-suspendedTime(9000,9000+gap),50)
+for(const gap of [0,8,16,16.7,33,50,100,150,151,850,1866]){
+  const progress=gap-suspendedTime(9000,9000+gap)
+  assert(Math.abs(progress-Math.min(gap,1000/60))<1e-9)
+}
 const ids=Object.keys(concepts).map(Number)
 assert.deepEqual(ids,[1,3,4,5,6,7,8,9])
 assert.deepEqual(shortlist,[1,7,8,5])
@@ -246,6 +248,81 @@ await button.onclick()
 assert.equal(button['aria-pressed'],'false')
 console.log('操作退場、喚回、焦點、原生全螢幕狀態與停用視差通過。')
 
+// 第四輯的資訊抽屜在降級時也可開啟，滑過預覽，點擊固定。
+const markup=await readFile(new URL('./prototype/index.html',import.meta.url),'utf8')
+const drawer=markup.match(/<section id="details"[^>]* hidden>([\s\S]+?)<\/section>/)?.[1]
+assert(drawer?.includes('合成模型・概念展示，非商品實拍')&&drawer.includes('光影為藝術近似'))
+assert.match(markup,/id="info"[^>]+aria-controls="details" aria-expanded="false"/)
+for(const id of ['prev','next','dismiss'])assert(drawer.includes('id="'+id+'"'))
+assert.equal(markup.match(/class="frames"/g).length,1)
+const {reviewDrawer,stepKey}=await import('./prototype/review.js')
+const eventNode=()=>({listeners:{},addEventListener(k,fn){this.listeners[k]=fn}})
+const info={setAttribute(k,v){this[k]=v},focus(){testDoc.activeElement=this}}
+const details={hidden:true,contains:el=>el===dismiss},dismiss={}
+const elements={'#info':info,'#details':details,'#dismiss':dismiss}
+const root={...eventNode(),querySelector:key=>elements[key],contains:el=>Object.values(elements).includes(el)}
+const testDoc=eventNode()
+let retained=false
+const panel=reviewDrawer(root,testDoc,open=>{retained=open})
+function checkPanel(open){
+  assert.equal(details.hidden,!open)
+  assert.equal(info['aria-expanded'],String(open))
+  assert.equal(retained,open)
+}
+root.listeners.pointerenter({pointerType:'touch'})
+assert(details.hidden)
+root.listeners.pointerenter({pointerType:'mouse'})
+checkPanel(true)
+root.listeners.pointerleave()
+checkPanel(false)
+root.listeners.pointerenter({pointerType:'mouse'})
+info.onclick()
+root.listeners.pointerleave()
+checkPanel(true)
+testDoc.activeElement=dismiss
+dismiss.onclick()
+assert.equal(testDoc.activeElement,info)
+checkPanel(false)
+info.onclick()
+checkPanel(true)
+testDoc.listeners.pointerdown({target:{}})
+checkPanel(false)
+info.onclick()
+root.listeners.focusout({relatedTarget:info})
+checkPanel(true)
+assert(panel.dismiss()&&!panel.dismiss())
+checkPanel(false)
+for(const [key,target] of [[',','prev'],['.','next'],['x',null]]){
+  const e={key,target:{matches:()=>false}}
+  assert.equal(stepKey(e),target)
+  for(const k of ['altKey','ctrlKey','shiftKey','metaKey','isComposing'])assert.equal(stepKey({...e,[k]:true}),null)
+  assert.equal(stepKey({...e,target:{matches:()=>true}}),null)
+}
+console.log('第四輯說明文字、預設收合、滑過、固定、收起、焦點及逐格快捷鍵通過。')
+
+const {sheetLayout,drafting}=await import('./prototype/blueprint.js')
+const svg={
+  hasAttribute(k){return k in this},setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]},
+  querySelector:()=>({style:{},setAttribute(){}}),querySelectorAll:()=>[]
+}
+const draft=drafting(svg)
+for(const [w,h] of [[1440,900],[1024,768],[390,844],[320,568],[430,932],[400,420],[760,900]]){
+  const sheet=sheetLayout(w,h)
+  assert(sheet.left>=0&&sheet.y>0&&sheet.y+sheet.height<h)
+  assert(sheet.cx>1.13*sheet.r&&sheet.cy>1.68*sheet.r)
+  draft(sheet,.73,1,[-1,0,0,0,1])
+  assert(!('hidden' in svg))
+  for(const text of ['正視','側視','俯視','六爪剖面','戒圍','戒臂寬','6×60°','主石','冠高','材質','PT950','比例','品名','圖號','YY–08']){
+    assert(svg.innerHTML.replaceAll(/\s/g,'').includes(text),text)
+  }
+  const strokes=[...svg.innerHTML.matchAll(/data-from="([-.\d]+)"/g)].map(m=>Number(m[1]))
+  assert(new Set(strokes).size>=7&&Math.min(...strokes)<0&&Math.max(...strokes)>.5)
+  assert(!/Infinity|NaN/.test(svg.innerHTML))
+  draft(sheet,1.61)
+  assert('hidden' in svg)
+}
+console.log('第四輯工藝圖分筆、三視圖、爪座、相對尺寸、圖框與退場檢查通過。')
+
 // 可選的交付檢查。只讀本輪輸出，無須啟動網站或安裝影像函式庫。
 if(process.argv.includes('--shots')){
   const proof=new Set()
@@ -280,4 +357,12 @@ if(process.argv.includes('--shots')){
   await jpeg('act1-overview-r3.jpg',2376,4244)
   assert.equal(proof.size,159)
   console.log('150 張半秒截圖、6 張逐格檢視表、2 張落款和 1 張總覽的格式與尺寸通過。')
+  for(const [w,h] of [[1440,900],[390,844]]){
+    for(const [id,marks] of [[8,[.5,1,1.5,2.5]],[7,[.5,1,2]]]){
+      for(const t of marks)await jpeg('r4/act1-'+id+'-'+t+'-'+w+'.jpg',w,h)
+    }
+    for(const state of ['clean','drawer'])await jpeg('r4/'+state+'-'+w+'.jpg',w,h)
+  }
+  assert.equal(proof.size,177)
+  console.log('第四輯桌機與手機 18 張工藝圖、墨跡、乾淨播放和抽屜截圖通過。')
 }

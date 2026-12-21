@@ -2,7 +2,7 @@
 import { silkBox } from './polish.js'
 import { goldSurface } from './optics.js'
 
-export const originFragment = `#version 300 es
+export const originFragment = id=>`#version 300 es
 precision highp float;
 in vec3 localPosition, localNormal, viewPosition;
 uniform vec3 metal;
@@ -12,7 +12,7 @@ const bool original=false;
 out vec4 color;
 ${goldSurface}
 in vec3 originUV;
-uniform highp int concept;
+const int concept=${id};
 uniform float joinStudio, sweep;
 uniform bool mirrored;
 
@@ -143,6 +143,8 @@ float ruling(float v,float scale){
   return 1.-smoothstep(.0,pitch*scale,abs(fract(v+.5)-.5));
 }
 void main(){
+  // 尚未起身的筆段保持紙面，不畫出零厚度的金屬邊線。
+  if(concept==7&&time>=.34&&time<.753&&time<=.619+.0665*(1.-cos(originUV.x+1.02)))discard;
   vec3 eye=normalize(vec3(0.,0.,8.)-viewPosition);
   vec3 value=mix(polished(eye),goldsmith(eye)*.81,joinStudio);
   vec3 mapped=clamp((value*(2.51*value+.03))/(value*(2.43*value+.59)+.14),0.,1.);

@@ -48,6 +48,8 @@ export function cinema(canvas,reduced){
   const root=document.querySelector('.exhibit'), button=document.querySelector('#screen')
   const controls=controlsState(quiet=>root.classList.toggle('quiet',quiet),window)
   const available=fullscreenControl(document,button)
+  let inspecting=false,keyboardFocus=false
+  function hold(){controls.focus(inspecting||keyboardFocus)}
   const wake=()=>controls.wake()
   let targetX=0,targetY=0,x=0,y=0,touch,playing=false
   function clear(){x=y=targetX=targetY=0;touch=null}
@@ -82,10 +84,11 @@ export function cinema(canvas,reduced){
       button.click()
     }
   })
-  document.addEventListener('focusin',e=>controls.focus(e.target.matches(':focus-visible')))
-  document.addEventListener('focusout',()=>controls.focus(false))
+  document.addEventListener('focusin',e=>{keyboardFocus=e.target.matches(':focus-visible');hold()})
+  document.addEventListener('focusout',()=>{keyboardFocus=false;hold()})
   document.addEventListener('fullscreenchange',wake)
   return {
+    inspect(open){inspecting=open;hold()},
     play(value){
       playing=value
       clear()

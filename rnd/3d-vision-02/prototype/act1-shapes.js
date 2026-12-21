@@ -1,13 +1,13 @@
 // 新案只沿用既有戒圈的參數網格，無第二套戒指。截面角 v 正向朝鏡面下方。
 import { liquid } from './liquid.js'
-export const originVertex = `#version 300 es
+export const originVertex = id=>`#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 uniform mat3 rotation;
 uniform vec2 projection, offset;
 uniform float focus, strike, time;
 out vec3 localPosition, localNormal, viewPosition;
-uniform int concept;
+const int concept=${id};
 uniform float bend, press, joinShape, fall, impact, spread, sweep, gauge;
 uniform bool mirrored;
 out vec3 originUV;
