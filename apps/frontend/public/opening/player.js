@@ -24,11 +24,11 @@ const display=viewer(canvas,schedule,reduced)
 const inSite=new URLSearchParams(location.search).get('site')==='1'
 if(inSite)document.documentElement.classList.add('in-site')
 // 告訴首頁戒指已真正畫出，或已改用線稿。首頁據此撤下或放回靜態戒指。
-// 首頁是品牌策展：收尾不給訪客調整戒指，只讓戒指照品牌安排的構圖緩慢自轉。
+// 首頁是品牌策展：收尾不給材質、視角、光源與縮放，戒指照品牌構圖緩慢自轉，訪客可以拖曳轉動。
 // 每圈 52 秒；自轉時每秒畫 30 格就夠平順，也省電。
 const spinTurn=52000, spinStep=1000/30
 let spinning=inSite&&!reduced.matches, spinAngle=0, spinLast=null, spinFrom=null
-if(inSite)canvas.setAttribute('aria-label','六爪單鑽戒，品牌展示緩慢自轉')
+if(inSite)canvas.setAttribute('aria-label','六爪單鑽戒，緩慢自轉展示。左右拖曳或按方向鍵可轉動戒指。')
 function label(active){
   const text=active?'暫停':'播放'
   if(play.getAttribute('aria-label')===text)return
@@ -37,7 +37,8 @@ function label(active){
   $('#play path').setAttribute('d',active?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4L20 12 7 20Z')
 }
 function spin(now){
-  if(!spinning||reduced.matches){spinLast=spinFrom=null;return}
+  // 訪客正在轉戒指時自轉讓開，放手兩秒半後再慢慢起轉。
+  if(!spinning||reduced.matches||display.busy(now)){spinLast=spinFrom=null;return}
   if(spinLast===null){spinLast=spinFrom=now;return}
   // 開始轉時一秒半內慢慢加速，不突然起步。停頓過久的格不補轉。
   const ease=Math.min(1,(now-spinFrom)/1500)
@@ -189,7 +190,7 @@ function paint(now){
     $('#draft').setAttribute('hidden','')
     for(const animation of vector.getAnimations({subtree:true}))animation.currentTime=oldTime
   }
-  const turning=inSite&&atEnd&&spinning&&!reduced.matches
+  const turning=inSite&&atEnd&&spinning&&!reduced.matches&&!display.busy(now)
   if(inSite&&atEnd){
     spin(now)
     current={...current,y:current.y+spinAngle}
@@ -223,9 +224,9 @@ function paint(now){
   $('#chapter').hidden=showLights
   $('#chapter').style.opacity=version===2?clamp((reveal-time)/300):1
   canvas.style.setProperty('--far',atEnd&&current.zoom>1.04?0:1)
-  $('.exhibit').classList.toggle('interactive',atEnd&&!inSite)
+  $('.exhibit').classList.toggle('interactive',atEnd)
   $('.exhibit').classList.toggle('finale',atEnd&&inSite)
-  canvas.tabIndex=atEnd&&!inSite?0:-1
+  canvas.tabIndex=atEnd?0:-1
   if(inSite){
     $('#skip').hidden=atEnd
     $('#explore').hidden=!atEnd
