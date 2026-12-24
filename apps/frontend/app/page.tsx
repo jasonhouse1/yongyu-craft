@@ -3,7 +3,7 @@ import { categoryLabel } from "@/lib/categories";
 import { workImageFor } from "@/lib/standInImages";
 import messages from "@/messages/zh.json";
 import Link from "next/link";
-import RingHero from "@/components/hero/RingHero";
+import BlueprintHero from "@/components/hero/BlueprintHero";
 import CraftSection from "@/components/hero/CraftSection";
 
 export default async function HomePage() {
@@ -14,7 +14,7 @@ export default async function HomePage() {
 
   return (
     <main style={{ backgroundColor: "#080706" }}>
-      <RingHero />
+      <BlueprintHero />
       <CraftSection />
 
       <section style={{ padding: "6rem 3rem", backgroundColor: "#080706" }}>

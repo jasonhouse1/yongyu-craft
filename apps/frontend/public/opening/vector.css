@@ -1,0 +1,31 @@
+#variant-art{display:grid;place-items:center;perspective:1100px;overflow:hidden;min-height:clamp(260px,38vw,560px)}
+#variant-art svg{width:min(72%,440px);overflow:visible;stroke:none;stroke-linecap:butt;stroke-linejoin:miter}
+#original-copy{font-size:20px;color:var(--sub)}
+#original-copy strong{display:block;font:400 clamp(36px,5vw,64px)/1.2 var(--serif);letter-spacing:.12em;color:var(--paper);margin-bottom:16px}
+#original-copy span{display:flex;align-items:center;justify-content:space-between;font-size:16px;margin-top:24px;background:var(--gold);color:var(--ink);padding:8px 24px;min-height:48px;width:176px}
+#original-copy span::after{content:"↗"}
+#comparison .ring-drawing{animation:ring-opening 7.2s ease-in-out both paused}
+#comparison .ring-diamond{animation:ring-diamond-drop 7.2s both paused}
+#comparison .ring-sparkle{opacity:0;animation:ring-facet .6s ease-out both paused}
+@keyframes ring-opening{
+  0%,28%{transform:scale(1) rotateY(0)}
+  14%{transform:scale(1.6) rotateY(0)}
+  45%,81%{transform:scale(1.08) rotateY(360deg)}
+  100%{transform:scale(1) rotateY(360deg)}
+}
+@keyframes ring-diamond-drop{
+  0%,5%,62%,100%{opacity:1;transform:none}
+  12%,44%{opacity:0;transform:translateY(-100px) rotate(-12deg)}
+}
+@keyframes ring-facet{0%,100%{opacity:0}35%{opacity:1}}
+#comparison{position:absolute;inset:0 var(--edge);display:grid;align-items:center;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,64px);overflow:hidden}
+#variant-art{height:100%;min-height:0}
+#variant-art svg{max-height:100%}
+@media(max-width:760px){
+  #comparison{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:12px;padding-top:12px}
+  #variant-art{grid-row:2}
+  #variant-art svg{width:min(70%,245px)}
+  #original-copy{font-size:16px}
+  #original-copy strong{font-size:32px;margin-bottom:4px}
+  #original-copy span{width:100%;margin-top:10px}
+}

@@ -1,0 +1,32 @@
+/* 使用頁首原有留白。選單不佔畫布、播放列或手機版面高度。 */
+.origin-choice{
+  position:absolute;right:calc(var(--edge) + 151px);color:var(--gold);
+  display:flex;align-items:center;justify-content:center;gap:9px;
+  min-width:44px;min-height:44px;font-size:14px;white-space:nowrap;
+}
+.origin-choice::after{
+  content:"";width:6px;height:6px;transform:translateY(-2px) rotate(45deg);
+  border:solid currentColor;border-width:0 1px 1px 0;
+}
+.origin-choice select{
+  position:absolute;inset:0;width:100%;height:100%;opacity:0;
+  appearance:none;cursor:pointer;font-size:16px;touch-action:manipulation;
+}
+.origin-choice:focus-within{outline:1px solid var(--gold);outline-offset:2px}
+.origin-choice b{font:italic 17px Georgia,serif}
+.origin-choice span{font:15px var(--serif);letter-spacing:.12em}
+.origin-choice:has(select:disabled){opacity:.38}
+@media(max-width:990px){
+  .origin-choice{right:calc(var(--edge) + 133px)}
+  .origin-choice span{display:none}
+}
+@media(max-width:760px){
+  .origin-choice{left:53%;right:auto;transform:translateX(-50%);gap:6px;font-size:13px}
+}
+@media(max-width:364px){
+  .origin-choice{left:54.5%}
+  .origin-choice small{display:none}
+}
+@media(min-width:480px) and (max-width:760px){
+  .origin-choice span{display:inline}
+}
