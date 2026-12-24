@@ -371,3 +371,19 @@ select {
   .hero-brand-name { font-size: clamp(1.8rem, 8vw, 3rem) !important; }
   nav { gap: 1rem !important; }
 }
+
+/* ── 首頁開場：設計藍圖（components/hero/BlueprintHero.tsx）── */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.blueprint-hero { position: relative; height: 100svh; min-height: 15rem; background: #060504; overflow: hidden; }
+.blueprint-film { position: absolute; inset: 0; }
+.blueprint-film iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.blueprint-film img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; transition: opacity .25s, visibility .25s; }
+.blueprint-hero.on .blueprint-film img { opacity: 0; visibility: hidden; }
+.blueprint-hero::before { content: ""; position: absolute; inset: 0 0 auto; height: 5.5rem; z-index: 20; pointer-events: none; background: linear-gradient(#060504d9, transparent); }
+.blueprint-brand { position: absolute; top: 1.6rem; left: 2.6rem; z-index: 30; font-family: var(--font-noto-serif-tc); font-size: 1rem; letter-spacing: .12em; color: #C49A5A; font-weight: 300; }
+.blueprint-nav { position: absolute; top: 1.6rem; right: 2.6rem; z-index: 30; display: flex; gap: 2.4rem; }
+.blueprint-nav .nav-link-hero { font-size: .8rem; letter-spacing: .15em; color: #C8C4BE; font-weight: 300; }
+@media (max-width: 480px) {
+  .blueprint-brand { left: 1.2rem; }
+  .blueprint-nav { right: 1.2rem; gap: 1.2rem !important; }
+}

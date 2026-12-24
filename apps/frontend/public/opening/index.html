@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-Hant" style="background:#090807;color:#f2eadc">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090807">
+  <title>永恆的第零維｜永裕工藝</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="atelier.css">
+  <link rel="stylesheet" href="vector.css">
+  <link rel="stylesheet" href="act1.css">
+  <link rel="stylesheet" href="cinema.css">
+  <link rel="stylesheet" href="signature.css">
+  <link rel="stylesheet" href="blueprint.css">
+  <link rel="stylesheet" href="embed.css">
+  <script type="module" src="player.js"></script>
+</head>
+<body>
+<div class="exhibit">
+  <header>
+    <div class="brand"><span class="monogram" aria-hidden="true">YY</span>永裕工藝</div>
+    <h1>永恆的第零維</h1>
+    <label class="origin-choice">
+      <small aria-hidden="true">第一幕</small>
+      <b aria-hidden="true">8</b><span aria-hidden="true">設計藍圖</span>
+      <select id="act1" aria-label="第一幕方案，保留當前時間" disabled></select>
+    </label>
+    <button id="skip" type="button">略過看作品<span aria-hidden="true">↗</span></button>
+    <button type="button" id="screen" aria-label="全螢幕觀看" aria-keyshortcuts="F" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></svg>
+    </button>
+  </header>
+  <main>
+    <figure aria-label="六爪單鑽戒合成示意" class="stage">
+      <canvas tabindex="-1" aria-label="六爪戒指。拖曳或按方向鍵旋轉，加減鍵縮放，歸位鍵重設。"></canvas>
+      <div id="draft" aria-hidden="true" hidden></div>
+      <div id="error" role="status" class="busy">
+      <svg viewBox="-70 -78 140 155" aria-hidden="true"><path d="M-18 -47A54 54 0 1 0 18 -47M-14 -39A46 46 0 1 0 14 -39M-30 -54 -15 -69 15 -69 30 -54 0 -29Z M-30 -54H30M-15 -69 -10 -54 0 -29 10 -54 15 -69M-10 -54 0 -69 10 -54"/></svg>
+      <p>這裡會播放戒指成形的動畫。動畫沒有出現時，先以線稿展示六爪單鑽戒。</p>
+    </div>
+    </figure>
+    <div id="comparison" hidden aria-hidden="true">
+    <div id="variant-art">
+      <svg class="ring-drawing" viewBox="275 245 450 480">
+        <defs><linearGradient id="bandGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2DCAC" />
+      <stop offset="0.5" stop-color="#C49A5A" />
+      <stop offset="1" stop-color="#5E4526" />
+    </linearGradient>
+    <linearGradient id="diaGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2F8FF" />
+      <stop offset="0.5" stop-color="#C4D4EC" />
+      <stop offset="1" stop-color="#93A9C8" />
+    </linearGradient></defs>
+        <g><circle cx="500" cy="500" r="200" fill="none" stroke="#241b10" stroke-width="2" />
+      <circle cx="500" cy="500" r="170" fill="none" stroke="#241b10" stroke-width="2" />
+      <circle cx="500" cy="500" r="185" fill="none" stroke="url(#bandGold)" stroke-width="30" />
+      <circle cx="500" cy="500" r="197" fill="none" stroke="rgba(251,235,200,0.4)" stroke-width="1.2" />
+      <circle cx="500" cy="500" r="173" fill="none" stroke="rgba(94,69,38,0.8)" stroke-width="1.2" /></g>
+        <g class="ring-diamond">
+      <path d="M452 300 L446 324 M548 300 L554 324 M500 292 L500 322" stroke="#C49A5A" stroke-width="4" stroke-linecap="round" />
+      <ellipse cx="500" cy="322" rx="34" ry="9" fill="#8C6E42" opacity="0.7" />
+
+      <polygon points="470,268 530,268 560,296 500,350 440,296" fill="url(#diaGrad)" stroke="#F4F9FF" stroke-width="1.3" />
+      <line x1="440" y1="296" x2="560" y2="296" stroke="#F4F9FF" stroke-width="1" opacity="0.75" />
+      <line x1="470" y1="268" x2="530" y2="268" stroke="#FFFFFF" stroke-width="1" />
+      <line x1="470" y1="268" x2="452" y2="296" stroke="#FFFFFF" stroke-width="0.8" opacity="0.6" />
+      <line x1="530" y1="268" x2="548" y2="296" stroke="#FFFFFF" stroke-width="0.8" opacity="0.6" />
+      <line x1="470" y1="268" x2="500" y2="296" stroke="#FFFFFF" stroke-width="0.6" opacity="0.4" />
+      <line x1="530" y1="268" x2="500" y2="296" stroke="#FFFFFF" stroke-width="0.6" opacity="0.4" />
+      <line x1="440" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.8" opacity="0.5" />
+      <line x1="560" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.8" opacity="0.5" />
+      <line x1="500" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.6" opacity="0.4" />
+      <line x1="470" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.5" opacity="0.3" />
+      <line x1="530" y1="296" x2="500" y2="350" stroke="#FFFFFF" stroke-width="0.5" opacity="0.3" /></g>
+        <g class="ring-sparkle" style="animation-delay:4.4s"><g transform="translate(500 300) rotate(0) scale(0.85)"><path d="M0 -60 L5 -6 L60 0 L5 6 L0 60 L-5 6 L-60 0 L-5 -6 Z" fill="#FFFFFF" opacity="0.95" />
+
+        <path d="M0 -26 L3 -3 L26 0 L3 3 L0 26 L-3 3 L-26 0 L-3 -3 Z" fill="#EAF2FF" opacity="0.8" transform="rotate(45)" />
+        <circle r="3.5" fill="#FFFFFF" /></g></g>
+        <g class="ring-sparkle" style="animation-delay:5.15s"><g transform="translate(500 300) rotate(24) scale(0.65)"><path d="M0 -60 L5 -6 L60 0 L5 6 L0 60 L-5 6 L-60 0 L-5 -6 Z" fill="#FFFFFF" opacity="0.95" />
+
+        <path d="M0 -26 L3 -3 L26 0 L3 3 L0 26 L-3 3 L-26 0 L-3 -3 Z" fill="#EAF2FF" opacity="0.8" transform="rotate(45)" />
+        <circle r="3.5" fill="#FFFFFF" /></g></g>
+      </svg>
+    </div>
+    <div id="original-copy"><strong>永裕工藝</strong>珠寶與戒指<span>瀏覽作品</span></div>
+  </div>
+    <svg class="engraving" aria-hidden="true" hidden><path/><path/></svg>
+    <div class="lockup" aria-hidden="true"><span class="monogram">YY</span><span class="inscription">永裕工藝</span><small>台灣手工金工</small></div>
+    <div class="viewer" hidden>
+      <div class="alloys" role="group" aria-label="戒圈材質">
+        <button data-metal="0" aria-pressed="true"><i></i>白色18K金</button>
+        <button data-metal="1" aria-pressed="false"><i></i>黃金</button>
+        <button data-metal="2" aria-pressed="false"><i></i>玫瑰金</button>
+      </div>
+      <div class="angles" role="group" aria-label="觀看角度">
+        <button data-angle="0" aria-pressed="true">全貌</button>
+        <button data-angle="1" aria-pressed="false">主鑽</button>
+        <button data-angle="2" aria-pressed="false">鑲座</button>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <div class="caption">
+      <div id="chapter"><span id="act"></span><span id="name"></span></div>
+      <div class="lighting" hidden>
+        <label for="light">光源</label>
+        <input id="light" type="range" min="-90" max="90" value="0" aria-label="左右移動光源">
+        <button id="out" aria-label="縮小">−</button>
+        <output id="scale" aria-label="縮放比例">100%</output>
+        <button id="in" aria-label="放大">＋</button>
+        <button id="reset" aria-label="重設視角、縮放及光源">重設</button>
+      </div>
+    </div>
+    <div class="timeline">
+      <input id="seek" type="range" min="0" max="12000" step="1" value="0" aria-label="開場時間，調整即暫停">
+      <div class="ticks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="controls">
+      <div class="transport">
+        <button id="play" aria-label="播放" title="播放"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L20 12 7 20Z"/></svg></button>
+        <button id="replay" aria-label="重播" title="重播"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.2 8.2 0 1 1 .7 6M4 4v6h6"/></svg></button>
+        <span id="clock">0.00 <b>/</b> 12.00 秒</span>
+      </div>
+      <div class="versions" role="group" aria-label="同一秒比較三版">
+        <button data-version="0" aria-pressed="false">向量</button>
+        <button data-version="1" aria-pressed="false">初作</button>
+        <button data-version="2" aria-pressed="true">第零維</button>
+      </div>
+    </div>
+    <div class="review">
+      <button id="info" aria-label="立體概念展示・非商品實拍，開啟作品說明與逐格控制" aria-controls="details" aria-expanded="false">
+        <span class="brief">立體概念展示・非商品實拍</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M10 11h2v6m-2 0h4m-2-10v.5"/></svg>
+      </button>
+      <section id="details" aria-label="作品說明與逐格控制" hidden>
+        <button id="dismiss" aria-label="收起作品說明">×</button>
+        <p class="note">合成模型・概念展示，非商品實拍<span>光影為藝術近似。裝置較慢時，播放會略長於十二秒。</span></p>
+        <div class="frames">
+          <button id="prev" aria-keyshortcuts="," aria-label="上一格" title="上一格"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5l-9 7 9 7Z"/></svg></button>
+          <span><kbd>,</kbd>　逐格　<kbd>.</kbd></span>
+          <button id="next" aria-keyshortcuts="." aria-label="下一格" title="下一格"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7-9 7Z"/></svg></button>
+        </div>
+      </section>
+    </div>
+  </footer>
+</div>
+</body>
+</html>

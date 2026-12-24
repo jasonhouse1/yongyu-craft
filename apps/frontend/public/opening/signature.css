@@ -1,0 +1,10 @@
+.engraving{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+.engraving[hidden]{display:none}
+.engraving path{fill:none;stroke:#efd29c;stroke-width:1;stroke-linecap:butt}
+.engraving path+path{stroke:#bb8649;stroke-width:.7}
+.signing .monogram{opacity:var(--mark)}
+.signing small{opacity:var(--subline)}
+.signing .inscription{
+  color:transparent;background:linear-gradient(108deg,#f2eadc calc(var(--ink) - 19%),#e4bd78 calc(var(--ink) - 5%),#fff0c8 var(--ink),transparent calc(var(--ink) + 12%));
+  background-clip:text;
+}
