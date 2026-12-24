@@ -6,6 +6,7 @@ import Link from 'next/link'
 /**
  * 首頁開場：設計藍圖（董事長 12/24 選定）。
  * 開場本體是 public/opening/ 的即時立體原型，以同源 iframe 嵌入（?site=1 會隱藏原型自己的品牌列與時間軸）。
+ * 首頁是品牌策展：收尾只讓戒指緩慢自轉，不提供材質、視角、光源、縮放與拖曳（12/24 董事長與總監裁定）。
  * 先顯示靜態戒指；開場回報 yy-ready 才換成動畫，回報 yy-fail、八秒未就緒、減少動態或不支援立體繪圖時都留在靜態戒指。
  */
 function canDraw3d() {
@@ -68,6 +69,10 @@ export default function BlueprintHero() {
         <img src="/images/hero/ring-turn.webp" alt="六爪單鑽戒，鑽石的彩色反光落在暗室牆上" />
       </div>
       <div className="blueprint-brand">YY</div>
+      {/* 靜態戒指時（減少動態、不支援立體繪圖或載入失敗）也留一個探索作品入口；動畫播完由開場自己顯示。 */}
+      <Link href="/works" className="blueprint-explore">
+        探索作品<span aria-hidden="true">→</span>
+      </Link>
       <nav className="blueprint-nav" aria-label="主要導覽">
         {[
           { href: '/works', label: '作品' },
