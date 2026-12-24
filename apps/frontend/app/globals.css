@@ -383,6 +383,10 @@ select {
 .blueprint-brand { position: absolute; top: 1.6rem; left: 2.6rem; z-index: 30; font-family: var(--font-noto-serif-tc); font-size: 1rem; letter-spacing: .12em; color: #C49A5A; font-weight: 300; }
 .blueprint-nav { position: absolute; top: 1.6rem; right: 2.6rem; z-index: 30; display: flex; gap: 2.4rem; }
 .blueprint-nav .nav-link-hero { font-size: .8rem; letter-spacing: .15em; color: #C8C4BE; font-weight: 300; }
+.blueprint-explore { position: absolute; left: 50%; bottom: max(2.2rem, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: .8rem; min-height: 44px; padding: 0 1.2rem; font-size: .85rem; letter-spacing: .18em; color: #E8E0D2; background: #060504a6; border: 1px solid #C49A5A80; }
+.blueprint-explore span { color: #C49A5A; }
+.blueprint-explore:hover { border-color: #C49A5A; }
+.blueprint-hero.on .blueprint-explore { display: none; }
 @media (max-width: 480px) {
   .blueprint-brand { left: 1.2rem; }
   .blueprint-nav { right: 1.2rem; gap: 1.2rem !important; }

@@ -24,6 +24,26 @@ const display=viewer(canvas,schedule,reduced)
 const inSite=new URLSearchParams(location.search).get('site')==='1'
 if(inSite)document.documentElement.classList.add('in-site')
 // 告訴首頁戒指已真正畫出，或已改用線稿。首頁據此撤下或放回靜態戒指。
+// 首頁是品牌策展：收尾不給訪客調整戒指，只讓戒指照品牌安排的構圖緩慢自轉。
+// 每圈 52 秒；自轉時每秒畫 30 格就夠平順，也省電。
+const spinTurn=52000, spinStep=1000/30
+let spinning=inSite&&!reduced.matches, spinAngle=0, spinLast=null, spinFrom=null
+if(inSite)canvas.setAttribute('aria-label','六爪單鑽戒，品牌展示緩慢自轉')
+function label(active){
+  const text=active?'暫停':'播放'
+  if(play.getAttribute('aria-label')===text)return
+  play.setAttribute('aria-label',text)
+  play.title=text
+  $('#play path').setAttribute('d',active?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4L20 12 7 20Z')
+}
+function spin(now){
+  if(!spinning||reduced.matches){spinLast=spinFrom=null;return}
+  if(spinLast===null){spinLast=spinFrom=now;return}
+  // 開始轉時一秒半內慢慢加速，不突然起步。停頓過久的格不補轉。
+  const ease=Math.min(1,(now-spinFrom)/1500)
+  spinAngle+=Math.min(now-spinLast,100)*ease*Math.PI*2/spinTurn
+  spinLast=now
+}
 function tell(ok){if(inSite)window.frameElement?.dispatchEvent(new Event(ok?'yy-ready':'yy-fail'))}
 const options=reviewOptions(location.search)
 const auto=options.autoplay&&!reduced.matches?reviewStart(()=>{
@@ -55,7 +75,7 @@ let visible=false, initialized=false
 let time=reduced.matches?duration:0, version=2, alloy=0, running=false
 let pending=0, start=null, draw=null, generation=0, first=true
 let quality=0, previous=null, intervals=[]
-let lastStill=null, resume=false, announce=false
+let lastStill=null, resume=false, announce=false, spinDrawn=null
 // 藍圖案等候時，線稿戒指先站在圖紙上主戒指的圓心與大小，開播後線條直接接著畫，不換位置。
 const wait=$('#error'),paper=[wait,...wait.children]
 let parting=[]
@@ -90,14 +110,13 @@ function playback(active){
   movie.play(running)
   start=previous=null
   intervals=[]
-  const text=running?'暫停':'播放'
-  play.setAttribute('aria-label',text)
-  play.title=text
-  $('#play path').setAttribute('d',running?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4L20 12 7 20Z')
+  label(running)
   schedule()
 }
 function seekTo(ms,active=false){
   display.reset()
+  spinAngle=0
+  spinLast=spinFrom=null
   time=clamp(ms,0,duration)
   playback(active)
 }
@@ -163,38 +182,55 @@ function paint(now){
   canvas.style.visibility=version===0?'hidden':'visible'
   // 字標與工具都已定格後直接沿用畫布，避免交棒時多一次像素取整。
   const settled=version===2&&time>=duration-20
-  const current=settled?display.sample(now):version===2?movie.sample(scene):scene
+  let current=settled?display.sample(now):version===2?movie.sample(scene):scene
   const key=settled||(version===1&&oldTime===7200)
     ?JSON.stringify([version,current,alloy,quality,canvas.clientWidth,canvas.clientHeight,devicePixelRatio]):null
   if(version===0){
     $('#draft').setAttribute('hidden','')
     for(const animation of vector.getAnimations({subtree:true}))animation.currentTime=oldTime
-  }else if(key===null||key!==lastStill){
+  }
+  const turning=inSite&&atEnd&&spinning&&!reduced.matches
+  if(inSite&&atEnd){
+    spin(now)
+    current={...current,y:current.y+spinAngle}
+  }
+  // 自轉時限每秒三十格，其餘畫格直接略過。
+  const early=turning&&spinDrawn!==null&&now-spinDrawn<spinStep
+  if(version!==0&&!early&&(key===null||key!==lastStill||turning)){
     // 首格之前，在同一個畫格內先走過後面各幕。只有最後畫上的首格會送到螢幕。
     if(first&&version===2&&!reduced.matches){
       for(const ms of [1100,1500,2300,3600,4600,6500,7300,7600])draw(firstAct(ms,Number(picker.value)),alloy,quality)
     }
     draw(current,alloy,quality)
+    spinDrawn=turning?now:null
   }
-  lastStill=key
+  lastStill=turning?null:key
+  if(turning&&visible&&!document.hidden)schedule()
   if(announce){announce=false;tell(true)}
   sign(version===2?{...current,time:scene.time}:null)
   $('.lockup').style.opacity=version===0?0:scene.title
   $('.exhibit').classList.toggle('inspecting',atEnd&&current.zoom>1.04)
   $('.lockup').classList.toggle('study',version===1)
-  $('.viewer').hidden=!scene.tools
+  // 首頁不出現材質、視角、光源與縮放，作品頁才給訪客研究細節。
+  $('.viewer').hidden=inSite||!scene.tools
   $('.viewer').style.opacity=scene.tools||0
   $('.viewer').inert=!atEnd
   const reveal=duration-350
   const showLights=version===2&&time>=reveal
-  $('.lighting').hidden=!showLights
+  $('.lighting').hidden=inSite||!showLights
   $('.lighting').inert=!atEnd
   $('.lighting').style.opacity=clamp((time-reveal)/300)
   $('#chapter').hidden=showLights
   $('#chapter').style.opacity=version===2?clamp((reveal-time)/300):1
   canvas.style.setProperty('--far',atEnd&&current.zoom>1.04?0:1)
-  $('.exhibit').classList.toggle('interactive',atEnd)
-  canvas.tabIndex=atEnd?0:-1
+  $('.exhibit').classList.toggle('interactive',atEnd&&!inSite)
+  $('.exhibit').classList.toggle('finale',atEnd&&inSite)
+  canvas.tabIndex=atEnd&&!inSite?0:-1
+  if(inSite){
+    $('#skip').hidden=atEnd
+    $('#explore').hidden=!atEnd
+    if(atEnd)label(spinning&&!reduced.matches)
+  }
   $('#skip').firstChild.nodeValue=atEnd?'觀看開場':time===duration?'作品展示':'略過看作品'
   const [,act,name]=chapters.findLast(([mark])=>time>=mark)
   $('#act').textContent=version===2?act:version===0?'現行向量':'首輪立體'
@@ -226,6 +262,15 @@ versions.forEach((button,i)=>button.onclick=()=>{
 seek.onpointerdown=()=>{if(running)playback(false)}
 seek.oninput=()=>seekTo(Number(seek.value))
 play.onclick=()=>{
+  // 首頁收尾時，播放鍵只管戒指自轉的暫停與繼續，重播另有按鈕。
+  if(inSite&&time===duration&&version===2){
+    spinning=!(spinning&&!reduced.matches)
+    if(spinning&&reduced.matches)spinning=false
+    spinLast=spinFrom=null
+    label(spinning)
+    schedule()
+    return
+  }
   if(time===duration)seekTo(0,true)
   else playback(!running)
 }
