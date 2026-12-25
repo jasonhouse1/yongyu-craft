@@ -6,7 +6,9 @@ export function viewer(canvas,update,reduced){
   const angles=[...document.querySelectorAll('[data-angle]')]
   const points=new Map()
   const lamp=$('#light')
-  let pose=exhibit(), angle=0, tween=null
+  let pose=exhibit(), angle=0, tween=null, touched=-1e9
+  // 首頁只開放轉動戒指：不縮放、不換角度，放手一陣子後仰角慢慢回到品牌構圖。
+  const site=()=>document.documentElement.classList.contains('in-site')
   function select(i){
     angles.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)))
   }
@@ -31,6 +33,10 @@ export function viewer(canvas,update,reduced){
   }
   function sample(now){
     const {dx,dy,fit}=exhibit()
+    if(site()&&!busy(now)&&!tween){
+      const home=exhibit().x, gap=home-pose.x
+      if(Math.abs(gap)>.0005){pose.x+=gap*.06;update()}else pose.x=home
+    }
     if(tween){
       const p=reduced.matches?1:phase(now,tween.start,tween.start+620)
       for(const key in pose)pose[key]=mix(tween.from[key],tween.to[key],p)
@@ -51,10 +57,13 @@ export function viewer(canvas,update,reduced){
     pose.focus=mix(exhibit().focus,target.focus,phase(pose.zoom,1,target.zoom))
     update()
   }
+  function busy(now){return now-touched<2500}
   function rotate(dx,dy){
     tween=null
+    touched=performance.now()
     pose.y+=dx
-    pose.x+=dy
+    // 首頁仰角只在構圖附近擺動，不讓戒指翻到底面。
+    pose.x=site()?clamp(pose.x+dy,exhibit().x-.45,exhibit().x+.45):pose.x+dy
     select(-1)
     update()
   }
@@ -86,7 +95,7 @@ export function viewer(canvas,update,reduced){
     if(!prev||canvas.tabIndex<0)return
     const pinch=points.size===2?distance():0
     points.set(e.pointerId,[e.clientX,e.clientY])
-    if(pinch)zoom(distance()/pinch)
+    if(pinch){if(!site())zoom(distance()/pinch)}
     else{
       const speed=4.2/Math.max(280,Math.min(canvas.clientWidth,canvas.clientHeight))
       rotate((e.clientX-prev[0])*speed,(e.clientY-prev[1])*speed)
@@ -102,7 +111,8 @@ export function viewer(canvas,update,reduced){
       ArrowUp:()=>rotate(0,-.14),ArrowDown:()=>rotate(0,.14),
       '+':()=>zoom(1.15),'=':()=>zoom(1.15),'-':()=>zoom(1/1.15),Home:()=>{reset();update()}
     }
+    if(site()&&!e.key.startsWith('Arrow'))return
     if(Object.hasOwn(actions,e.key)){e.preventDefault();actions[e.key]()}
   }
-  return {sample,reset}
+  return {sample,reset,busy}
 }
