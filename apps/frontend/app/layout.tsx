@@ -1,26 +1,13 @@
 import type { Metadata } from "next";
-import { Noto_Sans_TC, Noto_Serif_TC } from "next/font/google";
 import messages from "@/messages/zh.json";
 import SmoothScrollProvider from "@/components/providers/SmoothScrollProvider";
 import CampaignBanner from "@/components/ui/CampaignBanner";
 import { MemberProvider } from "@/lib/member-context";
 import PageTransition from "@/components/ui/PageTransition";
 import Footer from "@/components/ui/Footer";
+// 字型放在網站自己身上（public/fonts），編譯時不再連 Google 下載。
+import "./fonts.css";
 import "./globals.css";
-
-const notoSansTC = Noto_Sans_TC({
-  subsets: ["latin"],
-  weight: ["300", "400", "500"],
-  variable: "--font-noto-sans-tc",
-  display: "swap",
-});
-
-const notoSerifTC = Noto_Serif_TC({
-  subsets: ["latin"],
-  weight: ["300", "400"],
-  variable: "--font-noto-serif-tc",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://yongyucraft.com'),
@@ -42,10 +29,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="zh-TW"
-      className={`${notoSansTC.variable} ${notoSerifTC.variable}`}
-    >
+    <html lang="zh-TW">
       <body>
         <MemberProvider>
           <CampaignBanner />
